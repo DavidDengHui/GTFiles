@@ -31,6 +31,12 @@ final class FileAccess: @unchecked Sendable {
         return try body()
     }
 
+    /// Whether the container opens at all (Documents exists).
+    var isContainerAccessible: Bool {
+        ensureAccess()
+        return FileManager.default.fileExists(atPath: documentsURL.path)
+    }
+
     /// Best-effort access check.
     var isReachable: Bool {
         ensureAccess()

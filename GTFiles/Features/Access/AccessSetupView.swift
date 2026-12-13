@@ -4,6 +4,9 @@ struct AccessSetupView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
 
+    @State private var logText = ""
+    @State private var logCopied = false
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -11,6 +14,7 @@ struct AccessSetupView: View {
                     hero
                     statusCard
                     guideCard
+                    logCard
                     privacyNote
                 }
                 .padding(.horizontal, 20)
@@ -25,6 +29,7 @@ struct AccessSetupView: View {
                     Button("关闭") { dismiss() }
                 }
             }
+            .onAppear { refreshLog() }
         }
         .presentationDetents([.large])
     }
@@ -79,10 +84,24 @@ struct AccessSetupView: View {
                     .truncationMode(.middle)
                     .textSelection(.enabled)
             } else {
-                Text(SandboxEscape.shared().statusDescription)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(SandboxEscape.shared().statusDescription)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button {
+                        model.retryBootstrap()
+                        Task {
+                            try? await Task.sleep(nanoseconds: 600_000_000)
+                            refreshLog()
+                        }
+                    } label: {
+                        Label("重新检测", systemImage: "arrow.clockwise")
+                            .font(.footnote.weight(.semibold))
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(model.mode == .searching)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -107,7 +126,7 @@ struct AccessSetupView: View {
             guideItem(
                 icon: "exclamationmark.triangle",
                 title: "如果无法访问",
-                detail: "请确认：1) 已安装广铁通 2.0 并登录过一次；2) 签名工具保留了 App Group 授权；3) iOS 版本在 26.0–27.2 之间。"
+                detail: "请确认：1) 已安装广铁通 2.0 并登录过一次；2) 签名工具保留了 App Group 授权；3) iOS 版本在 26.0–27.2.x 之间（27.2.1 已验证）。"
             )
         }
         .padding(18)
@@ -129,6 +148,49 @@ struct AccessSetupView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    private var logCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label("诊断日志", systemImage: "doc.text.magnifyingglass")
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+                Button(logCopied ? "已复制" : "复制") {
+                    UIPasteboard.general.string = logText
+                    logCopied = true
+                    Task {
+                        try? await Task.sleep(nanoseconds: 1_500_000_000)
+                        logCopied = false
+                    }
+                }
+                .font(.footnote)
+                .disabled(logText.isEmpty)
+                Button {
+                    refreshLog()
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.footnote)
+                }
+            }
+            ScrollView {
+                Text(logText.isEmpty ? "(暂无日志)" : logText)
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
+            }
+            .frame(maxHeight: 220)
+            Text("访问失败时请把日志内容提供给开发者。")
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+        }
+        .padding(16)
+        .gtGlass(cornerRadius: 20)
+    }
+
+    private func refreshLog() {
+        logText = SandboxEscape.shared().logText
     }
 
     private var statusColor: Color {

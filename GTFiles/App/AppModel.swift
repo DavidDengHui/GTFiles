@@ -82,13 +82,23 @@ final class AppModel: ObservableObject {
             accessLabel = "正在获取访问权限…"
             accessDetail = escape.statusDescription
 
+            let poller = Task { @MainActor [weak self] in
+                while !Task.isCancelled {
+                    if let text = escape.progressText, !text.isEmpty {
+                        self?.accessDetail = text
+                    }
+                    try? await Task.sleep(nanoseconds: 400_000_000)
+                }
+            }
             let containerPath = await Task.detached(priority: .userInitiated) {
                 escape.findContainer(forBundleID: GuangtieAccess.containerIdentifier)
             }.value
+            poller.cancel()
+            accessDetail = escape.statusDescription
 
             if let containerPath {
                 let fa = FileAccess(containerURL: URL(fileURLWithPath: containerPath), mode: .escaped)
-                if fa.isReachable {
+                if fa.isContainerAccessible {
                     activate(fa, mode: .escaped)
                     isResolved = true
                     return
@@ -101,6 +111,20 @@ final class AppModel: ObservableObject {
         accessDetail = escape.statusDescription
         mode = .unavailable
         isResolved = true
+    }
+
+    func retryBootstrap() {
+        guard !isBusy else { return }
+        mode = .searching
+        accessLabel = "正在检测…"
+        accessDetail = ""
+        baseURL = nil
+        documentsURL = nil
+        resourceURL = nil
+        access = nil
+        isResolved = false
+        dataVersion += 1
+        Task { await bootstrap() }
     }
 
     // MARK: - Activation
