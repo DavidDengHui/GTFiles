@@ -90,19 +90,27 @@ struct FileService: Sendable {
         return files
     }
 
-    /// Collect chat attachment files from all `wvim_chatAudioAndOtherFiles`
-    /// directories across all account hashes, newest first.
-    func chatAttachmentFiles(in containerURL: URL, limit: Int = 2000) throws -> [FileEntry] {
+    /// Collect chat attachment files from `wvim_chatAudioAndOtherFiles`
+    /// directories, newest first. When `accountHash` is set, only that
+    /// account's cache is scanned.
+    func chatAttachmentFiles(in containerURL: URL, accountHash: String? = nil, limit: Int = 2000) throws -> [FileEntry] {
         access.open()
         defer { access.close() }
         let wvimRoot = containerURL.appendingPathComponent("Documents/WVIMCacheFolder", isDirectory: true)
         guard fileManager.fileExists(atPath: wvimRoot.path) else { return [] }
 
-        let accountDirs = (try? fileManager.contentsOfDirectory(
-            at: wvimRoot,
-            includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsHiddenFiles]
-        )) ?? []
+        var accountDirs: [URL]
+        if let accountHash {
+            let dir = wvimRoot.appendingPathComponent(accountHash, isDirectory: true)
+            guard fileManager.fileExists(atPath: dir.path) else { return [] }
+            accountDirs = [dir]
+        } else {
+            accountDirs = (try? fileManager.contentsOfDirectory(
+                at: wvimRoot,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: [.skipsHiddenFiles]
+            )) ?? []
+        }
 
         var files: [FileEntry] = []
         for accountDir in accountDirs {
@@ -138,19 +146,27 @@ struct FileService: Sendable {
         return files
     }
 
-    /// Newest single file from wvim_chatAudioAndOtherFiles across all account hashes.
-    func latestChatFile(in containerURL: URL) throws -> FileEntry? {
+    /// Newest single file from wvim_chatAudioAndOtherFiles.
+    /// When `accountHash` is set, only that account's cache is checked.
+    func latestChatFile(in containerURL: URL, accountHash: String? = nil) throws -> FileEntry? {
         access.open()
         defer { access.close() }
 
         var best: FileEntry?
         let wvimRoot = containerURL.appendingPathComponent("Documents/WVIMCacheFolder", isDirectory: true)
         guard fileManager.fileExists(atPath: wvimRoot.path) else { return nil }
-        let accountDirs = (try? fileManager.contentsOfDirectory(
-            at: wvimRoot,
-            includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsHiddenFiles]
-        )) ?? []
+        var accountDirs: [URL]
+        if let accountHash {
+            let dir = wvimRoot.appendingPathComponent(accountHash, isDirectory: true)
+            guard fileManager.fileExists(atPath: dir.path) else { return nil }
+            accountDirs = [dir]
+        } else {
+            accountDirs = (try? fileManager.contentsOfDirectory(
+                at: wvimRoot,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: [.skipsHiddenFiles]
+            )) ?? []
+        }
         for accountDir in accountDirs {
             let audioDir = accountDir.appendingPathComponent("wvim_chatAudioAndOtherFiles", isDirectory: true)
             guard fileManager.fileExists(atPath: audioDir.path) else { continue }
@@ -288,6 +304,28 @@ struct FileService: Sendable {
     }
 
     /// Account hash folders under WVIMCacheFolder, largest first.
+    /// Cheap list of account cache folder hashes (no size scan).
+    /// Excludes `imsdk_data` and the legacy root-level `wvim_*` cache dirs.
+    func accountHashes(in containerURL: URL) -> [String] {
+        access.open()
+        defer { access.close() }
+        let wvimRoot = containerURL.appendingPathComponent("Documents/WVIMCacheFolder", isDirectory: true)
+        guard fileManager.fileExists(atPath: wvimRoot.path) else { return [] }
+        let children = (try? fileManager.contentsOfDirectory(
+            at: wvimRoot,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        )) ?? []
+        var hashes: [String] = []
+        for child in children {
+            guard (try? child.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { continue }
+            let name = child.lastPathComponent
+            guard name != "imsdk_data", !name.hasPrefix("wvim_") else { continue }
+            hashes.append(name)
+        }
+        return hashes.sorted()
+    }
+
     func accountFolders(in containerURL: URL) -> [AccountFolder] {
         access.open()
         defer { access.close() }
@@ -302,7 +340,7 @@ struct FileService: Sendable {
         for child in children {
             guard (try? child.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { continue }
             let name = child.lastPathComponent
-            guard name != "imsdk_data" else { continue }
+            guard name != "imsdk_data", !name.hasPrefix("wvim_") else { continue }
             let stats = directoryStats(child, maxItems: 30000)
             folders.append(AccountFolder(
                 id: name,
@@ -501,9 +539,9 @@ struct FileService: Sendable {
         return StorageCategory(id: id, name: name, symbol: symbol, url: url, bytes: stats.bytes, itemCount: stats.itemCount)
     }
 
-    /// Newest image from the chat-image cache (`wvim_ChatImages/*/original/`),
-    /// across the root-level cache and all account hashes.
-    func latestChatImage(in containerURL: URL) throws -> FileEntry? {
+    /// Newest image from the chat-image cache (`wvim_ChatImages/*/original/`).
+    /// When `accountHash` is set, only that account's cache is scanned.
+    func latestChatImage(in containerURL: URL, accountHash: String? = nil) throws -> FileEntry? {
         access.open()
         defer { access.close() }
 
@@ -511,19 +549,26 @@ struct FileService: Sendable {
         guard fileManager.fileExists(atPath: wvimRoot.path) else { return nil }
 
         var chatImagesDirs: [URL] = []
-        let rootChatImages = wvimRoot.appendingPathComponent("wvim_ChatImages", isDirectory: true)
-        if fileManager.fileExists(atPath: rootChatImages.path) {
-            chatImagesDirs.append(rootChatImages)
-        }
-        let accountDirs = (try? fileManager.contentsOfDirectory(
-            at: wvimRoot,
-            includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsHiddenFiles]
-        )) ?? []
-        for accountDir in accountDirs {
-            let dir = accountDir.appendingPathComponent("wvim_ChatImages", isDirectory: true)
-            if fileManager.fileExists(atPath: dir.path) {
-                chatImagesDirs.append(dir)
+        if let accountHash {
+            let dir = wvimRoot
+                .appendingPathComponent(accountHash, isDirectory: true)
+                .appendingPathComponent("wvim_ChatImages", isDirectory: true)
+            if fileManager.fileExists(atPath: dir.path) { chatImagesDirs.append(dir) }
+        } else {
+            let rootChatImages = wvimRoot.appendingPathComponent("wvim_ChatImages", isDirectory: true)
+            if fileManager.fileExists(atPath: rootChatImages.path) {
+                chatImagesDirs.append(rootChatImages)
+            }
+            let accountDirs = (try? fileManager.contentsOfDirectory(
+                at: wvimRoot,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: [.skipsHiddenFiles]
+            )) ?? []
+            for accountDir in accountDirs {
+                let dir = accountDir.appendingPathComponent("wvim_ChatImages", isDirectory: true)
+                if fileManager.fileExists(atPath: dir.path) {
+                    chatImagesDirs.append(dir)
+                }
             }
         }
 

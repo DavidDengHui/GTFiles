@@ -199,7 +199,14 @@ struct AccountFilesView: View {
                                     Text(shortHash(folder.hash))
                                         .font(.subheadline.weight(.semibold))
                                         .foregroundStyle(.primary)
-                                    if index == 0 {
+                                    if model.accountScope == folder.hash {
+                                        Text("当前")
+                                            .font(.system(size: 9, weight: .bold))
+                                            .padding(.horizontal, 5)
+                                            .padding(.vertical, 1.5)
+                                            .background(Theme.green.opacity(0.14), in: Capsule())
+                                            .foregroundStyle(Theme.green)
+                                    } else if index == 0 {
                                         Text("最大")
                                             .font(.system(size: 9, weight: .bold))
                                             .padding(.horizontal, 5)
@@ -224,6 +231,22 @@ struct AccountFilesView: View {
                     }
                     .buttonStyle(.plain)
                     .listRowBackground(Color.clear)
+                    .contextMenu {
+                        if model.accountScope != folder.hash {
+                            Button {
+                                model.setAccountScope(folder.hash)
+                            } label: {
+                                Label("仅显示此账户数据", systemImage: "line.3.horizontal.decrease.circle")
+                            }
+                        }
+                        if model.accountScope != nil {
+                            Button {
+                                model.setAccountScope(nil)
+                            } label: {
+                                Label("显示全部账户", systemImage: "person.2")
+                            }
+                        }
+                    }
                 }
             } header: {
                 Text("WVIMCacheFolder 账户缓存")

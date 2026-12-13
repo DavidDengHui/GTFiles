@@ -20,6 +20,10 @@ final class AppModel: ObservableObject {
     @Published private(set) var documentsURL: URL?
     @Published private(set) var resourceURL: URL?
     @Published private(set) var dataVersion = 0
+    /// `nil` = 全部账户; otherwise only the chosen WVIM cache account is listed.
+    @Published private(set) var accountScope: String?
+
+    static let accountScopeKey = "GTAccountScope"
 
     @Published var isBusy = false
     @Published var busyText = ""
@@ -40,6 +44,7 @@ final class AppModel: ObservableObject {
 
     init() {
         favorites = FavoritesStore()
+        accountScope = UserDefaults.standard.string(forKey: Self.accountScopeKey)
         favorites.objectWillChange
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.objectWillChange.send() }
@@ -177,20 +182,24 @@ final class AppModel: ObservableObject {
     /// All process/mail/chat attachments across the app data, newest first.
     /// Covers Resource recursively (root files, numeric-ID resource files,
     /// download cache) plus chat files from wvim_chatAudioAndOtherFiles.
+    /// With an account scope active, only that account's chat files are listed.
     func allAttachments() async -> [FileEntry] {
         guard let access else { return [] }
         let service = FileService(access: access)
-        let (resourceFiles, chatFiles) = await Task.detached(priority: .userInitiated) { () -> ([FileEntry], [FileEntry]) in
+        let scope = accountScope
+        return await Task.detached(priority: .userInitiated) { () -> [FileEntry] in
+            if let scope {
+                return (try? service.chatAttachmentFiles(in: service.access.containerURL, accountHash: scope)) ?? []
+            }
             let resourceFiles = (try? service.recursiveFiles(in: service.access.resourceURL)) ?? []
             let chatFiles = (try? service.chatAttachmentFiles(in: service.access.containerURL)) ?? []
-            return (resourceFiles, chatFiles)
+            return (resourceFiles + chatFiles).sorted { lhs, rhs in
+                let left = lhs.modifiedAt ?? .distantPast
+                let right = rhs.modifiedAt ?? .distantPast
+                if left == right { return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending }
+                return left > right
+            }
         }.value
-        return (resourceFiles + chatFiles).sorted { lhs, rhs in
-            let left = lhs.modifiedAt ?? .distantPast
-            let right = rhs.modifiedAt ?? .distantPast
-            if left == right { return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending }
-            return left > right
-        }
     }
 
     // MARK: - Images
@@ -202,12 +211,20 @@ final class AppModel: ObservableObject {
     }()
 
     /// Images anywhere in the app Documents tree (chat folders included), newest first.
+    /// With an account scope active, only that account's cache folder is scanned.
     func allImages() async -> (items: [FileEntry], truncated: Bool) {
         guard let access, let documentsURL else { return ([], false) }
         let service = FileService(access: access)
+        let scope = accountScope
+        let accountURL = scope.flatMap(accountCacheURL)
         do {
             return try await Task.detached(priority: .userInitiated) {
-                try service.images(in: documentsURL)
+                if scope != nil {
+                    guard let accountURL,
+                          FileManager.default.fileExists(atPath: accountURL.path) else { return ([], false) }
+                    return try service.images(in: accountURL)
+                }
+                return try service.images(in: documentsURL)
             }.value
         } catch {
             presentError(error)
@@ -222,10 +239,17 @@ final class AppModel: ObservableObject {
         }
         guard let access, let documentsURL else { showUnavailable(); return }
         let service = FileService(access: access)
+        let scope = accountScope
+        let accountURL = scope.flatMap(accountCacheURL)
         Task {
             do {
-                guard let image = try await perform("正在定位最新图片…", {
-                    try service.latestImage(in: documentsURL)
+                guard let image = try await perform("正在定位最新图片…", { () -> FileEntry? in
+                    if scope != nil {
+                        guard let accountURL,
+                              FileManager.default.fileExists(atPath: accountURL.path) else { return nil }
+                        return try service.latestImage(in: accountURL)
+                    }
+                    return try service.latestImage(in: documentsURL)
                 }) else {
                     throw GTError.noImage
                 }
@@ -243,10 +267,11 @@ final class AppModel: ObservableObject {
         }
         guard let access else { showUnavailable(); return }
         let service = FileService(access: access)
+        let scope = accountScope
         Task {
             do {
                 guard let image = try await perform("正在定位最新聊天图片…", {
-                    try service.latestChatImage(in: service.access.containerURL)
+                    try service.latestChatImage(in: service.access.containerURL, accountHash: scope)
                 }) else {
                     throw GTError.noImage
                 }
@@ -305,6 +330,52 @@ final class AppModel: ObservableObject {
         }.value
     }
 
+    /// Account cache hashes only — cheap, no size scan.
+    func accountHashes() async -> [String] {
+        guard let access else { return [] }
+        let service = FileService(access: access)
+        return await Task.detached(priority: .userInitiated) {
+            service.accountHashes(in: service.access.containerURL)
+        }.value
+    }
+
+    // MARK: - Account scope
+
+    static func accountShortName(_ hash: String) -> String {
+        hash.count > 10 ? "账户 \(hash.prefix(10))…" : "账户 \(hash)"
+    }
+
+    var accountScopeLabel: String {
+        accountScope.map(Self.accountShortName) ?? "全部账户"
+    }
+
+    func setAccountScope(_ hash: String?) {
+        let normalized = (hash?.isEmpty == false) ? hash : nil
+        guard normalized != accountScope else { return }
+        accountScope = normalized
+        if let normalized {
+            UserDefaults.standard.set(normalized, forKey: Self.accountScopeKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: Self.accountScopeKey)
+        }
+        dataVersion += 1
+    }
+
+    /// Drops a persisted scope that no longer matches any existing account cache.
+    /// Skipped while access is unresolved so a saved scope survives launch.
+    func validateAccountScope(against hashes: [String]) {
+        guard access != nil else { return }
+        if let scope = accountScope, !hashes.contains(scope) {
+            setAccountScope(nil)
+        }
+    }
+
+    private func accountCacheURL(_ hash: String) -> URL? {
+        documentsURL?
+            .appendingPathComponent("WVIMCacheFolder", isDirectory: true)
+            .appendingPathComponent(hash, isDirectory: true)
+    }
+
     /// Deletes all IP-named download-cache folders. Caller must confirm first.
     func cleanDownloadCache() async -> (removedBytes: Int64, removedFolders: Int)? {
         guard let access else { showUnavailable(); return nil }
@@ -351,8 +422,19 @@ final class AppModel: ObservableObject {
         }
         guard let access else { showUnavailable(); return }
         let service = FileService(access: access)
+        let scope = accountScope
         Task {
             do {
+                if let scope {
+                    guard let wvimLatest = try await perform("正在定位最新聊天文件…", {
+                        try service.latestChatFile(in: service.access.containerURL, accountHash: scope)
+                    }) else {
+                        throw GTError.chatFolderMissing
+                    }
+                    await stageAndShare([wvimLatest])
+                    return
+                }
+
                 let (folderResult, wvimLatest) = try await perform("正在定位最新聊天文件…") {
                     let folderResult = try service.latestChatFolder(resourceURL: service.access.resourceURL)
                     let wvimLatest = try service.latestChatFile(in: service.access.containerURL)

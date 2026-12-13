@@ -20,7 +20,9 @@ struct ImageGalleryView: View {
                     EmptyHint(
                         symbol: "photo.on.rectangle.angled",
                         title: "没有图片",
-                        message: "应用数据目录中还没有找到图片。下拉可刷新。"
+                        message: model.accountScope == nil
+                            ? "应用数据目录中还没有找到图片。下拉可刷新。"
+                            : "当前账户缓存中还没有找到图片。下拉可刷新。"
                     )
                 }
                 .refreshable { await load() }
@@ -30,7 +32,12 @@ struct ImageGalleryView: View {
         }
         .navigationTitle("所有图库")
         .navigationBarTitleDisplayMode(.large)
-        .task { await load() }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                AccountScopeMenu()
+            }
+        }
+        .task(id: model.accountScope) { await load() }
     }
 
     private var grid: some View {
@@ -39,7 +46,7 @@ struct ImageGalleryView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("共 \(images.count) 张图片 · 新在前")
                         .font(.subheadline.weight(.semibold))
-                    Text(truncated ? "数据较多，仅显示最新的部分。轻点预览，长按可分享或查看简介。" : "轻点预览，长按可分享或查看简介。")
+                    Text(descriptionText)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -56,6 +63,16 @@ struct ImageGalleryView: View {
             .padding(.bottom, 28)
         }
         .refreshable { await load() }
+    }
+
+    private var descriptionText: String {
+        var parts: [String] = []
+        if truncated { parts.append("数据较多，仅显示最新的部分。") }
+        if model.accountScope != nil {
+            parts.append("仅扫描当前账户的聊天图片缓存。")
+        }
+        parts.append("轻点预览，长按可分享或查看简介。")
+        return parts.joined()
     }
 
     private func load() async {

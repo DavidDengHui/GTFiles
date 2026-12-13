@@ -18,7 +18,9 @@ struct AllAttachmentsView: View {
                     EmptyHint(
                         symbol: "tray",
                         title: "没有附件",
-                        message: "资源目录与聊天文件中还没有找到附件。下拉可刷新。"
+                        message: model.accountScope == nil
+                            ? "资源目录与聊天文件中还没有找到附件。下拉可刷新。"
+                            : "当前账户缓存中还没有找到聊天文件。下拉可刷新。"
                     )
                 }
                 .refreshable { await load() }
@@ -29,6 +31,9 @@ struct AllAttachmentsView: View {
         .navigationTitle("所有附件")
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                AccountScopeMenu()
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button(allSelected ? "全不选" : "全选") {
                     selection = allSelected ? [] : Set(entries.map(\.id))
@@ -42,7 +47,14 @@ struct AllAttachmentsView: View {
                 shareBar
             }
         }
-        .task { await load() }
+        .task(id: model.accountScope) { await load() }
+    }
+
+    private var footerText: String {
+        if model.accountScope != nil {
+            return "仅显示当前账户的聊天文件（已排除流程/邮件附件与下载缓存）。轻点选择文件，长按可预览、分享或查看简介。"
+        }
+        return "包含资源目录全部文件、下载缓存与聊天文件。轻点选择文件，长按可预览、分享或查看简介。"
     }
 
     private var list: some View {
@@ -52,9 +64,9 @@ struct AllAttachmentsView: View {
                     row(entry)
                 }
             } header: {
-                Text("最新在前 · 共 \(entries.count) 个附件")
+                Text("最新在前 · \(model.accountScopeLabel) · 共 \(entries.count) 个文件")
             } footer: {
-                Text("包含资源目录全部文件、下载缓存与聊天文件。轻点选择文件，长按可预览、分享或查看简介。")
+                Text(footerText)
             }
         }
         .listStyle(.plain)

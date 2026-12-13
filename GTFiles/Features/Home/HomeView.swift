@@ -5,10 +5,13 @@ struct HomeView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var router: AppRouter
 
+    @State private var accounts: [String] = []
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 header
+                accountScopeChip
                 accessBanner
                 quickActions
                 favoritesSection
@@ -22,6 +25,12 @@ struct HomeView: View {
         }
         .scrollIndicators(.hidden)
         .toolbar(.hidden, for: .navigationBar)
+        .task { await loadAccounts() }
+    }
+
+    private func loadAccounts() async {
+        accounts = await model.accountHashes()
+        model.validateAccountScope(against: accounts)
     }
 
     private var header: some View {
@@ -46,6 +55,38 @@ struct HomeView: View {
 
             Spacer()
 
+            if accounts.count > 1 {
+                Menu {
+                    Button {
+                        model.setAccountScope(nil)
+                    } label: {
+                        Label("全部账户", systemImage: model.accountScope == nil ? "checkmark" : "person.2")
+                    }
+
+                    Divider()
+
+                    ForEach(accounts, id: \.self) { hash in
+                        Button {
+                            model.setAccountScope(hash)
+                        } label: {
+                            Label(
+                                AppModel.accountShortName(hash),
+                                systemImage: model.accountScope == hash ? "checkmark" : "person.crop.circle"
+                            )
+                        }
+                    }
+                } label: {
+                    Image(systemName: model.accountScope == nil ? "person.2.circle" : "person.crop.circle.badge.checkmark")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(model.accountScope == nil ? Color.primary : Theme.accent)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(GTCardButtonStyle())
+                .gtGlass(cornerRadius: 22)
+                .accessibilityLabel("当前账户：\(model.accountScopeLabel)")
+            }
+
             Button {
                 router.showSettings = true
             } label: {
@@ -58,6 +99,37 @@ struct HomeView: View {
             .buttonStyle(GTCardButtonStyle())
             .gtGlass(cornerRadius: 22)
             .accessibilityLabel("设置")
+        }
+    }
+
+    @ViewBuilder
+    private var accountScopeChip: some View {
+        if model.accountScope != nil {
+            HStack(spacing: 10) {
+                Image(systemName: "line.3.horizontal.decrease.circle.fill")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("当前只看 \(model.accountScopeLabel)")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.primary)
+                    Text("图库、附件与最新聊天文件仅显示该账户")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer()
+
+                Button("显示全部") {
+                    model.setAccountScope(nil)
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Theme.accent)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .gtGlass(cornerRadius: 18, tint: Theme.accent.opacity(0.14))
         }
     }
 

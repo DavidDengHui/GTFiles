@@ -99,6 +99,43 @@ struct BusyOverlay: View {
     }
 }
 
+struct AccountScopeMenu: View {
+    @EnvironmentObject private var model: AppModel
+
+    @State private var hashes: [String] = []
+
+    var body: some View {
+        Menu {
+            Button {
+                model.setAccountScope(nil)
+            } label: {
+                Label("全部账户", systemImage: model.accountScope == nil ? "checkmark" : "person.2")
+            }
+
+            if !hashes.isEmpty {
+                Divider()
+                ForEach(hashes, id: \.self) { hash in
+                    Button {
+                        model.setAccountScope(hash)
+                    } label: {
+                        Label(
+                            AppModel.accountShortName(hash),
+                            systemImage: model.accountScope == hash ? "checkmark" : "person.crop.circle"
+                        )
+                    }
+                }
+            }
+        } label: {
+            Label(model.accountScopeLabel, systemImage: "line.3.horizontal.decrease.circle")
+                .font(.footnote.weight(.semibold))
+        }
+        .task {
+            hashes = await model.accountHashes()
+            model.validateAccountScope(against: hashes)
+        }
+    }
+}
+
 struct EmptyHint: View {
     let symbol: String
     let title: String
