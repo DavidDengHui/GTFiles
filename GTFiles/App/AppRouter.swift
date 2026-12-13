@@ -7,12 +7,15 @@ enum Route: Hashable {
     case favorites
     case allAttachments
     case imageGallery
+    case storage
+    case accounts
     case settings
 }
 
 enum PendingAction: Equatable {
     case latestChat
     case latestProcess
+    case latestChatImage
     case search
     case favorites
     case browse

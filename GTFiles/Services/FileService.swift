@@ -56,6 +56,127 @@ struct FileService: Sendable {
         })
     }
 
+    // MARK: - Comprehensive file collection
+
+    /// Recursively collect all non-directory files under a root directory,
+    /// newest first, capped at `limit`. Database artifacts (`DB/` folders,
+    /// `*.sqlite*` files) are skipped.
+    func recursiveFiles(in root: URL, limit: Int = 3000) throws -> [FileEntry] {
+        access.open()
+        defer { access.close() }
+        guard fileManager.fileExists(atPath: root.path) else { return [] }
+        guard let enumerator = fileManager.enumerator(
+            at: root,
+            includingPropertiesForKeys: Array(FileEntry.resourceKeys),
+            options: [.skipsPackageDescendants, .skipsHiddenFiles],
+            errorHandler: { _, _ in true }
+        ) else { return [] }
+
+        var files: [FileEntry] = []
+        while let item = enumerator.nextObject() as? URL {
+            let path = item.path
+            if path.contains("/DB/") { continue }
+            if path.hasSuffix(".sqlite") || path.hasSuffix(".sqlite-shm") || path.hasSuffix(".sqlite-wal") { continue }
+            guard let entry = try? FileEntry(url: item), !entry.isDirectory else { continue }
+            files.append(entry)
+            if files.count >= limit { break }
+        }
+        files.sort { lhs, rhs in
+            let left = lhs.modifiedAt ?? .distantPast
+            let right = rhs.modifiedAt ?? .distantPast
+            if left == right { return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending }
+            return left > right
+        }
+        return files
+    }
+
+    /// Collect chat attachment files from all `wvim_chatAudioAndOtherFiles`
+    /// directories across all account hashes, newest first.
+    func chatAttachmentFiles(in containerURL: URL, limit: Int = 2000) throws -> [FileEntry] {
+        access.open()
+        defer { access.close() }
+        let wvimRoot = containerURL.appendingPathComponent("Documents/WVIMCacheFolder", isDirectory: true)
+        guard fileManager.fileExists(atPath: wvimRoot.path) else { return [] }
+
+        let accountDirs = (try? fileManager.contentsOfDirectory(
+            at: wvimRoot,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        )) ?? []
+
+        var files: [FileEntry] = []
+        for accountDir in accountDirs {
+            let audioDir = accountDir.appendingPathComponent("wvim_chatAudioAndOtherFiles", isDirectory: true)
+            guard fileManager.fileExists(atPath: audioDir.path) else { continue }
+            let subDirs = (try? fileManager.contentsOfDirectory(
+                at: audioDir,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: [.skipsHiddenFiles]
+            )) ?? []
+            for subDir in subDirs {
+                guard (try? subDir.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { continue }
+                let contents = (try? fileManager.contentsOfDirectory(
+                    at: subDir,
+                    includingPropertiesForKeys: Array(FileEntry.resourceKeys),
+                    options: [.skipsHiddenFiles]
+                )) ?? []
+                for fileURL in contents {
+                    guard let entry = try? FileEntry(url: fileURL), !entry.isDirectory else { continue }
+                    files.append(entry)
+                    if files.count >= limit { break }
+                }
+                if files.count >= limit { break }
+            }
+            if files.count >= limit { break }
+        }
+        files.sort { lhs, rhs in
+            let left = lhs.modifiedAt ?? .distantPast
+            let right = rhs.modifiedAt ?? .distantPast
+            if left == right { return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending }
+            return left > right
+        }
+        return files
+    }
+
+    /// Newest single file from wvim_chatAudioAndOtherFiles across all account hashes.
+    func latestChatFile(in containerURL: URL) throws -> FileEntry? {
+        access.open()
+        defer { access.close() }
+
+        var best: FileEntry?
+        let wvimRoot = containerURL.appendingPathComponent("Documents/WVIMCacheFolder", isDirectory: true)
+        guard fileManager.fileExists(atPath: wvimRoot.path) else { return nil }
+        let accountDirs = (try? fileManager.contentsOfDirectory(
+            at: wvimRoot,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        )) ?? []
+        for accountDir in accountDirs {
+            let audioDir = accountDir.appendingPathComponent("wvim_chatAudioAndOtherFiles", isDirectory: true)
+            guard fileManager.fileExists(atPath: audioDir.path) else { continue }
+            let subDirs = (try? fileManager.contentsOfDirectory(
+                at: audioDir,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: [.skipsHiddenFiles]
+            )) ?? []
+            for subDir in subDirs {
+                guard (try? subDir.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { continue }
+                let contents = (try? fileManager.contentsOfDirectory(
+                    at: subDir,
+                    includingPropertiesForKeys: Array(FileEntry.resourceKeys),
+                    options: [.skipsHiddenFiles]
+                )) ?? []
+                for fileURL in contents {
+                    guard let entry = try? FileEntry(url: fileURL), !entry.isDirectory else { continue }
+                    let t = entry.modifiedAt ?? .distantPast
+                    let bestT = best?.modifiedAt ?? .distantPast
+                    if t > bestT { best = entry }
+                }
+            }
+        }
+        return best
+    }
+
     static let imageExtensions: Set<String> = [
         "jpg", "jpeg", "png", "gif", "heic", "heif", "webp", "bmp", "tif", "tiff",
     ]
@@ -63,6 +184,10 @@ struct FileService: Sendable {
     /// Every image under the given root (usually the app Documents folder),
     /// newest first. Work is capped at `scanCap` candidates; at most `limit`
     /// images are returned, `truncated` reports that either cap was hit.
+    ///
+    /// Deduplication: inside `wvim_ChatImages/<id>/`, only the `original/`
+    /// variant is kept — `big/`, `default/`, `small/` are skipped.
+    /// Avatar caches (`wvim_HeadImages/`) are excluded entirely.
     func images(in root: URL, limit: Int = 3000, scanCap: Int = 20000) throws -> (items: [FileEntry], truncated: Bool) {
         access.open()
         defer { access.close() }
@@ -78,6 +203,15 @@ struct FileService: Sendable {
         var truncated = false
         while let item = enumerator.nextObject() as? URL {
             guard Self.imageExtensions.contains(item.pathExtension.lowercased()) else { continue }
+
+            let path = item.path
+            if path.contains("/wvim_HeadImages/") { continue }
+
+            if path.contains("/wvim_ChatImages/") {
+                let variant = item.deletingLastPathComponent().lastPathComponent
+                if variant == "big" || variant == "default" || variant == "small" { continue }
+            }
+
             guard let entry = try? FileEntry(url: item), !entry.isDirectory else { continue }
             images.append(entry)
             if images.count >= scanCap {
@@ -100,6 +234,323 @@ struct FileService: Sendable {
 
     func latestImage(in root: URL) throws -> FileEntry? {
         try images(in: root, limit: 1).items.first
+    }
+
+    // MARK: - Storage overview
+
+    /// Category-level storage usage across the container.
+    func storageCategories(in containerURL: URL) -> [StorageCategory] {
+        access.open()
+        defer { access.close() }
+
+        let documentsURL = containerURL.appendingPathComponent("Documents", isDirectory: true)
+        let wvimRoot = documentsURL.appendingPathComponent("WVIMCacheFolder", isDirectory: true)
+        let resourceURL = documentsURL.appendingPathComponent("Resource", isDirectory: true)
+        let libraryCaches = containerURL.appendingPathComponent("Library/Caches", isDirectory: true)
+
+        var chatImageDirs: [URL] = []
+        var chatFileDirs: [URL] = []
+        let wvimChildren = (try? fileManager.contentsOfDirectory(
+            at: wvimRoot,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        )) ?? []
+        for child in wvimChildren {
+            guard (try? child.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { continue }
+            let name = child.lastPathComponent
+            if name == "wvim_ChatImages" {
+                chatImageDirs.append(child)
+                continue
+            }
+            guard name != "imsdk_data" else { continue }
+            let images = child.appendingPathComponent("wvim_ChatImages", isDirectory: true)
+            if fileManager.fileExists(atPath: images.path) { chatImageDirs.append(images) }
+            let files = child.appendingPathComponent("wvim_chatAudioAndOtherFiles", isDirectory: true)
+            if fileManager.fileExists(atPath: files.path) { chatFileDirs.append(files) }
+        }
+
+        var categories: [StorageCategory] = []
+        categories.append(accumulateCategory(
+            id: "chatImages", name: "聊天图片", symbol: "photo.on.rectangle.angled",
+            dirs: chatImageDirs
+        ))
+        categories.append(accumulateCategory(
+            id: "chatFiles", name: "聊天文件", symbol: "doc.text",
+            dirs: chatFileDirs
+        ))
+        categories.append(measureCategory(
+            id: "resource", name: "附件资源", symbol: "tray.full", url: resourceURL
+        ))
+        categories.append(measureCategory(
+            id: "caches", name: "应用缓存", symbol: "internaldrive", url: libraryCaches
+        ))
+        return categories.filter { $0.bytes > 0 || $0.itemCount > 0 }
+    }
+
+    /// Account hash folders under WVIMCacheFolder, largest first.
+    func accountFolders(in containerURL: URL) -> [AccountFolder] {
+        access.open()
+        defer { access.close() }
+        let wvimRoot = containerURL.appendingPathComponent("Documents/WVIMCacheFolder", isDirectory: true)
+        guard fileManager.fileExists(atPath: wvimRoot.path) else { return [] }
+        let children = (try? fileManager.contentsOfDirectory(
+            at: wvimRoot,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        )) ?? []
+        var folders: [AccountFolder] = []
+        for child in children {
+            guard (try? child.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { continue }
+            let name = child.lastPathComponent
+            guard name != "imsdk_data" else { continue }
+            let stats = directoryStats(child, maxItems: 30000)
+            folders.append(AccountFolder(
+                id: name,
+                hash: name,
+                url: child,
+                bytes: stats.bytes,
+                itemCount: stats.itemCount
+            ))
+        }
+        return folders.sorted { $0.bytes > $1.bytes }
+    }
+
+    /// Remove all IP-named download-cache folders under Resource.
+    func cleanDownloadCache(in containerURL: URL) throws -> (removedBytes: Int64, removedFolders: Int) {
+        access.open()
+        defer { access.close() }
+        let resourceURL = containerURL.appendingPathComponent("Documents/Resource", isDirectory: true)
+        guard fileManager.fileExists(atPath: resourceURL.path) else { throw GTError.resourceMissing }
+        let children = try fileManager.contentsOfDirectory(
+            at: resourceURL,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        )
+        var removedBytes: Int64 = 0
+        var removedFolders = 0
+        for child in children {
+            guard GuangtieAccess.isIPNamedFolder(child.lastPathComponent) else { continue }
+            guard (try? child.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { continue }
+            let stats = directoryStats(child, maxItems: 20000)
+            try fileManager.removeItem(at: child)
+            removedBytes += stats.bytes
+            removedFolders += 1
+        }
+        return (removedBytes, removedFolders)
+    }
+
+    /// Generate a UTF-8 CSV list of all chat files (images, audio/files, resource attachments).
+    func exportChatFileList(in containerURL: URL) throws -> URL {
+        access.open()
+        defer { access.close() }
+        let documentsURL = containerURL.appendingPathComponent("Documents", isDirectory: true)
+
+        struct Row {
+            let kind: String
+            let name: String
+            let bytes: Int64
+            let modifiedAt: Date?
+            let relativePath: String
+        }
+
+        var rows: [Row] = []
+        let formatter = ISO8601DateFormatter()
+
+        // 1. Chat images (original variants only)
+        let wvimRoot = documentsURL.appendingPathComponent("WVIMCacheFolder", isDirectory: true)
+        var chatImageDirs: [URL] = []
+        let rootChatImages = wvimRoot.appendingPathComponent("wvim_ChatImages", isDirectory: true)
+        if fileManager.fileExists(atPath: rootChatImages.path) { chatImageDirs.append(rootChatImages) }
+        let wvimChildren = (try? fileManager.contentsOfDirectory(
+            at: wvimRoot,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        )) ?? []
+        for child in wvimChildren {
+            guard (try? child.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { continue }
+            guard child.lastPathComponent != "imsdk_data" else { continue }
+            let images = child.appendingPathComponent("wvim_ChatImages", isDirectory: true)
+            if fileManager.fileExists(atPath: images.path) { chatImageDirs.append(images) }
+        }
+        for chatImagesDir in chatImageDirs {
+            let idDirs = (try? fileManager.contentsOfDirectory(
+                at: chatImagesDir,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: [.skipsHiddenFiles]
+            )) ?? []
+            for idDir in idDirs {
+                let originalDir = idDir.appendingPathComponent("original", isDirectory: true)
+                let contents = (try? fileManager.contentsOfDirectory(
+                    at: originalDir,
+                    includingPropertiesForKeys: Array(FileEntry.resourceKeys),
+                    options: [.skipsHiddenFiles]
+                )) ?? []
+                for fileURL in contents {
+                    guard Self.imageExtensions.contains(fileURL.pathExtension.lowercased()) else { continue }
+                    guard let values = try? fileURL.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
+                          values.isDirectory != true else { continue }
+                    rows.append(Row(
+                        kind: "聊天图片",
+                        name: fileURL.lastPathComponent,
+                        bytes: Int64(values.fileSize ?? 0),
+                        modifiedAt: values.contentModificationDate,
+                        relativePath: Format.relativePath(fileURL, from: documentsURL)
+                    ))
+                }
+            }
+        }
+
+        // 2. Chat files (audio and other files)
+        for child in wvimChildren {
+            guard (try? child.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { continue }
+            guard child.lastPathComponent != "imsdk_data" else { continue }
+            let audioDir = child.appendingPathComponent("wvim_chatAudioAndOtherFiles", isDirectory: true)
+            guard fileManager.fileExists(atPath: audioDir.path) else { continue }
+            let subDirs = (try? fileManager.contentsOfDirectory(
+                at: audioDir,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: [.skipsHiddenFiles]
+            )) ?? []
+            for subDir in subDirs {
+                guard (try? subDir.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { continue }
+                let contents = (try? fileManager.contentsOfDirectory(
+                    at: subDir,
+                    includingPropertiesForKeys: Array(FileEntry.resourceKeys),
+                    options: [.skipsHiddenFiles]
+                )) ?? []
+                for fileURL in contents {
+                    guard let values = try? fileURL.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
+                          values.isDirectory != true else { continue }
+                    rows.append(Row(
+                        kind: "聊天文件",
+                        name: fileURL.lastPathComponent,
+                        bytes: Int64(values.fileSize ?? 0),
+                        modifiedAt: values.contentModificationDate,
+                        relativePath: Format.relativePath(fileURL, from: documentsURL)
+                    ))
+                }
+            }
+        }
+
+        // 3. Resource attachments (recursive, DB artifacts skipped)
+        let resourceURL = documentsURL.appendingPathComponent("Resource", isDirectory: true)
+        if let enumerator = fileManager.enumerator(
+            at: resourceURL,
+            includingPropertiesForKeys: Array(FileEntry.resourceKeys),
+            options: [.skipsPackageDescendants, .skipsHiddenFiles],
+            errorHandler: { _, _ in true }
+        ) {
+            while let item = enumerator.nextObject() as? URL {
+                let path = item.path
+                if path.contains("/DB/") { continue }
+                if path.hasSuffix(".sqlite") || path.hasSuffix(".sqlite-shm") || path.hasSuffix(".sqlite-wal") { continue }
+                guard let values = try? item.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
+                      values.isDirectory != true else { continue }
+                rows.append(Row(
+                    kind: "附件",
+                    name: item.lastPathComponent,
+                    bytes: Int64(values.fileSize ?? 0),
+                    modifiedAt: values.contentModificationDate,
+                    relativePath: Format.relativePath(item, from: documentsURL)
+                ))
+            }
+        }
+
+        rows.sort { lhs, rhs in
+            let left = lhs.modifiedAt ?? .distantPast
+            let right = rhs.modifiedAt ?? .distantPast
+            if left == right { return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending }
+            return left > right
+        }
+
+        var csv = "\u{FEFF}类型,文件名,大小(字节),修改时间,相对路径\n"
+        for row in rows {
+            let date = row.modifiedAt.map { formatter.string(from: $0) } ?? ""
+            csv += "\(csvEscape(row.kind)),\(csvEscape(row.name)),\(row.bytes),\(date),\(csvEscape(row.relativePath))\n"
+        }
+
+        let stagingDir = try makeStagingDirectory(prefix: "Export")
+        let csvURL = stagingDir.appendingPathComponent("广铁通文件清单.csv")
+        try csv.write(to: csvURL, atomically: true, encoding: .utf8)
+        return csvURL
+    }
+
+    private func csvEscape(_ s: String) -> String {
+        if s.contains(",") || s.contains("\"") || s.contains("\n") || s.contains("\r") {
+            return "\"" + s.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+        }
+        return s
+    }
+
+    private func accumulateCategory(id: String, name: String, symbol: String, dirs: [URL]) -> StorageCategory {
+        var bytes: Int64 = 0
+        var itemCount = 0
+        for dir in dirs {
+            let stats = directoryStats(dir, maxItems: 30000)
+            bytes += stats.bytes
+            itemCount += stats.itemCount
+        }
+        return StorageCategory(id: id, name: name, symbol: symbol, url: dirs.first, bytes: bytes, itemCount: itemCount)
+    }
+
+    private func measureCategory(id: String, name: String, symbol: String, url: URL) -> StorageCategory {
+        guard fileManager.fileExists(atPath: url.path) else {
+            return StorageCategory(id: id, name: name, symbol: symbol, url: nil, bytes: 0, itemCount: 0)
+        }
+        let stats = directoryStats(url, maxItems: 30000)
+        return StorageCategory(id: id, name: name, symbol: symbol, url: url, bytes: stats.bytes, itemCount: stats.itemCount)
+    }
+
+    /// Newest image from the chat-image cache (`wvim_ChatImages/*/original/`),
+    /// across the root-level cache and all account hashes.
+    func latestChatImage(in containerURL: URL) throws -> FileEntry? {
+        access.open()
+        defer { access.close() }
+
+        let wvimRoot = containerURL.appendingPathComponent("Documents/WVIMCacheFolder", isDirectory: true)
+        guard fileManager.fileExists(atPath: wvimRoot.path) else { return nil }
+
+        var chatImagesDirs: [URL] = []
+        let rootChatImages = wvimRoot.appendingPathComponent("wvim_ChatImages", isDirectory: true)
+        if fileManager.fileExists(atPath: rootChatImages.path) {
+            chatImagesDirs.append(rootChatImages)
+        }
+        let accountDirs = (try? fileManager.contentsOfDirectory(
+            at: wvimRoot,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        )) ?? []
+        for accountDir in accountDirs {
+            let dir = accountDir.appendingPathComponent("wvim_ChatImages", isDirectory: true)
+            if fileManager.fileExists(atPath: dir.path) {
+                chatImagesDirs.append(dir)
+            }
+        }
+
+        var best: FileEntry?
+        for chatImagesDir in chatImagesDirs {
+            let idDirs = (try? fileManager.contentsOfDirectory(
+                at: chatImagesDir,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: [.skipsHiddenFiles]
+            )) ?? []
+            for idDir in idDirs {
+                let originalDir = idDir.appendingPathComponent("original", isDirectory: true)
+                let contents = (try? fileManager.contentsOfDirectory(
+                    at: originalDir,
+                    includingPropertiesForKeys: Array(FileEntry.resourceKeys),
+                    options: [.skipsHiddenFiles]
+                )) ?? []
+                for fileURL in contents {
+                    guard Self.imageExtensions.contains(fileURL.pathExtension.lowercased()) else { continue }
+                    guard let entry = try? FileEntry(url: fileURL), !entry.isDirectory else { continue }
+                    let t = entry.modifiedAt ?? .distantPast
+                    let bestT = best?.modifiedAt ?? .distantPast
+                    if t > bestT { best = entry }
+                }
+            }
+        }
+        return best
     }
 
     func search(_ keyword: String, in root: URL, limit: Int = 500) -> [SearchHit] {

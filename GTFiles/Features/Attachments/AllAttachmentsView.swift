@@ -18,7 +18,7 @@ struct AllAttachmentsView: View {
                     EmptyHint(
                         symbol: "tray",
                         title: "没有附件",
-                        message: "资源目录根目录中还没有流程或邮件附件。下拉可刷新。"
+                        message: "资源目录与聊天文件中还没有找到附件。下拉可刷新。"
                     )
                 }
                 .refreshable { await load() }
@@ -54,7 +54,7 @@ struct AllAttachmentsView: View {
             } header: {
                 Text("最新在前 · 共 \(entries.count) 个附件")
             } footer: {
-                Text("资源目录根目录中的流程与邮件附件。轻点选择文件，长按可预览、分享或查看简介。")
+                Text("包含资源目录全部文件、下载缓存与聊天文件。轻点选择文件，长按可预览、分享或查看简介。")
             }
         }
         .listStyle(.plain)
@@ -95,9 +95,10 @@ struct AllAttachmentsView: View {
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                    Text("\(Format.bytes(entry.size)) · \(Format.listDate(entry.modifiedAt))")
+                    Text("\(sourceLabel(for: entry)) · \(Format.bytes(entry.size)) · \(Format.listDate(entry.modifiedAt))")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
 
                 Spacer(minLength: 4)
@@ -140,6 +141,18 @@ struct AllAttachmentsView: View {
 
     private var allSelected: Bool {
         !entries.isEmpty && selection.count == entries.count
+    }
+
+    private func sourceLabel(for entry: FileEntry) -> String {
+        let path = entry.url.path
+        if path.contains("/wvim_chatAudioAndOtherFiles/") { return "聊天文件" }
+        if path.contains("/download/") { return "下载缓存" }
+        let parent = entry.url.deletingLastPathComponent().lastPathComponent
+        if parent == "Resource" { return "流程/邮件附件" }
+        if parent.range(of: #"^\d{6,}$"#, options: .regularExpression) != nil {
+            return "资源 \(String(parent.suffix(6)))"
+        }
+        return "资源文件"
     }
 
     private func toggle(_ entry: FileEntry) {

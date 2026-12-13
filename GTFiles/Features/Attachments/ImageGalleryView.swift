@@ -153,11 +153,58 @@ private struct ImageTile: View {
     }
 
     private var sourceLabel: String {
-        let parent = entry.url.deletingLastPathComponent().lastPathComponent
-        if parent.range(of: #"^\d{6,}$"#, options: .regularExpression) != nil {
-            return "会话 \(parent)"
+        let parent = entry.url.deletingLastPathComponent()
+        let parentName = parent.lastPathComponent
+
+        // Chat image with size variants: parent is "original"/"big"/"default"/"small"
+        let variantNames: Set<String> = ["original", "big", "default", "small"]
+        if variantNames.contains(parentName) {
+            let imageFolderName = parent.deletingLastPathComponent().lastPathComponent
+            if let source = Self.parseWeappAuthStr(from: imageFolderName) {
+                let short = String(source.chatId.suffix(6))
+                return source.isGroup ? "群聊 \(short)" : "私聊 \(short)"
+            }
+            let short = String(imageFolderName.suffix(6))
+            return "聊天图片 \(short)"
         }
-        if parent == "Resource" { return "资源根目录" }
-        return parent.isEmpty ? "Documents" : parent
+
+        // Legacy wvim_ChatImages: parent is the image ID folder directly
+        if parent.deletingLastPathComponent().lastPathComponent == "wvim_ChatImages" {
+            if let source = Self.parseWeappAuthStr(from: parentName) {
+                let short = String(source.chatId.suffix(6))
+                return source.isGroup ? "群聊 \(short)" : "私聊 \(short)"
+            }
+            let short = String(parentName.suffix(6))
+            return "聊天图片 \(short)"
+        }
+
+        if parentName == "Resource" { return "资源根目录" }
+        if parentName.range(of: #"^\d{6,}$"#, options: .regularExpression) != nil {
+            return "附件 \(String(parentName.suffix(6)))"
+        }
+        return parentName.isEmpty ? "Documents" : parentName
+    }
+
+    private struct ChatImageSource {
+        let isGroup: Bool
+        let chatId: String
+    }
+
+    private static func parseWeappAuthStr(from folderName: String) -> ChatImageSource? {
+        guard let range = folderName.range(of: "weappAuthStr=") else { return nil }
+        let after = String(folderName[range.upperBound...])
+        let b64 = after.components(separatedBy: "&").first ?? after
+        guard let data = Data(base64Encoded: b64) else { return nil }
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let flag = json["flag"] as? Int else { return nil }
+        let isGroup = flag == 1
+        let chatId: String
+        if isGroup {
+            chatId = json["group_id"] as? String ?? ""
+        } else {
+            chatId = (json["user"] as? [String: Any])?["uid"] as? String ?? ""
+        }
+        guard !chatId.isEmpty else { return nil }
+        return ChatImageSource(isGroup: isGroup, chatId: chatId)
     }
 }

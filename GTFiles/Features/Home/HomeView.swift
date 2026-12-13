@@ -135,15 +135,18 @@ struct HomeView: View {
                 miniCard(title: "最新图片", symbol: "photo.fill", tint: Theme.purple) {
                     model.previewLatestImage()
                 }
+                miniCard(title: "最新聊天图片", symbol: "bubble.left.and.bubble.right", tint: Theme.indigo) {
+                    model.previewLatestChatImage()
+                }
                 miniCard(title: "所有图库", symbol: "photo.on.rectangle.angled", tint: Theme.amber) {
                     router.path.append(.imageGallery)
-                }
-                miniCard(title: "搜索文件", symbol: "magnifyingglass", tint: Theme.indigo) {
-                    router.path.append(.search)
                 }
             }
 
             HStack(spacing: 12) {
+                miniCard(title: "搜索文件", symbol: "magnifyingglass", tint: Theme.teal) {
+                    router.path.append(.search)
+                }
                 miniCard(title: "浏览目录", symbol: "folder", tint: Theme.accent) {
                     if let root = model.rootURL {
                         router.path.append(.browser(root))
@@ -151,8 +154,17 @@ struct HomeView: View {
                         router.showAccessSetup = true
                     }
                 }
-                miniCard(title: "所有附件", symbol: "tray.full.fill", tint: Theme.teal) {
+                miniCard(title: "所有附件", symbol: "tray.full.fill", tint: Theme.green) {
                     router.path.append(.allAttachments)
+                }
+            }
+
+            HStack(spacing: 12) {
+                miniCard(title: "存储空间", symbol: "internaldrive", tint: Theme.brown) {
+                    router.path.append(.storage)
+                }
+                miniCard(title: "账户文件", symbol: "person.crop.rectangle.stack", tint: Theme.indigo) {
+                    router.path.append(.accounts)
                 }
             }
         }
@@ -394,6 +406,29 @@ struct ChatFilePickerView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .contextMenu {
+                            Button {
+                                model.preview(file)
+                            } label: {
+                                Label("预览", systemImage: "eye")
+                            }
+                            Button {
+                                model.share([file])
+                            } label: {
+                                Label("分享", systemImage: "square.and.arrow.up")
+                            }
+                            Button {
+                                model.toggleFavorite(file)
+                                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                            } label: {
+                                Label(model.isFavorite(file) ? "取消收藏" : "收藏", systemImage: model.isFavorite(file) ? "star.slash" : "star")
+                            }
+                            Button {
+                                model.showInfo(file)
+                            } label: {
+                                Label("简介", systemImage: "info.circle")
+                            }
+                        }
                     }
                 } header: {
                     Text("“\(payload.folder.name)”中有 \(payload.files.count) 个文件")

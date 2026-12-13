@@ -174,18 +174,23 @@ final class AppModel: ObservableObject {
         }.value
     }
 
-    /// All flow and mail attachments directly under the resource root, newest first.
+    /// All process/mail/chat attachments across the app data, newest first.
+    /// Covers Resource recursively (root files, numeric-ID resource files,
+    /// download cache) plus chat files from wvim_chatAudioAndOtherFiles.
     func allAttachments() async -> [FileEntry] {
-        guard let resourceURL else { return [] }
-        let items = await listEntries(at: resourceURL) ?? []
-        return items
-            .filter { !$0.isDirectory && !$0.name.hasPrefix(".") }
-            .sorted { lhs, rhs in
-                let left = lhs.modifiedAt ?? .distantPast
-                let right = rhs.modifiedAt ?? .distantPast
-                if left == right { return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending }
-                return left > right
-            }
+        guard let access else { return [] }
+        let service = FileService(access: access)
+        let (resourceFiles, chatFiles) = await Task.detached(priority: .userInitiated) { () -> ([FileEntry], [FileEntry]) in
+            let resourceFiles = (try? service.recursiveFiles(in: service.access.resourceURL)) ?? []
+            let chatFiles = (try? service.chatAttachmentFiles(in: service.access.containerURL)) ?? []
+            return (resourceFiles, chatFiles)
+        }.value
+        return (resourceFiles + chatFiles).sorted { lhs, rhs in
+            let left = lhs.modifiedAt ?? .distantPast
+            let right = rhs.modifiedAt ?? .distantPast
+            if left == right { return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending }
+            return left > right
+        }
     }
 
     // MARK: - Images
@@ -231,6 +236,27 @@ final class AppModel: ObservableObject {
         }
     }
 
+    func previewLatestChatImage() {
+        guard isResolved else {
+            waitForResolution { [weak self] in self?.previewLatestChatImage() }
+            return
+        }
+        guard let access else { showUnavailable(); return }
+        let service = FileService(access: access)
+        Task {
+            do {
+                guard let image = try await perform("正在定位最新聊天图片…", {
+                    try service.latestChatImage(in: service.access.containerURL)
+                }) else {
+                    throw GTError.noImage
+                }
+                preview(image)
+            } catch {
+                presentError(error)
+            }
+        }
+    }
+
     func imageThumbnail(for entry: FileEntry, maxPixel: CGFloat = 320) async -> UIImage? {
         let key = "\(entry.id)|\(entry.modifiedAt?.timeIntervalSince1970 ?? 0)" as NSString
         if let cached = Self.thumbnailCache.object(forKey: key) { return cached }
@@ -261,6 +287,61 @@ final class AppModel: ObservableObject {
         }.value
     }
 
+    // MARK: - Storage overview & export
+
+    func storageOverview() async -> [StorageCategory] {
+        guard let access else { return [] }
+        let service = FileService(access: access)
+        return await Task.detached(priority: .userInitiated) {
+            service.storageCategories(in: service.access.containerURL)
+        }.value
+    }
+
+    func accountFolders() async -> [AccountFolder] {
+        guard let access else { return [] }
+        let service = FileService(access: access)
+        return await Task.detached(priority: .userInitiated) {
+            service.accountFolders(in: service.access.containerURL)
+        }.value
+    }
+
+    /// Deletes all IP-named download-cache folders. Caller must confirm first.
+    func cleanDownloadCache() async -> (removedBytes: Int64, removedFolders: Int)? {
+        guard let access else { showUnavailable(); return nil }
+        let service = FileService(access: access)
+        do {
+            let result = try await perform("正在清理下载缓存…") {
+                try service.cleanDownloadCache(in: service.access.containerURL)
+            }
+            dataVersion += 1
+            alert = AlertPayload(
+                title: "清理完成",
+                message: "已删除 \(result.removedFolders) 个下载缓存文件夹，释放 \(Format.bytes(result.removedBytes))。"
+            )
+            return result
+        } catch {
+            presentError(error)
+            return nil
+        }
+    }
+
+    func exportFileList() {
+        guard let access else { showUnavailable(); return }
+        let service = FileService(access: access)
+        Task {
+            do {
+                let url = try await perform("正在生成文件清单…") {
+                    try service.exportChatFileList(in: service.access.containerURL)
+                }
+                cleanupShareStaging()
+                shareStagingRoot = url.deletingLastPathComponent()
+                share = SharePayload(urls: [url])
+            } catch {
+                presentError(error)
+            }
+        }
+    }
+
     // MARK: - Quick share
 
     func shareLatestChat() {
@@ -268,19 +349,35 @@ final class AppModel: ObservableObject {
             waitForResolution { [weak self] in self?.shareLatestChat() }
             return
         }
-        guard let access, let resourceURL else { showUnavailable(); return }
+        guard let access else { showUnavailable(); return }
         let service = FileService(access: access)
         Task {
             do {
-                let found = try await perform("正在定位最新聊天文件…") {
-                    try service.latestChatFolder(resourceURL: resourceURL)
+                let (folderResult, wvimLatest) = try await perform("正在定位最新聊天文件…") {
+                    let folderResult = try service.latestChatFolder(resourceURL: service.access.resourceURL)
+                    let wvimLatest = try service.latestChatFile(in: service.access.containerURL)
+                    return (folderResult, wvimLatest)
                 }
-                guard let found else { throw GTError.chatFolderMissing }
-                guard !found.files.isEmpty else { throw GTError.emptyChatFolder(found.folder.name) }
-                if found.files.count == 1 {
-                    await stageAndShare(found.files)
+
+                let resourceNewest = folderResult?.files.max(by: {
+                    ($0.modifiedAt ?? .distantPast) < ($1.modifiedAt ?? .distantPast)
+                })
+                let wvimTime = wvimLatest?.modifiedAt ?? .distantPast
+                let resourceTime = resourceNewest?.modifiedAt ?? .distantPast
+
+                if wvimTime > resourceTime, let wvimLatest {
+                    await stageAndShare([wvimLatest])
+                } else if let folderResult {
+                    guard !folderResult.files.isEmpty else { throw GTError.emptyChatFolder(folderResult.folder.name) }
+                    if folderResult.files.count == 1 {
+                        await stageAndShare(folderResult.files)
+                    } else {
+                        chatSelection = ChatSelectionPayload(folder: folderResult.folder, files: folderResult.files)
+                    }
+                } else if let wvimLatest {
+                    await stageAndShare([wvimLatest])
                 } else {
-                    chatSelection = ChatSelectionPayload(folder: found.folder, files: found.files)
+                    throw GTError.chatFolderMissing
                 }
             } catch {
                 presentError(error)

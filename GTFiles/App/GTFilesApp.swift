@@ -41,6 +41,10 @@ struct RootView: View {
                             AllAttachmentsView()
                         case .imageGallery:
                             ImageGalleryView()
+                        case .storage:
+                            StorageOverviewView()
+                        case .accounts:
+                            AccountFilesView()
                         case .settings:
                             SettingsView()
                         }
@@ -131,6 +135,11 @@ struct RootView: View {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
                 model.shareLatestProcess()
             }
+        case .latestChatImage:
+            router.path = []
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                model.previewLatestChatImage()
+            }
         case .search:
             router.path = [.search]
         case .favorites:
@@ -167,6 +176,10 @@ struct RootView: View {
                 router.path = [.allAttachments]
             case "gallery":
                 router.path = [.imageGallery]
+            case "storage":
+                router.path = [.storage]
+            case "accounts":
+                router.path = [.accounts]
             case "settings":
                 router.showSettings = true
             case "access":
@@ -175,6 +188,8 @@ struct RootView: View {
                 if let resource = model.resourceURL { model.showInfo(forURL: resource) }
             case "latestChat":
                 model.shareLatestChat()
+            case "latestChatImage":
+                model.previewLatestChatImage()
             default:
                 break
             }
