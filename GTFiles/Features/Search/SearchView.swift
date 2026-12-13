@@ -1,9 +1,33 @@
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 struct SearchView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var router: AppRouter
+
+    private enum TypeFilter: String, CaseIterable, Identifiable {
+        case all = "全部"
+        case image = "图片"
+        case video = "视频"
+        case audio = "音频"
+        case doc = "文档"
+        case sheet = "表格"
+        case archive = "压缩包"
+        case other = "其他"
+
+        var id: String { rawValue }
+    }
+
+    private enum SourceFilter: String, CaseIterable, Identifiable {
+        case all = "全部"
+        case process = "流程/邮件"
+        case folder = "聊天文件夹"
+        case download = "下载缓存"
+        case chat = "聊天文件"
+
+        var id: String { rawValue }
+    }
 
     @State private var query: String = {
         #if DEBUG
@@ -13,13 +37,24 @@ struct SearchView: View {
         #endif
     }()
     @State private var results: [SearchHit] = []
+    @State private var allHits: [SearchHit]?
     @State private var isSearching = false
     @State private var hasSearched = false
+    @State private var browseAll = false
+    @State private var typeFilter: TypeFilter = .all
+    @State private var sourceFilter: SourceFilter = .all
     @State private var debounce: Task<Void, Never>?
+
+    private var visibleResults: [SearchHit] {
+        results.filter { matchesType($0.entry) && matchesSource($0.entry) }
+    }
 
     var body: some View {
         Group {
-            if results.isEmpty {
+            if isSearching && visibleResults.isEmpty {
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if visibleResults.isEmpty {
                 placeholder
             } else {
                 resultList
@@ -27,19 +62,30 @@ struct SearchView: View {
         }
         .navigationTitle("应用内搜索")
         .navigationBarTitleDisplayMode(.large)
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索文件名")
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: browseAll ? "在所有文件中过滤" : "搜索文件名")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(browseAll ? "返回搜索" : "所有文件") {
+                    browseAll.toggle()
+                    scheduleSearch(query, immediate: true)
+                }
+                .font(.footnote.weight(.semibold))
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                typeMenu
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                sourceMenu
+            }
+        }
         .onSubmit(of: .search) {
             scheduleSearch(query, immediate: true)
         }
         .onChange(of: query) { newValue in
             scheduleSearch(newValue)
         }
-        .onChange(of: model.accountScope) { _ in
-            guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-            scheduleSearch(query, immediate: true)
-        }
         .onAppear {
-            if !query.isEmpty {
+            if !query.isEmpty || browseAll {
                 scheduleSearch(query, immediate: true)
             }
         }
@@ -48,14 +94,46 @@ struct SearchView: View {
         }
     }
 
+    private var typeMenu: some View {
+        Menu {
+            ForEach(TypeFilter.allCases) { option in
+                Button {
+                    typeFilter = option
+                } label: {
+                    Label(option.rawValue, systemImage: typeFilter == option ? "checkmark" : "doc")
+                }
+            }
+        } label: {
+            Text(typeFilter.rawValue)
+                .font(.footnote.weight(.semibold))
+        }
+        .accessibilityLabel("类型：\(typeFilter.rawValue)")
+    }
+
+    private var sourceMenu: some View {
+        Menu {
+            ForEach(SourceFilter.allCases) { option in
+                Button {
+                    sourceFilter = option
+                } label: {
+                    Label(option.rawValue, systemImage: sourceFilter == option ? "checkmark" : "folder")
+                }
+            }
+        } label: {
+            Text(sourceFilter.rawValue)
+                .font(.footnote.weight(.semibold))
+        }
+        .accessibilityLabel("来源：\(sourceFilter.rawValue)")
+    }
+
     private var placeholder: some View {
         VStack {
             if isSearching {
                 ProgressView()
-            } else if hasSearched {
-                EmptyHint(symbol: "magnifyingglass", title: "无结果", message: "换个关键词试试")
+            } else if hasSearched || browseAll {
+                EmptyHint(symbol: "magnifyingglass", title: "无匹配文件", message: "换个关键词或筛选试试")
             } else {
-                EmptyHint(symbol: "text.magnifyingglass", title: "应用内搜索", message: model.accountScope == nil ? "资源与聊天文件" : model.accountScopeLabel)
+                EmptyHint(symbol: "text.magnifyingglass", title: "应用内搜索", message: "资源与聊天文件")
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -64,12 +142,12 @@ struct SearchView: View {
     private var resultList: some View {
         List {
             Section {
-                ForEach(results) { hit in
+                ForEach(visibleResults) { hit in
                     row(hit)
                 }
             } header: {
                 HStack {
-                    Text("\(results.count) 个结果")
+                    Text(browseAll ? "所有文件 · \(visibleResults.count)" : "\(visibleResults.count) 个结果")
                     Spacer()
                     if isSearching {
                         ProgressView()
@@ -144,10 +222,44 @@ struct SearchView: View {
         }
     }
 
+    private func matchesType(_ entry: FileEntry) -> Bool {
+        if typeFilter == .all { return true }
+        guard let type = UTType(filenameExtension: entry.pathExtension) else {
+            return typeFilter == .other
+        }
+        switch typeFilter {
+        case .image: return type.conforms(to: .image)
+        case .video: return type.conforms(to: .movie) || type.conforms(to: .video)
+        case .audio: return type.conforms(to: .audio)
+        case .doc: return type.conforms(to: .pdf) || type.conforms(to: .text) || type.conforms(to: .presentation)
+        case .sheet: return type.conforms(to: .spreadsheet)
+        case .archive: return type.conforms(to: .archive)
+        case .other:
+            return !(type.conforms(to: .image) || type.conforms(to: .movie) || type.conforms(to: .video)
+                || type.conforms(to: .audio) || type.conforms(to: .pdf) || type.conforms(to: .text)
+                || type.conforms(to: .presentation) || type.conforms(to: .spreadsheet) || type.conforms(to: .archive))
+        case .all: return true
+        }
+    }
+
+    private func matchesSource(_ entry: FileEntry) -> Bool {
+        if sourceFilter == .all { return true }
+        return sourceCategory(entry) == sourceFilter
+    }
+
+    private func sourceCategory(_ entry: FileEntry) -> SourceFilter {
+        let path = entry.url.path
+        if path.contains("/wvim_chatAudioAndOtherFiles/") { return .chat }
+        if path.contains("/download/") { return .download }
+        let parent = entry.url.deletingLastPathComponent().lastPathComponent
+        if parent.range(of: #"^\d{6,}$"#, options: .regularExpression) != nil { return .folder }
+        return .process
+    }
+
     private func scheduleSearch(_ text: String, immediate: Bool = false) {
         debounce?.cancel()
         let keyword = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !keyword.isEmpty else {
+        if !browseAll && keyword.isEmpty {
             results = []
             hasSearched = false
             isSearching = false
@@ -164,9 +276,19 @@ struct SearchView: View {
 
     private func performSearch(_ keyword: String) async {
         isSearching = true
-        let hits = await model.search(keyword)
+        if browseAll {
+            if allHits == nil {
+                let base = model.documentsURL ?? model.rootURL ?? URL(fileURLWithPath: "/")
+                allHits = await model.allFiles().map {
+                    SearchHit(entry: $0, relativePath: Format.relativePath($0.url, from: base))
+                }
+            }
+            let all = allHits ?? []
+            results = keyword.isEmpty ? all : all.filter { $0.entry.name.localizedCaseInsensitiveContains(keyword) }
+        } else {
+            results = await model.search(keyword)
+        }
         guard !Task.isCancelled else { return }
-        results = hits
         isSearching = false
         hasSearched = true
     }

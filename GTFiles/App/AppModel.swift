@@ -173,24 +173,23 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// Search file names in Resource plus the chat file caches.
-    /// With an account scope active, only that account's chat files are searched.
+    /// Search file names across Resource (root, chat folders, download caches)
+    /// plus the chat file caches. Download caches are always searchable; the
+    /// chat portion respects the active account scope.
     func search(_ keyword: String) async -> [SearchHit] {
         guard let access, let resourceURL else { return [] }
         let service = FileService(access: access)
         let scope = accountScope
         return await Task.detached(priority: .userInitiated) {
-            var roots: [URL] = []
-            if scope == nil { roots.append(resourceURL) }
+            var roots: [URL] = [resourceURL]
             roots.append(contentsOf: service.chatFileRoots(in: service.access.containerURL, accountHash: scope))
             return service.search(keyword, in: roots)
         }.value
     }
 
-    /// Chat files, newest first: everything downloaded/received via chat —
-    /// Resource numeric-ID chat folders, IP download caches, and the wvim
-    /// chat cache. With an account scope active, only that account's wvim
-    /// chat cache is listed.
+    /// Chat files, newest first: Resource numeric-ID chat folders plus the
+    /// wvim chat cache. Download caches are excluded (searchable via search).
+    /// With an account scope active, only that account's wvim cache is listed.
     func chatFiles() async -> [FileEntry] {
         guard let access else { return [] }
         let service = FileService(access: access)
@@ -199,8 +198,24 @@ final class AppModel: ObservableObject {
             let chatCache = (try? service.chatAttachmentFiles(in: service.access.containerURL, accountHash: scope)) ?? []
             if scope != nil { return chatCache }
             let chatFolders = (try? service.chatFolderFiles(in: service.access.resourceURL)) ?? []
-            let downloads = (try? service.downloadCacheFiles(in: service.access.resourceURL)) ?? []
-            return (chatFolders + downloads + chatCache).sorted { lhs, rhs in
+            return (chatFolders + chatCache).sorted { lhs, rhs in
+                let left = lhs.modifiedAt ?? .distantPast
+                let right = rhs.modifiedAt ?? .distantPast
+                if left == right { return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending }
+                return left > right
+            }
+        }.value
+    }
+
+    /// Every file across Resource (root, chat folders, download caches) and
+    /// the wvim chat cache, newest first. Used by the search "all files" view.
+    func allFiles() async -> [FileEntry] {
+        guard let access else { return [] }
+        let service = FileService(access: access)
+        return await Task.detached(priority: .userInitiated) {
+            let resource = (try? service.recursiveFiles(in: service.access.resourceURL)) ?? []
+            let chat = (try? service.chatAttachmentFiles(in: service.access.containerURL)) ?? []
+            return (resource + chat).sorted { lhs, rhs in
                 let left = lhs.modifiedAt ?? .distantPast
                 let right = rhs.modifiedAt ?? .distantPast
                 if left == right { return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending }

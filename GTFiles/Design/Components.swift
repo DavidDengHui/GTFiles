@@ -122,42 +122,6 @@ struct AccountScopeMenu: View {
     }
 }
 
-struct GTPressButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .opacity(configuration.isPressed ? 0.92 : 1)
-            .animation(.spring(response: 0.3, dampingFraction: 0.7), value: configuration.isPressed)
-    }
-}
-
-/// A list row with tap + long-press actions. While pressed the whole row
-/// lifts as a floating card (shadow + slight scale-up), matching the native
-/// context-menu lift, instead of shrinking the text.
-struct PressableRow<Label: View>: View {
-    let onTap: () -> Void
-    var onLongPress: (() -> Void)? = nil
-    @ViewBuilder let label: () -> Label
-
-    @State private var pressed = false
-
-    var body: some View {
-        label()
-            .contentShape(Rectangle())
-            .padding(.vertical, 4)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color(.secondarySystemGroupedBackground))
-                    .shadow(color: .black.opacity(pressed ? 0.16 : 0), radius: pressed ? 10 : 0, y: pressed ? 5 : 0)
-                    .opacity(pressed ? 1 : 0)
-            )
-            .scaleEffect(pressed ? 1.02 : 1)
-            .animation(.spring(response: 0.3, dampingFraction: 0.7), value: pressed)
-            .onTapGesture { onTap() }
-            .onLongPressGesture(minimumDuration: 0.45, maximumDistance: 40, pressing: { pressed = $0 }, perform: { onLongPress?() })
-    }
-}
-
 struct EmptyHint: View {
     let symbol: String
     let title: String

@@ -9,8 +9,15 @@ struct AllAttachmentsView: View {
     @State private var entries: [FileEntry] = []
     @State private var isLoading = true
     @State private var selection: Set<String> = []
+    @State private var query = ""
 
     private var isChat: Bool { kind == .chat }
+
+    private var visibleEntries: [FileEntry] {
+        let keyword = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !keyword.isEmpty else { return entries }
+        return entries.filter { $0.name.localizedCaseInsensitiveContains(keyword) }
+    }
 
     var body: some View {
         Group {
@@ -26,12 +33,22 @@ struct AllAttachmentsView: View {
                     )
                 }
                 .refreshable { await load() }
+            } else if visibleEntries.isEmpty {
+                ScrollView {
+                    EmptyHint(
+                        symbol: "magnifyingglass",
+                        title: "无匹配文件",
+                        message: "换个关键词或筛选试试"
+                    )
+                }
+                .refreshable { await load() }
             } else {
                 list
             }
         }
         .navigationTitle(isChat ? "来自聊天的文件" : "来自流程/邮件的附件")
         .navigationBarTitleDisplayMode(.large)
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: isChat ? "搜索聊天文件" : "搜索流程/邮件附件")
         .toolbar {
             if isChat {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -40,10 +57,10 @@ struct AllAttachmentsView: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button(allSelected ? "全不选" : "全选") {
-                    selection = allSelected ? [] : Set(entries.map(\.id))
+                    selection = allSelected ? [] : Set(visibleEntries.map(\.id))
                 }
                 .font(.footnote.weight(.semibold))
-                .disabled(entries.isEmpty)
+                .disabled(visibleEntries.isEmpty)
             }
         }
         .safeAreaInset(edge: .bottom) {
@@ -61,11 +78,11 @@ struct AllAttachmentsView: View {
     private var list: some View {
         List {
             Section {
-                ForEach(entries) { entry in
+                ForEach(visibleEntries) { entry in
                     row(entry)
                 }
             } header: {
-                Text(isChat ? "\(model.accountScopeLabel) · \(entries.count) 个文件" : "\(entries.count) 个文件")
+                Text(isChat ? "\(model.accountScopeLabel) · \(visibleEntries.count) 个文件" : "\(visibleEntries.count) 个文件")
             }
         }
         .listStyle(.plain)
@@ -74,7 +91,7 @@ struct AllAttachmentsView: View {
 
     private var shareBar: some View {
         Button {
-            let chosen = entries.filter { selection.contains($0.id) }
+            let chosen = visibleEntries.filter { selection.contains($0.id) }
             selection = []
             UISelectionFeedbackGenerator().selectionChanged()
             model.share(chosen)
@@ -143,7 +160,7 @@ struct AllAttachmentsView: View {
     }
 
     private var allSelected: Bool {
-        !entries.isEmpty && selection.count == entries.count
+        !visibleEntries.isEmpty && selection.count == visibleEntries.count
     }
 
     private func sourceLabel(for entry: FileEntry) -> String {

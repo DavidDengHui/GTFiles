@@ -18,10 +18,9 @@ struct HomeView: View {
             }
 
             Section("最新") {
-                PressableRow(
-                    onTap: { model.shareLatestChat() },
-                    onLongPress: { router.path.append(.attachments(.chat)) }
-                ) {
+                Button {
+                    model.shareLatestChat()
+                } label: {
                     ActionRowLabel(
                         title: "聊天文件",
                         hint: "轻触分享最新 · 长按查看全部",
@@ -29,17 +28,32 @@ struct HomeView: View {
                         tint: Theme.accent
                     )
                 }
+                .foregroundStyle(.primary)
+                .contextMenu {
+                    Button {
+                        router.path.append(.attachments(.chat))
+                    } label: {
+                        Label("查看全部聊天文件", systemImage: "tray.full")
+                    }
+                }
 
-                PressableRow(
-                    onTap: { model.shareLatestProcess() },
-                    onLongPress: { router.path.append(.attachments(.resource)) }
-                ) {
+                Button {
+                    model.shareLatestProcess()
+                } label: {
                     ActionRowLabel(
                         title: "流程附件",
                         hint: "轻触分享最新 · 长按查看全部",
                         symbol: "doc.text.fill",
                         tint: Theme.teal
                     )
+                }
+                .foregroundStyle(.primary)
+                .contextMenu {
+                    Button {
+                        router.path.append(.attachments(.resource))
+                    } label: {
+                        Label("查看全部流程/邮件附件", systemImage: "tray.full")
+                    }
                 }
 
                 Button {
@@ -52,7 +66,6 @@ struct HomeView: View {
                         tint: Theme.purple
                     )
                 }
-                .buttonStyle(GTPressButtonStyle())
                 .foregroundStyle(.primary)
                 .contextMenu {
                     Button {

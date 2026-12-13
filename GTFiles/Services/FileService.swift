@@ -76,31 +76,6 @@ struct FileService: Sendable {
         return files
     }
 
-    /// Files inside IP-named download caches under Resource, newest first.
-    /// These are documents downloaded from chat / the document viewer.
-    func downloadCacheFiles(in resourceURL: URL, limit: Int = 3000) throws -> [FileEntry] {
-        access.open()
-        defer { access.close() }
-        guard fileManager.fileExists(atPath: resourceURL.path) else { return [] }
-        let children = try list(resourceURL)
-
-        var files: [FileEntry] = []
-        for child in children where child.isDirectory && GuangtieAccess.isIPNamedFolder(child.name) {
-            let download = child.url.appendingPathComponent("download", isDirectory: true)
-            guard fileManager.fileExists(atPath: download.path) else { continue }
-            let sub = (try? recursiveFiles(in: download, limit: limit)) ?? []
-            files.append(contentsOf: sub)
-            if files.count >= limit { break }
-        }
-        files.sort { lhs, rhs in
-            let left = lhs.modifiedAt ?? .distantPast
-            let right = rhs.modifiedAt ?? .distantPast
-            if left == right { return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending }
-            return left > right
-        }
-        return Array(files.prefix(limit))
-    }
-
     /// Top-level files directly under Resource (process / mail attachments),
     /// newest first. Subfolders (chat folders, download caches) are excluded.
     func rootResourceFiles(in resourceURL: URL) throws -> [FileEntry] {
