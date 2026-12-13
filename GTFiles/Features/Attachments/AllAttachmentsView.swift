@@ -4,9 +4,13 @@ import UIKit
 struct AllAttachmentsView: View {
     @EnvironmentObject private var model: AppModel
 
+    let kind: AttachmentKind
+
     @State private var entries: [FileEntry] = []
     @State private var isLoading = true
     @State private var selection: Set<String> = []
+
+    private var isChat: Bool { kind == .chat }
 
     var body: some View {
         Group {
@@ -26,11 +30,13 @@ struct AllAttachmentsView: View {
                 list
             }
         }
-        .navigationTitle("所有附件")
+        .navigationTitle(isChat ? "来自聊天的文件" : "来自流程/邮件的附件")
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                AccountScopeMenu()
+            if isChat {
+                ToolbarItem(placement: .topBarTrailing) {
+                    AccountScopeMenu()
+                }
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button(allSelected ? "全不选" : "全选") {
@@ -45,7 +51,11 @@ struct AllAttachmentsView: View {
                 shareBar
             }
         }
-        .task(id: model.accountScope) { await load() }
+        .task(id: reloadKey) { await load() }
+    }
+
+    private var reloadKey: String {
+        "\(kind)-\(model.accountScope ?? "all")"
     }
 
     private var list: some View {
@@ -55,7 +65,7 @@ struct AllAttachmentsView: View {
                     row(entry)
                 }
             } header: {
-                Text("\(model.accountScopeLabel) · \(entries.count) 个文件")
+                Text(isChat ? "\(model.accountScopeLabel) · \(entries.count) 个文件" : "\(entries.count) 个文件")
             }
         }
         .listStyle(.plain)
@@ -159,7 +169,7 @@ struct AllAttachmentsView: View {
 
     private func load() async {
         if entries.isEmpty { isLoading = true }
-        let items = await model.allAttachments()
+        let items = isChat ? await model.chatFiles() : await model.resourceFiles()
         entries = items
         selection.formIntersection(Set(items.map(\.id)))
         isLoading = false

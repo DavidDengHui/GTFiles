@@ -37,8 +37,8 @@ struct RootView: View {
                             SearchView()
                         case .favorites:
                             FavoritesView()
-                        case .allAttachments:
-                            AllAttachmentsView()
+                        case .attachments(let kind):
+                            AllAttachmentsView(kind: kind)
                         case .imageGallery:
                             ImageGalleryView()
                         case .storage:
@@ -186,7 +186,7 @@ struct RootView: View {
             case "favorites":
                 router.path = [.favorites]
             case "attachments":
-                router.path = [.allAttachments]
+                router.path = [.attachments(.chat)]
             case "gallery":
                 router.path = [.imageGallery]
             case "storage":

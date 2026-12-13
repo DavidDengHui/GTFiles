@@ -4,33 +4,49 @@ import UIKit
 struct ImageGalleryView: View {
     @EnvironmentObject private var model: AppModel
 
-    @State private var images: [FileEntry] = []
+    private enum MediaFilter: String, CaseIterable, Identifiable {
+        case all = "全部"
+        case images = "图片"
+        case videos = "视频"
+
+        var id: String { rawValue }
+    }
+
+    @State private var media: [FileEntry] = []
     @State private var truncated = false
     @State private var isLoading = true
+    @State private var filter: MediaFilter = .all
 
     private let columns = [GridItem(.adaptive(minimum: 108), spacing: 8)]
+
+    private var visibleMedia: [FileEntry] {
+        switch filter {
+        case .all: return media
+        case .images: return media.filter { !AppModel.isVideo($0) }
+        case .videos: return media.filter { AppModel.isVideo($0) }
+        }
+    }
 
     var body: some View {
         Group {
             if isLoading {
-                ProgressView("正在收集图片…")
+                ProgressView("正在收集媒体…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if images.isEmpty {
+            } else if visibleMedia.isEmpty {
                 ScrollView {
-                    EmptyHint(
-                        symbol: "photo.on.rectangle.angled",
-                        title: "暂无图片",
-                        message: ""
-                    )
+                    EmptyHint(symbol: "photo.on.rectangle.angled", title: emptyTitle, message: "")
                 }
                 .refreshable { await load() }
             } else {
                 grid
             }
         }
-        .navigationTitle("所有图库")
+        .navigationTitle("广铁通相册")
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                filterMenu
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 AccountScopeMenu()
             }
@@ -38,18 +54,45 @@ struct ImageGalleryView: View {
         .task(id: model.accountScope) { await load() }
     }
 
+    private var emptyTitle: String {
+        switch filter {
+        case .all: return "暂无内容"
+        case .images: return "暂无图片"
+        case .videos: return "暂无视频"
+        }
+    }
+
+    private var filterMenu: some View {
+        Menu {
+            ForEach(MediaFilter.allCases) { option in
+                Button {
+                    filter = option
+                } label: {
+                    Label(
+                        option.rawValue,
+                        systemImage: filter == option ? "checkmark" : "photo.on.rectangle"
+                    )
+                }
+            }
+        } label: {
+            Text(filter.rawValue)
+                .font(.footnote.weight(.semibold))
+        }
+        .accessibilityLabel("类型：\(filter.rawValue)")
+    }
+
     private var grid: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 if truncated || model.accountScope != nil {
-                    Text(truncated ? "\(images.count) 张 · 仅最新部分" : "\(images.count) 张")
+                    Text(truncated ? "\(visibleMedia.count) 项 · 仅最新部分" : "\(visibleMedia.count) 项")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 16)
                 }
 
                 LazyVGrid(columns: columns, spacing: 8) {
-                    ForEach(images) { entry in
+                    ForEach(visibleMedia) { entry in
                         ImageTile(entry: entry)
                     }
                 }
@@ -62,9 +105,9 @@ struct ImageGalleryView: View {
     }
 
     private func load() async {
-        if images.isEmpty { isLoading = true }
-        let result = await model.allImages()
-        images = result.items
+        if media.isEmpty { isLoading = true }
+        let result = await model.allMedia()
+        media = result.items
         truncated = result.truncated
         isLoading = false
     }
@@ -91,12 +134,22 @@ private struct ImageTile: View {
                             .resizable()
                             .scaledToFill()
                     } else if failed {
-                        Image(systemName: "photo")
+                        Image(systemName: AppModel.isVideo(entry) ? "video" : "photo")
                             .font(.system(size: 22))
                             .foregroundStyle(.tertiary)
                     } else {
                         ProgressView()
                             .controlSize(.small)
+                    }
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if AppModel.isVideo(entry) {
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(.white)
+                            .padding(5)
+                            .background(.black.opacity(0.5), in: Circle())
+                            .padding(6)
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -130,5 +183,4 @@ private struct ImageTile: View {
             failed = image == nil
         }
     }
-
 }

@@ -18,42 +18,32 @@ struct HomeView: View {
             }
 
             Section("最新") {
-                Button {
+                ActionRowLabel(
+                    title: "聊天文件",
+                    hint: "轻触分享最新 · 长按查看全部",
+                    symbol: "bubble.left.and.bubble.right.fill",
+                    tint: Theme.accent
+                )
+                .contentShape(Rectangle())
+                .onTapGesture {
                     model.shareLatestChat()
-                } label: {
-                    ActionRowLabel(
-                        title: "聊天文件",
-                        hint: "轻点分享 · 长按全部",
-                        symbol: "bubble.left.and.bubble.right.fill",
-                        tint: Theme.accent
-                    )
                 }
-                .foregroundStyle(.primary)
-                .contextMenu {
-                    Button {
-                        router.path.append(.allAttachments)
-                    } label: {
-                        Label("所有附件", systemImage: "tray.full")
-                    }
+                .onLongPressGesture(minimumDuration: 0.45) {
+                    router.path.append(.attachments(.chat))
                 }
 
-                Button {
+                ActionRowLabel(
+                    title: "流程附件",
+                    hint: "轻触分享最新 · 长按查看全部",
+                    symbol: "doc.text.fill",
+                    tint: Theme.teal
+                )
+                .contentShape(Rectangle())
+                .onTapGesture {
                     model.shareLatestProcess()
-                } label: {
-                    ActionRowLabel(
-                        title: "流程附件",
-                        hint: "轻点分享 · 长按全部",
-                        symbol: "doc.text.fill",
-                        tint: Theme.teal
-                    )
                 }
-                .foregroundStyle(.primary)
-                .contextMenu {
-                    Button {
-                        router.path.append(.allAttachments)
-                    } label: {
-                        Label("所有附件", systemImage: "tray.full")
-                    }
+                .onLongPressGesture(minimumDuration: 0.45) {
+                    router.path.append(.attachments(.resource))
                 }
 
                 Button {
@@ -61,7 +51,7 @@ struct HomeView: View {
                 } label: {
                     ActionRowLabel(
                         title: "图片媒体",
-                        hint: "轻点预览 · 长按全部",
+                        hint: "轻触预览最新 · 长按查看全部",
                         symbol: "photo.fill",
                         tint: Theme.purple
                     )
@@ -71,7 +61,7 @@ struct HomeView: View {
                     Button {
                         router.path.append(.imageGallery)
                     } label: {
-                        Label("所有图库", systemImage: "photo.on.rectangle.angled")
+                        Label("浏览相册", systemImage: "photo.on.rectangle.angled")
                     }
                     Button {
                         model.previewLatestChatImage()

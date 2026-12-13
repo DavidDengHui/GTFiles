@@ -197,15 +197,30 @@ struct FileService: Sendable {
         "jpg", "jpeg", "png", "gif", "heic", "heif", "webp", "bmp", "tif", "tiff",
     ]
 
+    static let videoExtensions: Set<String> = [
+        "mp4", "mov", "m4v", "3gp", "avi", "mkv", "webm",
+    ]
+
     /// Every image under the given root (usually the app Documents folder),
-    /// newest first. Work is capped at `scanCap` candidates; at most `limit`
-    /// images are returned, `truncated` reports that either cap was hit.
+    /// newest first. See `scanMedia(in:extensions:limit:scanCap:)` for the
+    /// shared cap and dedupe behavior.
+    func images(in root: URL, limit: Int = 3000, scanCap: Int = 20000) throws -> (items: [FileEntry], truncated: Bool) {
+        try scanMedia(in: root, extensions: Self.imageExtensions, limit: limit, scanCap: scanCap)
+    }
+
+    /// Every image and video under the given root, newest first.
+    func media(in root: URL, limit: Int = 3000, scanCap: Int = 20000) throws -> (items: [FileEntry], truncated: Bool) {
+        try scanMedia(in: root, extensions: Self.imageExtensions.union(Self.videoExtensions), limit: limit, scanCap: scanCap)
+    }
+
+    /// Work is capped at `scanCap` candidates; at most `limit` items are
+    /// returned, `truncated` reports that either cap was hit.
     ///
     /// Deduplication: inside `wvim_ChatImages/<id>/`, `big/`, `default/`,
     /// `small/` variants are skipped when the same-named file exists under
     /// `original/`; a variant is kept when no original was downloaded.
     /// Avatar caches (`wvim_HeadImages/`) are excluded entirely.
-    func images(in root: URL, limit: Int = 3000, scanCap: Int = 20000) throws -> (items: [FileEntry], truncated: Bool) {
+    private func scanMedia(in root: URL, extensions: Set<String>, limit: Int, scanCap: Int) throws -> (items: [FileEntry], truncated: Bool) {
         access.open()
         defer { access.close() }
         guard fileManager.fileExists(atPath: root.path) else { throw GTError.resourceMissing }
@@ -216,10 +231,10 @@ struct FileService: Sendable {
             errorHandler: { _, _ in true }
         ) else { return ([], false) }
 
-        var images: [FileEntry] = []
+        var media: [FileEntry] = []
         var truncated = false
         while let item = enumerator.nextObject() as? URL {
-            guard Self.imageExtensions.contains(item.pathExtension.lowercased()) else { continue }
+            guard extensions.contains(item.pathExtension.lowercased()) else { continue }
 
             let path = item.path
             if path.contains("/wvim_HeadImages/") { continue }
@@ -236,23 +251,23 @@ struct FileService: Sendable {
             }
 
             guard let entry = try? FileEntry(url: item), !entry.isDirectory else { continue }
-            images.append(entry)
-            if images.count >= scanCap {
+            media.append(entry)
+            if media.count >= scanCap {
                 truncated = true
                 break
             }
         }
-        images.sort { lhs, rhs in
+        media.sort { lhs, rhs in
             let left = lhs.modifiedAt ?? .distantPast
             let right = rhs.modifiedAt ?? .distantPast
             if left == right { return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending }
             return left > right
         }
-        if images.count > limit {
-            images = Array(images.prefix(limit))
+        if media.count > limit {
+            media = Array(media.prefix(limit))
             truncated = true
         }
-        return (images, truncated)
+        return (media, truncated)
     }
 
     func latestImage(in root: URL) throws -> FileEntry? {

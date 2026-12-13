@@ -1,6 +1,7 @@
 import Foundation
 import Combine
 import ImageIO
+import AVFoundation
 import UIKit
 
 @MainActor
@@ -186,30 +187,31 @@ final class AppModel: ObservableObject {
         }.value
     }
 
-    /// All process/mail/chat attachments across the app data, newest first.
-    /// Covers Resource recursively (root files, numeric-ID resource files,
-    /// download cache) plus chat files from wvim_chatAudioAndOtherFiles.
-    /// With an account scope active, only that account's chat files are listed.
-    func allAttachments() async -> [FileEntry] {
+    /// Chat attachment files from wvim_chatAudioAndOtherFiles, newest first.
+    /// With an account scope active, only that account's cache is listed.
+    func chatFiles() async -> [FileEntry] {
         guard let access else { return [] }
         let service = FileService(access: access)
         let scope = accountScope
-        return await Task.detached(priority: .userInitiated) { () -> [FileEntry] in
-            if let scope {
-                return (try? service.chatAttachmentFiles(in: service.access.containerURL, accountHash: scope)) ?? []
-            }
-            let resourceFiles = (try? service.recursiveFiles(in: service.access.resourceURL)) ?? []
-            let chatFiles = (try? service.chatAttachmentFiles(in: service.access.containerURL)) ?? []
-            return (resourceFiles + chatFiles).sorted { lhs, rhs in
-                let left = lhs.modifiedAt ?? .distantPast
-                let right = rhs.modifiedAt ?? .distantPast
-                if left == right { return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending }
-                return left > right
-            }
+        return await Task.detached(priority: .userInitiated) {
+            (try? service.chatAttachmentFiles(in: service.access.containerURL, accountHash: scope)) ?? []
         }.value
     }
 
-    // MARK: - Images
+    /// Resource files (process/mail attachments and download cache), newest first.
+    func resourceFiles() async -> [FileEntry] {
+        guard let access else { return [] }
+        let service = FileService(access: access)
+        return await Task.detached(priority: .userInitiated) {
+            (try? service.recursiveFiles(in: service.access.resourceURL)) ?? []
+        }.value
+    }
+
+    // MARK: - Media
+
+    static func isVideo(_ entry: FileEntry) -> Bool {
+        FileService.videoExtensions.contains(entry.pathExtension.lowercased())
+    }
 
     private static let thumbnailCache: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
@@ -217,9 +219,10 @@ final class AppModel: ObservableObject {
         return cache
     }()
 
-    /// Images anywhere in the app Documents tree (chat folders included), newest first.
-    /// With an account scope active, only that account's cache folder is scanned.
-    func allImages() async -> (items: [FileEntry], truncated: Bool) {
+    /// Images and videos anywhere in the app Documents tree (chat folders
+    /// included), newest first. With an account scope active, only that
+    /// account's cache folder is scanned.
+    func allMedia() async -> (items: [FileEntry], truncated: Bool) {
         guard let access, let documentsURL else { return ([], false) }
         let service = FileService(access: access)
         let scope = accountScope
@@ -229,9 +232,9 @@ final class AppModel: ObservableObject {
                 if scope != nil {
                     guard let accountURL,
                           FileManager.default.fileExists(atPath: accountURL.path) else { return ([], false) }
-                    return try service.images(in: accountURL)
+                    return try service.media(in: accountURL)
                 }
-                return try service.images(in: documentsURL)
+                return try service.media(in: documentsURL)
             }.value
         } catch {
             presentError(error)
@@ -293,8 +296,18 @@ final class AppModel: ObservableObject {
         let key = "\(entry.id)|\(entry.modifiedAt?.timeIntervalSince1970 ?? 0)" as NSString
         if let cached = Self.thumbnailCache.object(forKey: key) { return cached }
         guard let access else { return nil }
+        let isVideo = Self.isVideo(entry)
         let image = await Task.detached(priority: .utility) { () -> UIImage? in
             _ = access.ensureAccess()
+            if isVideo {
+                let generator = AVAssetImageGenerator(asset: AVURLAsset(url: entry.url))
+                generator.appliesPreferredTrackTransform = true
+                generator.maximumSize = CGSize(width: maxPixel, height: maxPixel)
+                guard let (frame, _) = try? await generator.image(at: CMTime(seconds: 0.3, preferredTimescale: 600)) else {
+                    return nil
+                }
+                return UIImage(cgImage: frame)
+            }
             guard let source = CGImageSourceCreateWithURL(entry.url as CFURL, nil) else { return nil }
             let options: [CFString: Any] = [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
