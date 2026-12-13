@@ -34,6 +34,10 @@ struct SearchView: View {
         .onChange(of: query) { newValue in
             scheduleSearch(newValue)
         }
+        .onChange(of: model.accountScope) { _ in
+            guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+            scheduleSearch(query, immediate: true)
+        }
         .onAppear {
             if !query.isEmpty {
                 scheduleSearch(query, immediate: true)
@@ -51,7 +55,7 @@ struct SearchView: View {
             } else if hasSearched {
                 EmptyHint(symbol: "magnifyingglass", title: "无结果", message: "换个关键词试试")
             } else {
-                EmptyHint(symbol: "text.magnifyingglass", title: "应用内搜索", message: "")
+                EmptyHint(symbol: "text.magnifyingglass", title: "应用内搜索", message: model.accountScope == nil ? "资源与聊天文件" : model.accountScopeLabel)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

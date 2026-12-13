@@ -172,11 +172,17 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Search file names in Resource plus the chat file caches.
+    /// With an account scope active, only that account's chat files are searched.
     func search(_ keyword: String) async -> [SearchHit] {
         guard let access, let resourceURL else { return [] }
         let service = FileService(access: access)
+        let scope = accountScope
         return await Task.detached(priority: .userInitiated) {
-            service.search(keyword, in: resourceURL)
+            var roots: [URL] = []
+            if scope == nil { roots.append(resourceURL) }
+            roots.append(contentsOf: service.chatFileRoots(in: service.access.containerURL, accountHash: scope))
+            return service.search(keyword, in: roots)
         }.value
     }
 

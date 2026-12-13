@@ -46,7 +46,7 @@ struct OpenBrowserIntent: AppIntent {
 
 struct OpenSearchIntent: AppIntent {
     static var title: LocalizedStringResource = "应用内搜索"
-    static var description = IntentDescription("在广铁通 2.0 的 Documents/Resource 及子目录中搜索文件。")
+    static var description = IntentDescription("在广铁通 2.0 的资源目录与聊天文件缓存中搜索文件。")
     static var openAppWhenRun: Bool = true
 
     func perform() async throws -> some IntentResult {

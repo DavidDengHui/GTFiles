@@ -201,8 +201,9 @@ struct FileService: Sendable {
     /// newest first. Work is capped at `scanCap` candidates; at most `limit`
     /// images are returned, `truncated` reports that either cap was hit.
     ///
-    /// Deduplication: inside `wvim_ChatImages/<id>/`, only the `original/`
-    /// variant is kept — `big/`, `default/`, `small/` are skipped.
+    /// Deduplication: inside `wvim_ChatImages/<id>/`, `big/`, `default/`,
+    /// `small/` variants are skipped when the same-named file exists under
+    /// `original/`; a variant is kept when no original was downloaded.
     /// Avatar caches (`wvim_HeadImages/`) are excluded entirely.
     func images(in root: URL, limit: Int = 3000, scanCap: Int = 20000) throws -> (items: [FileEntry], truncated: Bool) {
         access.open()
@@ -224,8 +225,14 @@ struct FileService: Sendable {
             if path.contains("/wvim_HeadImages/") { continue }
 
             if path.contains("/wvim_ChatImages/") {
-                let variant = item.deletingLastPathComponent().lastPathComponent
-                if variant == "big" || variant == "default" || variant == "small" { continue }
+                let variantDir = item.deletingLastPathComponent()
+                let variant = variantDir.lastPathComponent
+                if variant == "big" || variant == "default" || variant == "small" {
+                    let original = variantDir.deletingLastPathComponent()
+                        .appendingPathComponent("original", isDirectory: true)
+                        .appendingPathComponent(item.lastPathComponent, isDirectory: false)
+                    if fileManager.fileExists(atPath: original.path) { continue }
+                }
             }
 
             guard let entry = try? FileEntry(url: item), !entry.isDirectory else { continue }
@@ -598,30 +605,67 @@ struct FileService: Sendable {
         return best
     }
 
-    func search(_ keyword: String, in root: URL, limit: Int = 500) -> [SearchHit] {
+    /// Match file and folder names under the given roots, case-insensitively.
+    /// `limit` applies to the combined result.
+    func search(_ keyword: String, in roots: [URL], limit: Int = 500) -> [SearchHit] {
         let trimmed = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
         access.open()
         defer { access.close() }
         let documents = access.documentsURL
-        guard let enumerator = fileManager.enumerator(
-            at: root,
-            includingPropertiesForKeys: Array(FileEntry.resourceKeys),
-            options: [.skipsPackageDescendants],
-            errorHandler: { _, _ in true }
-        ) else { return [] }
 
         var hits: [SearchHit] = []
-        while let item = enumerator.nextObject() as? URL {
+        for root in roots {
             if hits.count >= limit { break }
-            guard item.lastPathComponent.localizedCaseInsensitiveContains(trimmed) else { continue }
-            guard let entry = try? FileEntry(url: item) else { continue }
-            hits.append(SearchHit(entry: entry, relativePath: Format.relativePath(item, from: documents)))
+            guard let enumerator = fileManager.enumerator(
+                at: root,
+                includingPropertiesForKeys: Array(FileEntry.resourceKeys),
+                options: [.skipsPackageDescendants],
+                errorHandler: { _, _ in true }
+            ) else { continue }
+
+            while let item = enumerator.nextObject() as? URL {
+                if hits.count >= limit { break }
+                guard item.lastPathComponent.localizedCaseInsensitiveContains(trimmed) else { continue }
+                guard let entry = try? FileEntry(url: item) else { continue }
+                hits.append(SearchHit(entry: entry, relativePath: Format.relativePath(item, from: documents)))
+            }
         }
         return hits.sorted { lhs, rhs in
             if lhs.entry.isDirectory != rhs.entry.isDirectory { return lhs.entry.isDirectory }
             return lhs.relativePath.localizedStandardCompare(rhs.relativePath) == .orderedAscending
         }
+    }
+
+    /// Existing `WVIMCacheFolder/<account>/wvim_chatAudioAndOtherFiles` roots
+    /// to search — all accounts, or a single account when `accountHash` is set.
+    func chatFileRoots(in containerURL: URL, accountHash: String? = nil) -> [URL] {
+        access.open()
+        defer { access.close() }
+        let wvimRoot = containerURL.appendingPathComponent("Documents/WVIMCacheFolder", isDirectory: true)
+        guard fileManager.fileExists(atPath: wvimRoot.path) else { return [] }
+
+        var accountDirs: [URL]
+        if let accountHash {
+            let dir = wvimRoot.appendingPathComponent(accountHash, isDirectory: true)
+            guard fileManager.fileExists(atPath: dir.path) else { return [] }
+            accountDirs = [dir]
+        } else {
+            accountDirs = (try? fileManager.contentsOfDirectory(
+                at: wvimRoot,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: [.skipsHiddenFiles]
+            )) ?? []
+        }
+
+        var roots: [URL] = []
+        for accountDir in accountDirs {
+            let audioDir = accountDir.appendingPathComponent("wvim_chatAudioAndOtherFiles", isDirectory: true)
+            if fileManager.fileExists(atPath: audioDir.path) {
+                roots.append(audioDir)
+            }
+        }
+        return roots
     }
 
     func stageForSharing(_ urls: [URL]) throws -> (items: [URL], stagingDir: URL) {
