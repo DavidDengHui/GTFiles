@@ -187,9 +187,10 @@ final class AppModel: ObservableObject {
         }.value
     }
 
-    /// Chat files, newest first: the same sources `shareLatestChat` compares —
-    /// Resource numeric-ID chat folders plus wvim_chatAudioAndOtherFiles.
-    /// With an account scope active, only that account's chat cache is listed.
+    /// Chat files, newest first: everything downloaded/received via chat —
+    /// Resource numeric-ID chat folders, IP download caches, and the wvim
+    /// chat cache. With an account scope active, only that account's wvim
+    /// chat cache is listed.
     func chatFiles() async -> [FileEntry] {
         guard let access else { return [] }
         let service = FileService(access: access)
@@ -198,7 +199,8 @@ final class AppModel: ObservableObject {
             let chatCache = (try? service.chatAttachmentFiles(in: service.access.containerURL, accountHash: scope)) ?? []
             if scope != nil { return chatCache }
             let chatFolders = (try? service.chatFolderFiles(in: service.access.resourceURL)) ?? []
-            return (chatFolders + chatCache).sorted { lhs, rhs in
+            let downloads = (try? service.downloadCacheFiles(in: service.access.resourceURL)) ?? []
+            return (chatFolders + downloads + chatCache).sorted { lhs, rhs in
                 let left = lhs.modifiedAt ?? .distantPast
                 let right = rhs.modifiedAt ?? .distantPast
                 if left == right { return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending }
@@ -207,12 +209,12 @@ final class AppModel: ObservableObject {
         }.value
     }
 
-    /// Resource files (process/mail attachments and download cache), newest first.
+    /// Process / mail attachments: top-level files directly under Resource.
     func resourceFiles() async -> [FileEntry] {
         guard let access else { return [] }
         let service = FileService(access: access)
         return await Task.detached(priority: .userInitiated) {
-            (try? service.recursiveFiles(in: service.access.resourceURL)) ?? []
+            (try? service.rootResourceFiles(in: service.access.resourceURL)) ?? []
         }.value
     }
 
