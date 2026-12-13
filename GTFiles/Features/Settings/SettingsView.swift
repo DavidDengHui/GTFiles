@@ -5,13 +5,16 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var confirmClearFavorites = false
-    @State private var confirmClearAccess = false
 
     var body: some View {
         NavigationStack {
             List {
                 Section("数据源") {
                     LabeledContent("状态", value: model.accessLabel)
+                    LabeledContent("方式") {
+                        Text(modeLabel)
+                            .foregroundStyle(.secondary)
+                    }
                     if model.isAuthorized {
                         LabeledContent("路径") {
                             Text(model.accessDetail)
@@ -27,19 +30,7 @@ struct SettingsView: View {
                             AppRouter.shared.showAccessSetup = true
                         }
                     } label: {
-                        Label(model.mode == .bookmark ? "更换广铁通文件夹" : "选择广铁通文件夹", systemImage: "folder.badge.plus")
-                    }
-                    Button {
-                        Task { await model.rescanDirect() }
-                    } label: {
-                        Label("重新检测直达访问", systemImage: "bolt.horizontal.circle")
-                    }
-                    if model.isAuthorized {
-                        Button(role: .destructive) {
-                            confirmClearAccess = true
-                        } label: {
-                            Label("清除已保存的授权", systemImage: "xmark.shield")
-                        }
+                        Label("查看访问详情", systemImage: "info.circle")
                     }
                 }
 
@@ -87,14 +78,6 @@ struct SettingsView: View {
                 }
             }
             .background(LiquidBackground())
-            .confirmationDialog("清除已保存的授权？", isPresented: $confirmClearAccess, titleVisibility: .visible) {
-                Button("清除授权", role: .destructive) {
-                    model.clearAccess()
-                }
-                Button("取消", role: .cancel) {}
-            } message: {
-                Text("清除后需要重新选择广铁通 2.0 的文件夹。")
-            }
             .confirmationDialog("清除全部收藏？", isPresented: $confirmClearFavorites, titleVisibility: .visible) {
                 Button("清除收藏", role: .destructive) {
                     model.favorites.clear()
@@ -105,5 +88,14 @@ struct SettingsView: View {
             }
         }
         .presentationDetents([.large])
+    }
+
+    private var modeLabel: String {
+        switch model.mode {
+        case .direct: return "直达访问（TrollStore/越狱）"
+        case .escaped: return "worse_query 沙箱逃逸"
+        case .searching: return "检测中…"
+        case .unavailable: return "不可用"
+        }
     }
 }

@@ -106,7 +106,7 @@ struct RootView: View {
     }
 
     private func promptAccessIfNeeded() {
-        guard !didAutoPrompt, model.isResolved, model.mode == .none else { return }
+        guard !didAutoPrompt, model.isResolved, model.mode == .unavailable else { return }
         didAutoPrompt = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
             router.showAccessSetup = true

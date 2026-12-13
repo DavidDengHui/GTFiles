@@ -18,11 +18,13 @@
 
 ## 文件访问方式
 
-- **直达访问**：当运行环境允许读取应用容器时（如 TrollStore / 越狱），自动定位广铁通 2.0 的完整数据容器。
-- **授权访问**：普通设备上通过系统「文件」选择「广铁通 2.0 / 广铁通文件」文件夹授权一次，持久化安全作用域书签，之后免重复授权。
+GT Files 使用 **worse_query** 沙箱逃逸技术（无需越狱）直接读取广铁通 2.0 的数据容器（`com.weaver.emobile10`）。
+
+- **直达访问**：TrollStore / 越狱环境下自动定位广铁通 2.0 的完整数据容器，无需额外授权。
+- **沙箱逃逸**：普通设备利用 App Group 符号链接 + `containermanagerd` 机制，自动获取广铁通 2.0 容器的读写权限，启动即可用，无需手动授权。
 - 分享与预览前会将文件复制到应用缓存，避免跨作用域读取失败；文件夹分享自动压缩。
 
-> 删除、重命名等修改会直接作用于广铁通 2.0 的原始文件，请谨慎操作。所有数据仅在本机处理，不上传服务器。
+> 签名要求：SideStore / AltStore 签名的 IPA 需保留 App Group (`group.com.ddh.GTFiles`) 授权。删除、重命名等修改会直接作用于广铁通 2.0 的原始文件，请谨慎操作。所有数据仅在本机处理，不上传服务器。
 
 ## 构建未签名 IPA
 
@@ -34,6 +36,11 @@
 
 产物位于 `build/GTFiles-<版本>-<构建号>.ipa`，版本号读取自工程构建设置。构建使用 `Release` / `iphoneos` 并显式关闭代码签名，打包后校验 zip 完整性并输出 SHA-256。
 
+## 技术参考
+
+- worse_query 沙箱逃逸：[forcequitOS/worse_query](https://github.com/forcequitOS/worse_query)
+- WQ Files 文件管理器：[kolbicz/WQFiles](https://github.com/kolbicz/WQFiles)
+
 ## 版本
 
-当前：1.0.0（Build 1）。大功能升级第二位，修复升第三位，构建号连续递增。
+当前：1.0.0-beta.1（Build 1）。大功能升级第二位，修复升第三位，构建号连续递增。

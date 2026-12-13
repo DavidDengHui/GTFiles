@@ -1,22 +1,16 @@
 import SwiftUI
-import UIKit
-import UniformTypeIdentifiers
 
 struct AccessSetupView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
-
-    @State private var picking = false
-    @State private var confirmClear = false
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     hero
-                    stepsCard
                     statusCard
-                    actions
+                    guideCard
                     privacyNote
                 }
                 .padding(.horizontal, 20)
@@ -24,35 +18,12 @@ struct AccessSetupView: View {
                 .padding(.bottom, 32)
             }
             .scrollIndicators(.hidden)
-            .navigationTitle("访问广铁通文件")
+            .navigationTitle("访问状态")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("关闭") { dismiss() }
                 }
-            }
-            .fileImporter(
-                isPresented: $picking,
-                allowedContentTypes: [.folder],
-                allowsMultipleSelection: false
-            ) { result in
-                switch result {
-                case .success(let urls):
-                    guard let url = urls.first else { return }
-                    if model.adoptFolder(url) {
-                        dismiss()
-                    }
-                case .failure(let error):
-                    model.presentError(error)
-                }
-            }
-            .confirmationDialog("清除已保存的授权？", isPresented: $confirmClear, titleVisibility: .visible) {
-                Button("清除授权", role: .destructive) {
-                    model.clearAccess()
-                }
-                Button("取消", role: .cancel) {}
-            } message: {
-                Text("清除后需要重新选择广铁通 2.0 的文件夹。已收藏的条目会保留，但需要重新授权后才能打开。")
             }
         }
         .presentationDetents([.large])
@@ -72,48 +43,18 @@ struct AccessSetupView: View {
                     .shadow(color: Theme.accent.opacity(0.3), radius: 16, y: 8)
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("授权访问广铁通文件")
+                    Text("广铁通助手")
                         .font(.title2.bold())
-                    Text("只需一次，之后长期有效")
+                    Text("通过沙箱逃逸直接访问广铁通 2.0 应用数据")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
             }
 
-            Text("广铁通 2.0 的聊天附件与流程文件保存在它的应用目录中。iOS 不允许应用互相直接读取，因此需要通过系统“文件”授予一次访问权限，助手即可快速定位、预览与分享这些文件。")
+            Text("GT Files 使用 worse_query 沙箱技术（无需越狱），直接读取广铁通 2.0 的聊天附件与流程文件，无需手动授权。")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private var stepsCard: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            step(number: 1, title: "打开系统“文件”App", detail: "进入底部“浏览” → “我的 iPhone”。")
-            Divider().opacity(0.4)
-            step(number: 2, title: "找到广铁通文件夹", detail: "名称通常为“广铁通 2.0”或“广铁通文件”。若没有，请先打开广铁通 2.0 并登录一次。")
-            Divider().opacity(0.4)
-            step(number: 3, title: "选择该文件夹", detail: "点击下方按钮，在弹窗中选中该文件夹并点“打开”。")
-        }
-        .padding(18)
-        .gtGlass(cornerRadius: 22)
-    }
-
-    private func step(number: Int, title: String, detail: String) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Text("\(number)")
-                .font(.footnote.weight(.bold))
-                .foregroundStyle(.white)
-                .frame(width: 24, height: 24)
-                .background(Circle().fill(Theme.gradient(for: Theme.accent)))
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-                Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
         }
     }
 
@@ -126,7 +67,7 @@ struct AccessSetupView: View {
                 Text(model.accessLabel)
                     .font(.subheadline.weight(.semibold))
                 Spacer()
-                Text(model.mode == .direct ? "完整" : (model.mode == .bookmark ? "受限" : "未授权"))
+                Text(modeText)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -137,6 +78,11 @@ struct AccessSetupView: View {
                     .lineLimit(3)
                     .truncationMode(.middle)
                     .textSelection(.enabled)
+            } else {
+                Text(SandboxEscape.shared().statusDescription)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -144,61 +90,62 @@ struct AccessSetupView: View {
         .gtGlass(cornerRadius: 20)
     }
 
-    private var statusColor: Color {
-        switch model.mode {
-        case .direct: return Theme.green
-        case .bookmark: return Theme.accent
-        case .none: return Theme.amber
+    private var guideCard: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            guideItem(
+                icon: "checkmark.shield",
+                title: "无需手动授权",
+                detail: "利用 worse_query 沙箱逃逸技术，应用启动后自动定位并访问广铁通 2.0 的数据容器。"
+            )
+            Divider().opacity(0.4)
+            guideItem(
+                icon: "signature",
+                title: "签名要求",
+                detail: "必须是包含 App Group (group.com.ddh.GTFiles) 授权的签名。SideStore / AltStore 签名的 IPA 自动支持。"
+            )
+            Divider().opacity(0.4)
+            guideItem(
+                icon: "exclamationmark.triangle",
+                title: "如果无法访问",
+                detail: "请确认：1) 已安装广铁通 2.0 并登录过一次；2) 签名工具保留了 App Group 授权；3) iOS 版本在 26.0–27.2 之间。"
+            )
+        }
+        .padding(18)
+        .gtGlass(cornerRadius: 22)
+    }
+
+    private func guideItem(icon: String, title: String, detail: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: icon)
+                .font(.footnote)
+                .foregroundStyle(Theme.accent)
+                .frame(width: 24, height: 24)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
-    private var actions: some View {
-        VStack(spacing: 12) {
-            Button {
-                picking = true
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "folder.badge.plus")
-                    Text(model.mode == .bookmark ? "更换广铁通文件夹" : "选择“广铁通 2.0”文件夹")
-                }
-                .font(.headline)
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 16)
-                .background(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .fill(Theme.gradient(for: Theme.accent))
-                )
-                .shadow(color: Theme.accent.opacity(0.35), radius: 16, x: 0, y: 8)
-            }
-            .buttonStyle(GTCardButtonStyle())
+    private var statusColor: Color {
+        switch model.mode {
+        case .direct: return Theme.green
+        case .escaped: return Theme.accent
+        case .searching: return Theme.amber
+        case .unavailable: return Theme.red
+        }
+    }
 
-            Button {
-                Task { await model.rescanDirect() }
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "bolt.horizontal.circle")
-                    Text("重新检测直达访问")
-                }
-                .font(.subheadline.weight(.semibold))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 13)
-                .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            }
-            .buttonStyle(GTCardButtonStyle())
-            .gtGlass(cornerRadius: 18)
-            .disabled(model.isBusy)
-
-            if model.isAuthorized {
-                Button {
-                    confirmClear = true
-                } label: {
-                    Text("清除已保存的授权")
-                        .font(.footnote)
-                        .foregroundStyle(Theme.red)
-                }
-                .padding(.top, 2)
-            }
+    private var modeText: String {
+        switch model.mode {
+        case .direct: return "直达访问"
+        case .escaped: return "沙箱逃逸"
+        case .searching: return "检测中…"
+        case .unavailable: return "不可用"
         }
     }
 

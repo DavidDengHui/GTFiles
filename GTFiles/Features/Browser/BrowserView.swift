@@ -188,7 +188,7 @@ struct BrowserView: View {
     private var summaryText: String {
         var text = "\(visibleEntries.count) 个项目"
         if !query.isEmpty { text += " · 匹配“\(query)”" }
-        if model.mode == .bookmark, url.standardizedFileURL == model.baseURL?.standardizedFileURL {
+        if model.mode == .escaped, url.standardizedFileURL == model.baseURL?.standardizedFileURL {
             text += " · 已授权范围"
         }
         return text

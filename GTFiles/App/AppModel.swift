@@ -5,14 +5,15 @@ import Combine
 final class AppModel: ObservableObject {
     enum AccessMode: Equatable {
         case direct
-        case bookmark
-        case none
+        case escaped
+        case searching
+        case unavailable
     }
 
-    @Published private(set) var mode: AccessMode = .none
+    @Published private(set) var mode: AccessMode = .searching
     @Published private(set) var isResolved = false
-    @Published private(set) var accessLabel = "未授权"
-    @Published private(set) var accessDetail = "选择“广铁通 2.0”文件夹后即可使用全部功能"
+    @Published private(set) var accessLabel = "正在检测…"
+    @Published private(set) var accessDetail = ""
     @Published private(set) var baseURL: URL?
     @Published private(set) var documentsURL: URL?
     @Published private(set) var resourceURL: URL?
@@ -46,69 +47,82 @@ final class AppModel: ObservableObject {
     }
 
     var rootURL: URL? { baseURL }
-    var isAuthorized: Bool { mode != .none }
+    var isAuthorized: Bool {
+        switch mode {
+        case .direct, .escaped: return true
+        case .searching, .unavailable: return false
+        }
+    }
+
+    // MARK: - Bootstrap
 
     func bootstrap() async {
         #if DEBUG
         if let demo = Self.demoRoot() {
-            activate(FileAccess(baseURL: demo, bookmark: true), mode: .bookmark)
+            activate(FileAccess(containerURL: demo, mode: .direct), mode: .direct)
             isResolved = true
             return
         }
         #endif
-        let direct = await Task.detached(priority: .userInitiated) { GuangtieAccess.findDirectContainer() }.value
+
+        let escape = SandboxEscape.shared()
+
+        // 1. Try direct access first (TrollStore / jailbreak)
+        let direct = await Task.detached(priority: .userInitiated) {
+            GuangtieAccess.findDirectContainer()
+        }.value
         if let direct {
-            activate(FileAccess(baseURL: direct, bookmark: false), mode: .direct)
-        } else if let bookmark = GuangtieAccess.loadBookmark() {
-            let candidate = FileAccess(baseURL: bookmark, bookmark: true)
-            let readable = await Task.detached(priority: .userInitiated) {
-                candidate.withOpen { (try? FileManager.default.contentsOfDirectory(atPath: bookmark.path)) != nil }
-            }.value
-            if readable {
-                activate(candidate, mode: .bookmark)
-            } else {
-                GuangtieAccess.clearBookmark()
-                deactivate()
-            }
-        } else {
-            deactivate()
+            activate(FileAccess(containerURL: direct, mode: .direct), mode: .direct)
+            isResolved = true
+            return
         }
+
+        // 2. Try sandbox escape (worse_query)
+        if escape.available {
+            accessLabel = "正在获取访问权限…"
+            accessDetail = escape.statusDescription
+
+            let containerPath = await Task.detached(priority: .userInitiated) {
+                escape.findContainer(forBundleID: GuangtieAccess.containerIdentifier)
+            }.value
+
+            if let containerPath {
+                let fa = FileAccess(containerURL: URL(fileURLWithPath: containerPath), mode: .escaped)
+                if fa.isReachable {
+                    activate(fa, mode: .escaped)
+                    isResolved = true
+                    return
+                }
+            }
+        }
+
+        // 3. Unavailable
+        accessLabel = "无法访问"
+        accessDetail = escape.statusDescription
+        mode = .unavailable
         isResolved = true
     }
 
-    func adoptFolder(_ url: URL) -> Bool {
-        guard GuangtieAccess.storeBookmark(for: url) else {
-            alert = AlertPayload(title: "无法保存授权", message: "请重新选择文件夹，或检查系统“文件”App 中的访问权限。")
-            return false
-        }
-        let candidate = FileAccess(baseURL: url, bookmark: true)
-        let hasResource = candidate.withOpen { FileManager.default.fileExists(atPath: candidate.resourceURL.path) }
-        activate(candidate, mode: .bookmark)
-        if !hasResource {
-            alert = AlertPayload(
-                title: "未找到 Resource 文件夹",
-                message: "已授权该文件夹，但其中没有“Resource”。请确认选择的是广铁通 2.0 的根文件夹（名称通常为“广铁通 2.0”或“广铁通文件”）。"
-            )
-        }
-        return hasResource
-    }
+    // MARK: - Activation
 
-    func rescanDirect() async {
-        isBusy = true
-        busyText = "正在检测直达访问…"
-        defer { isBusy = false }
-        let direct = await Task.detached(priority: .userInitiated) { GuangtieAccess.findDirectContainer() }.value
-        if let direct {
-            activate(FileAccess(baseURL: direct, bookmark: false), mode: .direct)
-            alert = AlertPayload(title: "已启用直达访问", message: "可直接浏览广铁通 2.0 的完整应用目录。")
-        } else {
-            alert = AlertPayload(title: "未检测到直达访问", message: "当前设备不允许直接读取其他应用的容器，请使用“选择广铁通文件夹”的方式授权，全部功能同样可用。")
+    private func activate(_ fa: FileAccess, mode: AccessMode) {
+        access = fa
+        self.mode = mode
+        baseURL = fa.containerURL
+        documentsURL = fa.documentsURL
+        resourceURL = fa.resourceURL
+        switch mode {
+        case .direct:
+            accessLabel = "直达访问 · 完整应用目录"
+        case .escaped:
+            accessLabel = "沙箱访问 · \(SandboxEscape.shared().route)"
+        case .searching:
+            break
+        case .unavailable:
+            break
         }
-    }
-
-    func clearAccess() {
-        GuangtieAccess.clearBookmark()
-        deactivate()
+        accessDetail = fa.containerURL.path
+        isResolved = true
     }
 
     // MARK: - Reading
@@ -149,7 +163,7 @@ final class AppModel: ObservableObject {
             waitForResolution { [weak self] in self?.shareLatestChat() }
             return
         }
-        guard let access, let resourceURL else { promptSetup(); return }
+        guard let access, let resourceURL else { showUnavailable(); return }
         let service = FileService(access: access)
         Task {
             do {
@@ -174,7 +188,7 @@ final class AppModel: ObservableObject {
             waitForResolution { [weak self] in self?.shareLatestProcess() }
             return
         }
-        guard let access, let resourceURL else { promptSetup(); return }
+        guard let access, let resourceURL else { showUnavailable(); return }
         let service = FileService(access: access)
         Task {
             do {
@@ -203,7 +217,7 @@ final class AppModel: ObservableObject {
     }
 
     private func stageAndShare(_ files: [FileEntry]) async {
-        guard let access else { promptSetup(); return }
+        guard let access else { showUnavailable(); return }
         let service = FileService(access: access)
         do {
             let staged = try await perform("正在准备分享…") {
@@ -232,7 +246,7 @@ final class AppModel: ObservableObject {
     // MARK: - Preview & info
 
     func preview(_ entry: FileEntry) {
-        guard let access else { promptSetup(); return }
+        guard let access else { showUnavailable(); return }
         guard !entry.isDirectory else { return }
         let service = FileService(access: access)
         Task {
@@ -266,7 +280,7 @@ final class AppModel: ObservableObject {
     }
 
     func showInfo(forURL url: URL) {
-        guard let access else { promptSetup(); return }
+        guard let access else { showUnavailable(); return }
         let service = FileService(access: access)
         Task {
             do {
@@ -316,7 +330,7 @@ final class AppModel: ObservableObject {
     func rename(_ entry: FileEntry, to newName: String) async -> Bool {
         let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed != ".", trimmed != "..", !trimmed.contains("/"), !trimmed.contains(":") else {
-            alert = AlertPayload(title: "名称无效", message: "名称不能为空，且不能包含“/”或“:”。")
+            alert = AlertPayload(title: "名称无效", message: "名称不能为空，且不能包含「/」或「:」。")
             return false
         }
         guard trimmed != entry.name else { return true }
@@ -361,14 +375,13 @@ final class AppModel: ObservableObject {
     func favoriteURL(_ item: FavoriteItem) -> URL? {
         guard let access, let documentsURL else { return nil }
         let url = documentsURL.appendingPathComponent(item.relativePath)
-        return access.withOpen {
-            FileManager.default.fileExists(atPath: url.path) ? url : nil
-        }
+        guard access.ensureAccess() else { return nil }
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
 
     func favoriteEntry(_ item: FavoriteItem) -> FileEntry? {
         guard let access, let url = favoriteURL(item) else { return nil }
-        return access.withOpen { try? FileEntry(url: url) }
+        return access.ensureAccess() ? (try? FileEntry(url: url)) : nil
     }
 
     // MARK: - Helpers
@@ -378,16 +391,10 @@ final class AppModel: ObservableObject {
         alert = AlertPayload(title: "操作失败", message: message)
     }
 
-    private func promptSetup() {
+    private func showUnavailable() {
         alert = AlertPayload(
-            title: "需要先授权",
-            message: "请先选择广铁通 2.0 的文件夹，获得读取其聊天与流程附件的权限。",
-            actionTitle: "去授权",
-            action: {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                    AppRouter.shared.showAccessSetup = true
-                }
-            }
+            title: "无法访问广铁通文件",
+            message: SandboxEscape.shared().statusDescription
         )
     }
 
@@ -399,34 +406,6 @@ final class AppModel: ObservableObject {
             }
             retry()
         }
-    }
-
-    private func activate(_ access: FileAccess, mode: AccessMode) {
-        self.access = access
-        self.mode = mode
-        baseURL = access.baseURL
-        documentsURL = access.withOpen { access.documentsURL }
-        resourceURL = access.withOpen { access.resourceURL }
-        switch mode {
-        case .direct:
-            accessLabel = "直达访问 · 完整应用目录"
-        case .bookmark:
-            accessLabel = "已授权 · \(access.baseURL.lastPathComponent)"
-        case .none:
-            break
-        }
-        accessDetail = access.baseURL.path
-        isResolved = true
-    }
-
-    private func deactivate() {
-        access = nil
-        mode = .none
-        accessLabel = "未授权"
-        accessDetail = "选择“广铁通 2.0”文件夹后即可使用全部功能"
-        baseURL = nil
-        documentsURL = nil
-        resourceURL = nil
     }
 
     private func perform<T: Sendable>(_ text: String, _ operation: @escaping @Sendable () throws -> T) async throws -> T {

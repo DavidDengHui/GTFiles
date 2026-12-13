@@ -97,14 +97,15 @@ struct HomeView: View {
             .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .buttonStyle(GTCardButtonStyle())
-        .gtGlass(cornerRadius: 18, tint: model.mode == .none ? Theme.amber.opacity(0.18) : nil)
+        .gtGlass(cornerRadius: 18, tint: model.mode == .unavailable ? Theme.amber.opacity(0.18) : nil)
     }
 
     private var statusColor: Color {
         switch model.mode {
         case .direct: return Theme.green
-        case .bookmark: return Theme.accent
-        case .none: return Theme.amber
+        case .escaped: return Theme.accent
+        case .searching: return Theme.amber
+        case .unavailable: return Theme.red
         }
     }
 
