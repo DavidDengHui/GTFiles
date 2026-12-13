@@ -153,7 +153,7 @@ struct AllAttachmentsView: View {
         let parent = entry.url.deletingLastPathComponent().lastPathComponent
         if parent == "Resource" { return "流程/邮件附件" }
         if parent.range(of: #"^\d{6,}$"#, options: .regularExpression) != nil {
-            return "资源 \(String(parent.suffix(6)))"
+            return isChat ? "聊天文件夹" : "资源 \(String(parent.suffix(6)))"
         }
         return "资源文件"
     }

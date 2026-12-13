@@ -122,6 +122,34 @@ struct AccountScopeMenu: View {
     }
 }
 
+struct GTPressButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .opacity(configuration.isPressed ? 0.92 : 1)
+            .animation(.spring(response: 0.3, dampingFraction: 0.7), value: configuration.isPressed)
+    }
+}
+
+/// A list row with tap + long-press actions and a springy press effect.
+struct PressableRow<Label: View>: View {
+    let onTap: () -> Void
+    var onLongPress: (() -> Void)? = nil
+    @ViewBuilder let label: () -> Label
+
+    @State private var pressed = false
+
+    var body: some View {
+        label()
+            .contentShape(Rectangle())
+            .scaleEffect(pressed ? 0.97 : 1)
+            .opacity(pressed ? 0.92 : 1)
+            .animation(.spring(response: 0.3, dampingFraction: 0.7), value: pressed)
+            .onTapGesture { onTap() }
+            .onLongPressGesture(minimumDuration: 0.45, maximumDistance: 40, pressing: { pressed = $0 }, perform: { onLongPress?() })
+    }
+}
+
 struct EmptyHint: View {
     let symbol: String
     let title: String

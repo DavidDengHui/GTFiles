@@ -18,32 +18,28 @@ struct HomeView: View {
             }
 
             Section("最新") {
-                ActionRowLabel(
-                    title: "聊天文件",
-                    hint: "轻触分享最新 · 长按查看全部",
-                    symbol: "bubble.left.and.bubble.right.fill",
-                    tint: Theme.accent
-                )
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    model.shareLatestChat()
-                }
-                .onLongPressGesture(minimumDuration: 0.45) {
-                    router.path.append(.attachments(.chat))
+                PressableRow(
+                    onTap: { model.shareLatestChat() },
+                    onLongPress: { router.path.append(.attachments(.chat)) }
+                ) {
+                    ActionRowLabel(
+                        title: "聊天文件",
+                        hint: "轻触分享最新 · 长按查看全部",
+                        symbol: "bubble.left.and.bubble.right.fill",
+                        tint: Theme.accent
+                    )
                 }
 
-                ActionRowLabel(
-                    title: "流程附件",
-                    hint: "轻触分享最新 · 长按查看全部",
-                    symbol: "doc.text.fill",
-                    tint: Theme.teal
-                )
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    model.shareLatestProcess()
-                }
-                .onLongPressGesture(minimumDuration: 0.45) {
-                    router.path.append(.attachments(.resource))
+                PressableRow(
+                    onTap: { model.shareLatestProcess() },
+                    onLongPress: { router.path.append(.attachments(.resource)) }
+                ) {
+                    ActionRowLabel(
+                        title: "流程附件",
+                        hint: "轻触分享最新 · 长按查看全部",
+                        symbol: "doc.text.fill",
+                        tint: Theme.teal
+                    )
                 }
 
                 Button {
@@ -56,6 +52,7 @@ struct HomeView: View {
                         tint: Theme.purple
                     )
                 }
+                .buttonStyle(GTPressButtonStyle())
                 .foregroundStyle(.primary)
                 .contextMenu {
                     Button {

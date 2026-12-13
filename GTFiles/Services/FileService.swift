@@ -44,6 +44,38 @@ struct FileService: Sendable {
         return (folder, files)
     }
 
+    /// Files inside Resource numeric-ID "chat folders", newest first.
+    /// These are the same folders `latestChatFolder` treats as chat sources.
+    func chatFolderFiles(in resourceURL: URL, limit: Int = 2000) throws -> [FileEntry] {
+        access.open()
+        defer { access.close() }
+        guard fileManager.fileExists(atPath: resourceURL.path) else { return [] }
+        let items = try list(resourceURL)
+        let numeric = items.filter { $0.isDirectory && GuangtieAccess.isNumericChatFolder($0.name) }
+
+        var files: [FileEntry] = []
+        for folder in numeric {
+            let contents = (try? fileManager.contentsOfDirectory(
+                at: folder.url,
+                includingPropertiesForKeys: Array(FileEntry.resourceKeys),
+                options: [.skipsHiddenFiles]
+            )) ?? []
+            for fileURL in contents {
+                guard let entry = try? FileEntry(url: fileURL), !entry.isDirectory else { continue }
+                files.append(entry)
+                if files.count >= limit { break }
+            }
+            if files.count >= limit { break }
+        }
+        files.sort { lhs, rhs in
+            let left = lhs.modifiedAt ?? .distantPast
+            let right = rhs.modifiedAt ?? .distantPast
+            if left == right { return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending }
+            return left > right
+        }
+        return files
+    }
+
     func latestProcessFile(resourceURL: URL) throws -> FileEntry? {
         guard fileManager.fileExists(atPath: resourceURL.path) else { throw GTError.resourceMissing }
         let items = try list(resourceURL)
@@ -397,6 +429,31 @@ struct FileService: Sendable {
             removedFolders += 1
         }
         return (removedBytes, removedFolders)
+    }
+
+    /// Clear the app's runtime caches (`Library/Caches`) and temp files (`tmp`).
+    /// Contents are removed, the directories themselves are kept.
+    func cleanTempCaches(in containerURL: URL) throws -> (removedBytes: Int64, removedItems: Int) {
+        access.open()
+        defer { access.close() }
+        var removedBytes: Int64 = 0
+        var removedItems = 0
+        for rel in ["Library/Caches", "tmp"] {
+            let dir = containerURL.appendingPathComponent(rel, isDirectory: true)
+            guard fileManager.fileExists(atPath: dir.path) else { continue }
+            let stats = directoryStats(dir, maxItems: 20000)
+            let children = (try? fileManager.contentsOfDirectory(
+                at: dir,
+                includingPropertiesForKeys: nil,
+                options: []
+            )) ?? []
+            for child in children {
+                try? fileManager.removeItem(at: child)
+            }
+            removedBytes += stats.bytes
+            removedItems += stats.itemCount
+        }
+        return (removedBytes, removedItems)
     }
 
     /// Generate a UTF-8 CSV list of all chat files (images, audio/files, resource attachments).

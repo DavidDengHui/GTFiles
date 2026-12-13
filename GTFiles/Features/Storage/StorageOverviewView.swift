@@ -8,6 +8,7 @@ struct StorageOverviewView: View {
     @State private var categories: [StorageCategory] = []
     @State private var isLoading = true
     @State private var showCleanConfirm = false
+    @State private var showTempConfirm = false
 
     private var totalBytes: Int64 {
         categories.reduce(0) { $0 + $1.bytes }
@@ -34,7 +35,18 @@ struct StorageOverviewView: View {
             }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("仅删除下载缓存，不影响聊天与流程文件。")
+            Text("删除 Resource 下全部 <IP>_<orgId> 下载缓存目录：各账户的文档下载副本、重复副本与 documentFiles 索引库。不删除聊天缓存与流程/邮件原件，也不动系统运行缓存。")
+        }
+        .alert("清理临时缓存？", isPresented: $showTempConfirm) {
+            Button("清理", role: .destructive) {
+                Task {
+                    _ = await model.cleanTempCaches()
+                    await load()
+                }
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("清空广铁通的 Library/Caches 与 tmp：网页、图片等运行缓存和临时文件。应用会按需重建，不影响聊天与附件原件。")
         }
     }
 
@@ -64,6 +76,13 @@ struct StorageOverviewView: View {
                     showCleanConfirm = true
                 } label: {
                     Label("清理下载缓存", systemImage: "trash")
+                        .foregroundStyle(Theme.red)
+                }
+
+                Button {
+                    showTempConfirm = true
+                } label: {
+                    Label("清理临时缓存", systemImage: "xmark.bin")
                         .foregroundStyle(Theme.red)
                 }
 

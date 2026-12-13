@@ -187,14 +187,23 @@ final class AppModel: ObservableObject {
         }.value
     }
 
-    /// Chat attachment files from wvim_chatAudioAndOtherFiles, newest first.
-    /// With an account scope active, only that account's cache is listed.
+    /// Chat files, newest first: the same sources `shareLatestChat` compares —
+    /// Resource numeric-ID chat folders plus wvim_chatAudioAndOtherFiles.
+    /// With an account scope active, only that account's chat cache is listed.
     func chatFiles() async -> [FileEntry] {
         guard let access else { return [] }
         let service = FileService(access: access)
         let scope = accountScope
         return await Task.detached(priority: .userInitiated) {
-            (try? service.chatAttachmentFiles(in: service.access.containerURL, accountHash: scope)) ?? []
+            let chatCache = (try? service.chatAttachmentFiles(in: service.access.containerURL, accountHash: scope)) ?? []
+            if scope != nil { return chatCache }
+            let chatFolders = (try? service.chatFolderFiles(in: service.access.resourceURL)) ?? []
+            return (chatFolders + chatCache).sorted { lhs, rhs in
+                let left = lhs.modifiedAt ?? .distantPast
+                let right = rhs.modifiedAt ?? .distantPast
+                if left == right { return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending }
+                return left > right
+            }
         }.value
     }
 
@@ -408,6 +417,26 @@ final class AppModel: ObservableObject {
             alert = AlertPayload(
                 title: "清理完成",
                 message: "已删除 \(result.removedFolders) 个下载缓存文件夹，释放 \(Format.bytes(result.removedBytes))。"
+            )
+            return result
+        } catch {
+            presentError(error)
+            return nil
+        }
+    }
+
+    /// Clears the app's Library/Caches and tmp. Caller must confirm first.
+    func cleanTempCaches() async -> (removedBytes: Int64, removedItems: Int)? {
+        guard let access else { showUnavailable(); return nil }
+        let service = FileService(access: access)
+        do {
+            let result = try await perform("正在清理临时缓存…") {
+                try service.cleanTempCaches(in: service.access.containerURL)
+            }
+            dataVersion += 1
+            alert = AlertPayload(
+                title: "清理完成",
+                message: "已清空运行缓存与临时文件，释放 \(Format.bytes(result.removedBytes))。"
             )
             return result
         } catch {
