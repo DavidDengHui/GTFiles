@@ -142,8 +142,8 @@ struct HomeView: View {
                         router.showAccessSetup = true
                     }
                 }
-                miniCard(title: "我的收藏", symbol: "star.fill", tint: Theme.amber) {
-                    router.path.append(.favorites)
+                miniCard(title: "所有附件", symbol: "tray.full.fill", tint: Theme.teal) {
+                    router.path.append(.allAttachments)
                 }
             }
         }

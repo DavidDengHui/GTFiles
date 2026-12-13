@@ -172,6 +172,20 @@ final class AppModel: ObservableObject {
         }.value
     }
 
+    /// All flow and mail attachments directly under the resource root, newest first.
+    func allAttachments() async -> [FileEntry] {
+        guard let resourceURL else { return [] }
+        let items = await listEntries(at: resourceURL) ?? []
+        return items
+            .filter { !$0.isDirectory && !$0.name.hasPrefix(".") }
+            .sorted { lhs, rhs in
+                let left = lhs.modifiedAt ?? .distantPast
+                let right = rhs.modifiedAt ?? .distantPast
+                if left == right { return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending }
+                return left > right
+            }
+    }
+
     func directoryStats(for url: URL) async -> DirectoryStats? {
         guard let access else { return nil }
         let service = FileService(access: access)

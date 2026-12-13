@@ -5,6 +5,7 @@ enum Route: Hashable {
     case browser(URL)
     case search
     case favorites
+    case allAttachments
     case settings
 }
 
