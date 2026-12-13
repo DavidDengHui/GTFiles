@@ -132,9 +132,18 @@ struct HomeView: View {
             }
 
             HStack(spacing: 12) {
+                miniCard(title: "最新图片", symbol: "photo.fill", tint: Theme.purple) {
+                    model.previewLatestImage()
+                }
+                miniCard(title: "所有图库", symbol: "photo.on.rectangle.angled", tint: Theme.amber) {
+                    router.path.append(.imageGallery)
+                }
                 miniCard(title: "搜索文件", symbol: "magnifyingglass", tint: Theme.indigo) {
                     router.path.append(.search)
                 }
+            }
+
+            HStack(spacing: 12) {
                 miniCard(title: "浏览目录", symbol: "folder", tint: Theme.accent) {
                     if let root = model.rootURL {
                         router.path.append(.browser(root))

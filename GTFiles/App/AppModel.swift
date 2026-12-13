@@ -1,5 +1,7 @@
 import Foundation
 import Combine
+import ImageIO
+import UIKit
 
 @MainActor
 final class AppModel: ObservableObject {
@@ -184,6 +186,71 @@ final class AppModel: ObservableObject {
                 if left == right { return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending }
                 return left > right
             }
+    }
+
+    // MARK: - Images
+
+    private static let thumbnailCache: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 400
+        return cache
+    }()
+
+    /// Images anywhere in the app Documents tree (chat folders included), newest first.
+    func allImages() async -> (items: [FileEntry], truncated: Bool) {
+        guard let access, let documentsURL else { return ([], false) }
+        let service = FileService(access: access)
+        do {
+            return try await Task.detached(priority: .userInitiated) {
+                try service.images(in: documentsURL)
+            }.value
+        } catch {
+            presentError(error)
+            return ([], false)
+        }
+    }
+
+    func previewLatestImage() {
+        guard isResolved else {
+            waitForResolution { [weak self] in self?.previewLatestImage() }
+            return
+        }
+        guard let access, let documentsURL else { showUnavailable(); return }
+        let service = FileService(access: access)
+        Task {
+            do {
+                guard let image = try await perform("正在定位最新图片…", {
+                    try service.latestImage(in: documentsURL)
+                }) else {
+                    throw GTError.noImage
+                }
+                preview(image)
+            } catch {
+                presentError(error)
+            }
+        }
+    }
+
+    func imageThumbnail(for entry: FileEntry, maxPixel: CGFloat = 320) async -> UIImage? {
+        let key = "\(entry.id)|\(entry.modifiedAt?.timeIntervalSince1970 ?? 0)" as NSString
+        if let cached = Self.thumbnailCache.object(forKey: key) { return cached }
+        guard let access else { return nil }
+        let image = await Task.detached(priority: .utility) { () -> UIImage? in
+            _ = access.ensureAccess()
+            guard let source = CGImageSourceCreateWithURL(entry.url as CFURL, nil) else { return nil }
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: maxPixel,
+                kCGImageSourceShouldCacheImmediately: true,
+            ]
+            guard let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+                return nil
+            }
+            return UIImage(cgImage: thumbnail)
+        }.value
+        if let image { Self.thumbnailCache.setObject(image, forKey: key) }
+        return image
     }
 
     func directoryStats(for url: URL) async -> DirectoryStats? {

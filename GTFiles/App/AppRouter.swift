@@ -6,6 +6,7 @@ enum Route: Hashable {
     case search
     case favorites
     case allAttachments
+    case imageGallery
     case settings
 }
 

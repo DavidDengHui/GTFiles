@@ -9,6 +9,7 @@ enum Theme {
     static let green = Color(red: 0.10, green: 0.62, blue: 0.40)
     static let red = Color(red: 0.86, green: 0.22, blue: 0.22)
     static let brown = Color(red: 0.58, green: 0.42, blue: 0.27)
+    static let purple = Color(hex: 0x9B51E0)
 
     static func gradient(for tint: Color) -> LinearGradient {
         LinearGradient(

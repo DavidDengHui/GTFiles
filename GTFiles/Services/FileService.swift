@@ -56,6 +56,52 @@ struct FileService: Sendable {
         })
     }
 
+    static let imageExtensions: Set<String> = [
+        "jpg", "jpeg", "png", "gif", "heic", "heif", "webp", "bmp", "tif", "tiff",
+    ]
+
+    /// Every image under the given root (usually the app Documents folder),
+    /// newest first. Work is capped at `scanCap` candidates; at most `limit`
+    /// images are returned, `truncated` reports that either cap was hit.
+    func images(in root: URL, limit: Int = 3000, scanCap: Int = 20000) throws -> (items: [FileEntry], truncated: Bool) {
+        access.open()
+        defer { access.close() }
+        guard fileManager.fileExists(atPath: root.path) else { throw GTError.resourceMissing }
+        guard let enumerator = fileManager.enumerator(
+            at: root,
+            includingPropertiesForKeys: Array(FileEntry.resourceKeys),
+            options: [.skipsPackageDescendants, .skipsHiddenFiles],
+            errorHandler: { _, _ in true }
+        ) else { return ([], false) }
+
+        var images: [FileEntry] = []
+        var truncated = false
+        while let item = enumerator.nextObject() as? URL {
+            guard Self.imageExtensions.contains(item.pathExtension.lowercased()) else { continue }
+            guard let entry = try? FileEntry(url: item), !entry.isDirectory else { continue }
+            images.append(entry)
+            if images.count >= scanCap {
+                truncated = true
+                break
+            }
+        }
+        images.sort { lhs, rhs in
+            let left = lhs.modifiedAt ?? .distantPast
+            let right = rhs.modifiedAt ?? .distantPast
+            if left == right { return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending }
+            return left > right
+        }
+        if images.count > limit {
+            images = Array(images.prefix(limit))
+            truncated = true
+        }
+        return (images, truncated)
+    }
+
+    func latestImage(in root: URL) throws -> FileEntry? {
+        try images(in: root, limit: 1).items.first
+    }
+
     func search(_ keyword: String, in root: URL, limit: Int = 500) -> [SearchHit] {
         let trimmed = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }

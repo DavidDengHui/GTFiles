@@ -6,6 +6,7 @@ enum GTError: LocalizedError {
     case chatFolderMissing
     case emptyChatFolder(String)
     case noProcessFile
+    case noImage
     case fileMissing(String)
     case renameConflict(String)
     case invalidName
@@ -23,6 +24,8 @@ enum GTError: LocalizedError {
             return "“\(name)”文件夹中没有可分享的文件。"
         case .noProcessFile:
             return "Resource 根目录中没有找到流程文件。"
+        case .noImage:
+            return "应用数据中没有找到图片。"
         case .fileMissing(let name):
             return "文件“\(name)”已不存在。"
         case .renameConflict(let name):

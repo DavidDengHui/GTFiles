@@ -39,6 +39,8 @@ struct RootView: View {
                             FavoritesView()
                         case .allAttachments:
                             AllAttachmentsView()
+                        case .imageGallery:
+                            ImageGalleryView()
                         case .settings:
                             SettingsView()
                         }
@@ -163,6 +165,8 @@ struct RootView: View {
                 router.path = [.favorites]
             case "attachments":
                 router.path = [.allAttachments]
+            case "gallery":
+                router.path = [.imageGallery]
             case "settings":
                 router.showSettings = true
             case "access":
