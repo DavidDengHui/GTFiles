@@ -1,0 +1,59 @@
+import Foundation
+
+struct FavoriteItem: Codable, Identifiable, Hashable, Sendable {
+    var relativePath: String
+    var name: String
+    var isDirectory: Bool
+    var addedAt: Date
+
+    var id: String { relativePath }
+}
+
+struct AlertPayload: Identifiable {
+    let id = UUID()
+    var title: String
+    var message: String
+    var actionTitle: String?
+    var action: (() -> Void)?
+}
+
+struct SharePayload: Identifiable {
+    let id = UUID()
+    let urls: [URL]
+}
+
+struct InfoPayload: Identifiable {
+    let id = UUID()
+    let info: FileInfo
+}
+
+struct ChatSelectionPayload: Identifiable {
+    let id = UUID()
+    let folder: FileEntry
+    let files: [FileEntry]
+}
+
+struct SearchHit: Identifiable, Sendable {
+    let entry: FileEntry
+    let relativePath: String
+    var id: String { entry.id }
+}
+
+struct DirectoryStats: Sendable {
+    var bytes: Int64 = 0
+    var itemCount: Int = 0
+    var truncated: Bool = false
+}
+
+struct FileInfo: Sendable {
+    var name: String
+    var path: String
+    var kind: String
+    var sizeText: String
+    var createdText: String
+    var modifiedText: String
+    var owner: String
+    var permissions: String
+    var inode: String
+    var itemCount: String?
+}
