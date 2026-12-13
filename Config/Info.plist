@@ -45,7 +45,7 @@
 			<key>UIApplicationShortcutItemType</key>
 			<string>com.ddh.GTFiles.action.latestProcess</string>
 			<key>UIApplicationShortcutItemTitle</key>
-			<string>最新流程文件</string>
+			<string>最新流程附件</string>
 			<key>UIApplicationShortcutItemIconType</key>
 			<string>UIApplicationShortcutIconTypeShare</string>
 		</dict>
@@ -53,7 +53,7 @@
 			<key>UIApplicationShortcutItemType</key>
 			<string>com.ddh.GTFiles.action.search</string>
 			<key>UIApplicationShortcutItemTitle</key>
-			<string>搜索应用文件</string>
+			<string>应用内搜索</string>
 			<key>UIApplicationShortcutItemIconType</key>
 			<string>UIApplicationShortcutIconTypeSearch</string>
 		</dict>

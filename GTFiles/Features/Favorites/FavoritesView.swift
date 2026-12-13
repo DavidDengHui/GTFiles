@@ -18,8 +18,8 @@ struct FavoritesView: View {
             if model.favorites.items.isEmpty {
                 EmptyHint(
                     symbol: "star",
-                    title: "还没有收藏",
-                    message: "在浏览目录或搜索结果时长按文件/文件夹，选择“收藏”即可添加。"
+                    title: "暂无收藏",
+                    message: ""
                 )
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
@@ -41,9 +41,7 @@ struct FavoritesView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .background(Color.clear)
-        .navigationTitle("我的收藏")
+        .navigationTitle("收藏")
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
             if !model.favorites.items.isEmpty {
@@ -105,7 +103,6 @@ struct FavoritesView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .listRowBackground(Color.clear)
         .contextMenu {
             if let entry {
                 Button {

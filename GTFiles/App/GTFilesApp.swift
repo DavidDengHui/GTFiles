@@ -23,10 +23,10 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var didAutoPrompt = false
+    @State private var selectedTab = 0
 
     var body: some View {
-        ZStack {
-            LiquidBackground()
+        TabView(selection: $selectedTab) {
             NavigationStack(path: $router.path) {
                 HomeView()
                     .navigationDestination(for: Route.self) { route in
@@ -50,6 +50,18 @@ struct RootView: View {
                         }
                     }
             }
+            .tabItem {
+                Label("文件", systemImage: "folder")
+            }
+            .tag(0)
+
+            NavigationStack {
+                AttendanceView()
+            }
+            .tabItem {
+                Label("考勤", systemImage: "calendar")
+            }
+            .tag(1)
         }
         .overlay {
             BusyOverlay(isVisible: model.isBusy, text: model.busyText)
@@ -124,6 +136,7 @@ struct RootView: View {
     private func consumePending() {
         guard let action = router.pending else { return }
         router.pending = nil
+        selectedTab = 0
         switch action {
         case .latestChat:
             router.path = []
@@ -190,6 +203,8 @@ struct RootView: View {
                 model.shareLatestChat()
             case "latestChatImage":
                 model.previewLatestChatImage()
+            case "attendance":
+                selectedTab = 1
             default:
                 break
             }

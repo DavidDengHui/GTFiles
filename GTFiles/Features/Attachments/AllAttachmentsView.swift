@@ -17,10 +17,8 @@ struct AllAttachmentsView: View {
                 ScrollView {
                     EmptyHint(
                         symbol: "tray",
-                        title: "没有附件",
-                        message: model.accountScope == nil
-                            ? "资源目录与聊天文件中还没有找到附件。下拉可刷新。"
-                            : "当前账户缓存中还没有找到聊天文件。下拉可刷新。"
+                        title: "暂无附件",
+                        message: ""
                     )
                 }
                 .refreshable { await load() }
@@ -50,13 +48,6 @@ struct AllAttachmentsView: View {
         .task(id: model.accountScope) { await load() }
     }
 
-    private var footerText: String {
-        if model.accountScope != nil {
-            return "仅显示当前账户的聊天文件（已排除流程/邮件附件与下载缓存）。轻点选择文件，长按可预览、分享或查看简介。"
-        }
-        return "包含资源目录全部文件、下载缓存与聊天文件。轻点选择文件，长按可预览、分享或查看简介。"
-    }
-
     private var list: some View {
         List {
             Section {
@@ -64,13 +55,10 @@ struct AllAttachmentsView: View {
                     row(entry)
                 }
             } header: {
-                Text("最新在前 · \(model.accountScopeLabel) · 共 \(entries.count) 个文件")
-            } footer: {
-                Text(footerText)
+                Text("\(model.accountScopeLabel) · \(entries.count) 个文件")
             }
         }
         .listStyle(.plain)
-        .scrollContentBackground(.hidden)
         .refreshable { await load() }
     }
 
@@ -82,16 +70,12 @@ struct AllAttachmentsView: View {
             model.share(chosen)
         } label: {
             Label("分享 \(selection.count) 个文件", systemImage: "square.and.arrow.up")
-                .font(.headline)
-                .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 15)
-                .background(Theme.gradient(for: Theme.accent), in: Capsule())
-                .shadow(color: Theme.accent.opacity(0.35), radius: 12, y: 6)
         }
-        .buttonStyle(GTCardButtonStyle())
-        .padding(.horizontal, 20)
-        .padding(.bottom, 6)
+        .buttonStyle(.borderedProminent)
+        .controlSize(.large)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
     }
 
     private func row(_ entry: FileEntry) -> some View {
@@ -119,13 +103,10 @@ struct AllAttachmentsView: View {
                     .font(.system(size: 20))
                     .foregroundStyle(selection.contains(entry.id) ? Theme.accent : Color.secondary.opacity(0.45))
             }
-            .padding(.vertical, 5)
+            .padding(.vertical, 3)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .listRowBackground(Color.clear)
-        .listRowSeparatorTint(Color.primary.opacity(0.08))
-        .listRowInsets(EdgeInsets(top: 2, leading: 20, bottom: 2, trailing: 20))
         .contextMenu {
             Button {
                 model.preview(entry)

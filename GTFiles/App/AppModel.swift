@@ -41,6 +41,7 @@ final class AppModel: ObservableObject {
     private var previewStagingRoot: URL?
 
     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
+    let buildVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
 
     init() {
         favorites = FavoritesStore()
@@ -476,7 +477,7 @@ final class AppModel: ObservableObject {
         let service = FileService(access: access)
         Task {
             do {
-                let found = try await perform("正在定位最新流程文件…") {
+                let found = try await perform("正在定位最新流程附件…") {
                     try service.latestProcessFile(resourceURL: resourceURL)
                 }
                 guard let found else { throw GTError.noProcessFile }

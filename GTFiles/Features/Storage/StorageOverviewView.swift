@@ -34,7 +34,7 @@ struct StorageOverviewView: View {
             }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("将删除 Resource 下全部 IP 命名的下载缓存文件夹（<IP>_<orgId>/download）。流程与邮件附件本身不受影响，下次查看时可能重新下载。")
+            Text("仅删除下载缓存，不影响聊天与流程文件。")
         }
     }
 
@@ -57,11 +57,9 @@ struct StorageOverviewView: View {
                 .padding(.vertical, 6)
             } header: {
                 Text("分类占用")
-            } footer: {
-                Text("按类别统计广铁通数据目录的真实占用。轻点分类可进入对应目录浏览。")
             }
 
-            Section {
+            Section("操作") {
                 Button {
                     showCleanConfirm = true
                 } label: {
@@ -72,22 +70,17 @@ struct StorageOverviewView: View {
                 Button {
                     model.exportFileList()
                 } label: {
-                    Label("导出文件清单（CSV）", systemImage: "square.and.arrow.up")
+                    Label("导出清单（CSV）", systemImage: "square.and.arrow.up")
                 }
 
                 Button {
                     router.path.append(.accounts)
                 } label: {
-                    Label("按账户查看文件", systemImage: "person.crop.rectangle.stack")
+                    Label("按账户查看", systemImage: "person.crop.rectangle.stack")
                 }
-            } header: {
-                Text("操作")
-            } footer: {
-                Text("文件清单包含聊天图片、聊天文件与全部附件的名称、大小、修改时间。清理与导出均只在本机处理。")
             }
         }
         .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
         .refreshable { await load() }
     }
 
@@ -170,8 +163,8 @@ struct AccountFilesView: View {
                 ScrollView {
                     EmptyHint(
                         symbol: "person.crop.rectangle.stack",
-                        title: "没有账户缓存",
-                        message: "聊天缓存目录中还没有账户文件夹。下拉可刷新。"
+                        title: "暂无账户缓存",
+                        message: ""
                     )
                 }
                 .refreshable { await load() }
@@ -192,7 +185,10 @@ struct AccountFilesView: View {
                         router.path.append(.browser(folder.url))
                     } label: {
                         HStack(spacing: 12) {
-                            TintedIcon(systemName: "person.crop.square.fill", tint: index == 0 ? Theme.accent : Theme.teal, size: 38)
+                            Image(systemName: "person.crop.square.fill")
+                                .font(.system(size: 20))
+                                .foregroundStyle(index == 0 ? Theme.accent : Theme.teal)
+                                .frame(width: 34)
 
                             VStack(alignment: .leading, spacing: 3) {
                                 HStack(spacing: 6) {
@@ -230,7 +226,6 @@ struct AccountFilesView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .listRowBackground(Color.clear)
                     .contextMenu {
                         if model.accountScope != folder.hash {
                             Button {
@@ -249,13 +244,10 @@ struct AccountFilesView: View {
                     }
                 }
             } header: {
-                Text("WVIMCacheFolder 账户缓存")
-            } footer: {
-                Text("每个文件夹对应一个登录过广铁通的账户（哈希命名）。账户数据已加密，无法解析具体账户信息，但可直接浏览其中的聊天图片与文件。")
+                Text("账户缓存")
             }
         }
         .listStyle(.plain)
-        .scrollContentBackground(.hidden)
         .refreshable { await load() }
     }
 

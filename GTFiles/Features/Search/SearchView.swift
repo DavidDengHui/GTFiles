@@ -25,10 +25,9 @@ struct SearchView: View {
                 resultList
             }
         }
-        .background(Color.clear)
-        .navigationTitle("搜索应用文件")
+        .navigationTitle("应用内搜索")
         .navigationBarTitleDisplayMode(.large)
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "输入文件名关键词")
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索文件名")
         .onSubmit(of: .search) {
             scheduleSearch(query, immediate: true)
         }
@@ -48,11 +47,11 @@ struct SearchView: View {
     private var placeholder: some View {
         VStack {
             if isSearching {
-                ProgressView("正在搜索 Documents/Resource…")
+                ProgressView()
             } else if hasSearched {
-                EmptyHint(symbol: "magnifyingglass", title: "未找到匹配文件", message: "换个关键词试试，搜索覆盖 Documents/Resource 及其所有子目录。")
+                EmptyHint(symbol: "magnifyingglass", title: "无结果", message: "换个关键词试试")
             } else {
-                EmptyHint(symbol: "text.magnifyingglass", title: "搜索应用文件", message: "输入关键词，在广铁通 2.0 的 Documents/Resource 及子目录中查找文件。")
+                EmptyHint(symbol: "text.magnifyingglass", title: "应用内搜索", message: "")
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -78,7 +77,6 @@ struct SearchView: View {
             }
         }
         .listStyle(.plain)
-        .scrollContentBackground(.hidden)
     }
 
     private func row(_ hit: SearchHit) -> some View {
@@ -99,13 +97,10 @@ struct SearchView: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Text(hit.relativePath)
-                        .font(.system(size: 10.5, design: .monospaced))
+                        .font(.caption2.monospaced())
                         .foregroundStyle(.secondary)
-                        .lineLimit(2)
+                        .lineLimit(1)
                         .truncationMode(.middle)
-                    Text("\(hit.entry.isDirectory ? "文件夹" : Format.bytes(hit.entry.size)) · \(Format.listDate(hit.entry.modifiedAt))")
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
                 }
 
                 Spacer(minLength: 4)
@@ -116,12 +111,10 @@ struct SearchView: View {
                         .foregroundStyle(.tertiary)
                 }
             }
-            .padding(.vertical, 5)
+            .padding(.vertical, 3)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .listRowBackground(Color.clear)
-        .listRowSeparatorTint(Color.primary.opacity(0.08))
         .contextMenu {
             Button {
                 model.share([hit.entry])

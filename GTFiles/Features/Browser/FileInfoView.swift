@@ -23,17 +23,16 @@ struct FileInfoView: View {
                         infoRow("文件", count)
                     }
                 } footer: {
-                    Text("轻点某一行即可拷贝其值。")
+                    Text("轻点一行即可复制。")
                 }
             }
-            .scrollContentBackground(.hidden)
             .overlay(alignment: .top) {
                 if let copiedTitle {
-                    Text("已拷贝 \(copiedTitle)")
+                    Text("已复制 \(copiedTitle)")
                         .font(.footnote.weight(.medium))
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
-                        .gtGlass(cornerRadius: 14)
+                        .background(.regularMaterial, in: Capsule())
                         .padding(.top, 8)
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
@@ -45,7 +44,6 @@ struct FileInfoView: View {
                     Button("完成") { dismiss() }
                 }
             }
-            .background(LiquidBackground())
         }
         .presentationDetents([.large])
     }

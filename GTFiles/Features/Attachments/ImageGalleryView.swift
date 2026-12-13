@@ -19,10 +19,8 @@ struct ImageGalleryView: View {
                 ScrollView {
                     EmptyHint(
                         symbol: "photo.on.rectangle.angled",
-                        title: "没有图片",
-                        message: model.accountScope == nil
-                            ? "应用数据目录中还没有找到图片。下拉可刷新。"
-                            : "当前账户缓存中还没有找到图片。下拉可刷新。"
+                        title: "暂无图片",
+                        message: ""
                     )
                 }
                 .refreshable { await load() }
@@ -42,15 +40,13 @@ struct ImageGalleryView: View {
 
     private var grid: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("共 \(images.count) 张图片 · 新在前")
-                        .font(.subheadline.weight(.semibold))
-                    Text(descriptionText)
+            VStack(alignment: .leading, spacing: 8) {
+                if truncated || model.accountScope != nil {
+                    Text(truncated ? "\(images.count) 张 · 仅最新部分" : "\(images.count) 张")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .padding(.horizontal, 16)
                 }
-                .padding(.horizontal, 16)
 
                 LazyVGrid(columns: columns, spacing: 8) {
                     ForEach(images) { entry in
@@ -59,20 +55,10 @@ struct ImageGalleryView: View {
                 }
                 .padding(.horizontal, 14)
             }
-            .padding(.top, 6)
+            .padding(.top, 8)
             .padding(.bottom, 28)
         }
         .refreshable { await load() }
-    }
-
-    private var descriptionText: String {
-        var parts: [String] = []
-        if truncated { parts.append("数据较多，仅显示最新的部分。") }
-        if model.accountScope != nil {
-            parts.append("仅扫描当前账户的聊天图片缓存。")
-        }
-        parts.append("轻点预览，长按可分享或查看简介。")
-        return parts.joined()
     }
 
     private func load() async {
@@ -114,30 +100,6 @@ private struct ImageTile: View {
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(alignment: .bottom) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(sourceLabel)
-                            .fontWeight(.semibold)
-                            .lineLimit(1)
-                        Text(Format.listDate(entry.modifiedAt))
-                            .opacity(0.85)
-                            .lineLimit(1)
-                    }
-                    .font(.system(size: 9))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 7)
-                    .padding(.top, 14)
-                    .padding(.bottom, 5)
-                    .background(
-                        LinearGradient(
-                            colors: [.black.opacity(0), .black.opacity(0.55)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)
         .contextMenu {
@@ -169,59 +131,4 @@ private struct ImageTile: View {
         }
     }
 
-    private var sourceLabel: String {
-        let parent = entry.url.deletingLastPathComponent()
-        let parentName = parent.lastPathComponent
-
-        // Chat image with size variants: parent is "original"/"big"/"default"/"small"
-        let variantNames: Set<String> = ["original", "big", "default", "small"]
-        if variantNames.contains(parentName) {
-            let imageFolderName = parent.deletingLastPathComponent().lastPathComponent
-            if let source = Self.parseWeappAuthStr(from: imageFolderName) {
-                let short = String(source.chatId.suffix(6))
-                return source.isGroup ? "群聊 \(short)" : "私聊 \(short)"
-            }
-            let short = String(imageFolderName.suffix(6))
-            return "聊天图片 \(short)"
-        }
-
-        // Legacy wvim_ChatImages: parent is the image ID folder directly
-        if parent.deletingLastPathComponent().lastPathComponent == "wvim_ChatImages" {
-            if let source = Self.parseWeappAuthStr(from: parentName) {
-                let short = String(source.chatId.suffix(6))
-                return source.isGroup ? "群聊 \(short)" : "私聊 \(short)"
-            }
-            let short = String(parentName.suffix(6))
-            return "聊天图片 \(short)"
-        }
-
-        if parentName == "Resource" { return "资源根目录" }
-        if parentName.range(of: #"^\d{6,}$"#, options: .regularExpression) != nil {
-            return "附件 \(String(parentName.suffix(6)))"
-        }
-        return parentName.isEmpty ? "Documents" : parentName
-    }
-
-    private struct ChatImageSource {
-        let isGroup: Bool
-        let chatId: String
-    }
-
-    private static func parseWeappAuthStr(from folderName: String) -> ChatImageSource? {
-        guard let range = folderName.range(of: "weappAuthStr=") else { return nil }
-        let after = String(folderName[range.upperBound...])
-        let b64 = after.components(separatedBy: "&").first ?? after
-        guard let data = Data(base64Encoded: b64) else { return nil }
-        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let flag = json["flag"] as? Int else { return nil }
-        let isGroup = flag == 1
-        let chatId: String
-        if isGroup {
-            chatId = json["group_id"] as? String ?? ""
-        } else {
-            chatId = (json["user"] as? [String: Any])?["uid"] as? String ?? ""
-        }
-        guard !chatId.isEmpty else { return nil }
-        return ChatImageSource(isGroup: isGroup, chatId: chatId)
-    }
 }

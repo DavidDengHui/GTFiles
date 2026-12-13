@@ -42,22 +42,6 @@ enum FileKind {
     }
 }
 
-struct TintedIcon: View {
-    let systemName: String
-    let tint: Color
-    var size: CGFloat = 44
-
-    var body: some View {
-        Image(systemName: systemName)
-            .font(.system(size: size * 0.42, weight: .semibold))
-            .foregroundStyle(.white)
-            .frame(width: size, height: size)
-            .background(Circle().fill(Theme.gradient(for: tint)))
-            .overlay(Circle().strokeBorder(Color.white.opacity(0.35), lineWidth: 0.8))
-            .shadow(color: tint.opacity(0.35), radius: 9, x: 0, y: 4)
-    }
-}
-
 struct FileIcon: View {
     let entry: FileEntry
     var size: CGFloat = 40
@@ -80,18 +64,20 @@ struct BusyOverlay: View {
                 Color.black.opacity(0.06)
                     .ignoresSafeArea()
                     .transition(.opacity)
-                VStack(spacing: 12) {
+                VStack(spacing: 10) {
                     ProgressView()
                         .controlSize(.large)
-                    Text(text)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
+                    if !text.isEmpty {
+                        Text(text)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
                 }
-                .padding(.horizontal, 28)
-                .padding(.vertical, 22)
-                .gtGlass(cornerRadius: 22)
-                .transition(.scale(scale: 0.94).combined(with: .opacity))
+                .padding(.horizontal, 24)
+                .padding(.vertical, 20)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .transition(.scale(scale: 0.96).combined(with: .opacity))
             }
         }
         .animation(.easeOut(duration: 0.16), value: isVisible)
@@ -126,9 +112,9 @@ struct AccountScopeMenu: View {
                 }
             }
         } label: {
-            Label(model.accountScopeLabel, systemImage: "line.3.horizontal.decrease.circle")
-                .font(.footnote.weight(.semibold))
+            Image(systemName: model.accountScope == nil ? "person.crop.circle" : "line.3.horizontal.decrease.circle.fill")
         }
+        .accessibilityLabel("账户：\(model.accountScopeLabel)")
         .task(id: model.isResolved) {
             hashes = await model.accountHashes()
             model.validateAccountScope(against: hashes)
@@ -139,19 +125,22 @@ struct AccountScopeMenu: View {
 struct EmptyHint: View {
     let symbol: String
     let title: String
-    let message: String
+    var message: String = ""
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 12) {
             Image(systemName: symbol)
-                .font(.system(size: 44, weight: .light))
-                .foregroundStyle(Theme.accent.opacity(0.55))
+                .font(.system(size: 40, weight: .light))
+                .foregroundStyle(.tertiary)
             Text(title)
                 .font(.headline)
-            Text(message)
-                .font(.footnote)
                 .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
+            if !message.isEmpty {
+                Text(message)
+                    .font(.footnote)
+                    .foregroundStyle(.tertiary)
+                    .multilineTextAlignment(.center)
+            }
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 32)

@@ -8,23 +8,121 @@ struct HomeView: View {
     @State private var accounts: [String] = []
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                header
-                accountScopeChip
-                accessBanner
-                quickActions
-                favoritesSection
-                footer
+        List {
+            if model.mode == .searching || model.mode == .unavailable {
+                statusSection
             }
-            .padding(.horizontal, 20)
-            .frame(maxWidth: 780)
-            .frame(maxWidth: .infinity)
-            .padding(.top, 10)
-            .padding(.bottom, 36)
+
+            if model.accountScope != nil {
+                scopeSection
+            }
+
+            Section("最新") {
+                Button {
+                    model.shareLatestChat()
+                } label: {
+                    ActionRowLabel(
+                        title: "聊天文件",
+                        hint: "轻点分享 · 长按全部",
+                        symbol: "bubble.left.and.bubble.right.fill",
+                        tint: Theme.accent
+                    )
+                }
+                .foregroundStyle(.primary)
+                .contextMenu {
+                    Button {
+                        router.path.append(.allAttachments)
+                    } label: {
+                        Label("所有附件", systemImage: "tray.full")
+                    }
+                }
+
+                Button {
+                    model.shareLatestProcess()
+                } label: {
+                    ActionRowLabel(
+                        title: "流程附件",
+                        hint: "轻点分享 · 长按全部",
+                        symbol: "doc.text.fill",
+                        tint: Theme.teal
+                    )
+                }
+                .foregroundStyle(.primary)
+                .contextMenu {
+                    Button {
+                        router.path.append(.allAttachments)
+                    } label: {
+                        Label("所有附件", systemImage: "tray.full")
+                    }
+                }
+
+                Button {
+                    model.previewLatestImage()
+                } label: {
+                    ActionRowLabel(
+                        title: "图片媒体",
+                        hint: "轻点预览 · 长按全部",
+                        symbol: "photo.fill",
+                        tint: Theme.purple
+                    )
+                }
+                .foregroundStyle(.primary)
+                .contextMenu {
+                    Button {
+                        router.path.append(.imageGallery)
+                    } label: {
+                        Label("所有图库", systemImage: "photo.on.rectangle.angled")
+                    }
+                    Button {
+                        model.previewLatestChatImage()
+                    } label: {
+                        Label("最新聊天图片", systemImage: "bubble.left.and.bubble.right")
+                    }
+                }
+            }
+
+            Section("工具") {
+                Button {
+                    router.path.append(.search)
+                } label: {
+                    ActionRowLabel(title: "应用内搜索", symbol: "magnifyingglass", tint: Theme.indigo, showsChevron: true)
+                }
+                .foregroundStyle(.primary)
+
+                Button {
+                    openBrowser()
+                } label: {
+                    ActionRowLabel(title: "浏览文件", symbol: "folder.fill", tint: Theme.accent, showsChevron: true)
+                }
+                .foregroundStyle(.primary)
+
+                Button {
+                    router.path.append(.storage)
+                } label: {
+                    ActionRowLabel(title: "存储空间", symbol: "internaldrive.fill", tint: Theme.brown, showsChevron: true)
+                }
+                .foregroundStyle(.primary)
+            }
+
+            favoritesSection
         }
-        .scrollIndicators(.hidden)
-        .toolbar(.hidden, for: .navigationBar)
+        .listStyle(.insetGrouped)
+        .navigationTitle("文件")
+        .toolbar {
+            if accounts.count > 1 {
+                ToolbarItem(placement: .topBarTrailing) {
+                    accountMenu
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    router.showSettings = true
+                } label: {
+                    Image(systemName: "gearshape")
+                }
+                .accessibilityLabel("设置")
+            }
+        }
         .task(id: model.isResolved) { await loadAccounts() }
     }
 
@@ -33,143 +131,116 @@ struct HomeView: View {
         model.validateAccountScope(against: accounts)
     }
 
-    private var header: some View {
-        HStack(spacing: 12) {
-            Image("Logo")
-                .resizable()
-                .frame(width: 56, height: 56)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.4), lineWidth: 1)
-                )
-                .shadow(color: Theme.accent.opacity(0.28), radius: 14, x: 0, y: 6)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text("广铁通助手")
-                    .font(.system(size: 26, weight: .bold, design: .rounded))
-                Text("最新文件，一键分享")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer()
-
-            if accounts.count > 1 {
-                Menu {
-                    Button {
-                        model.setAccountScope(nil)
-                    } label: {
-                        Label("全部账户", systemImage: model.accountScope == nil ? "checkmark" : "person.2")
-                    }
-
-                    Divider()
-
-                    ForEach(accounts, id: \.self) { hash in
-                        Button {
-                            model.setAccountScope(hash)
-                        } label: {
-                            Label(
-                                AppModel.accountShortName(hash),
-                                systemImage: model.accountScope == hash ? "checkmark" : "person.crop.circle"
-                            )
-                        }
-                    }
-                } label: {
-                    Image(systemName: model.accountScope == nil ? "person.2.circle" : "person.crop.circle.badge.checkmark")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(model.accountScope == nil ? Color.primary : Theme.accent)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Circle())
-                }
-                .buttonStyle(GTCardButtonStyle())
-                .gtGlass(cornerRadius: 22)
-                .accessibilityLabel("当前账户：\(model.accountScopeLabel)")
-            }
-
+    private var accountMenu: some View {
+        Menu {
             Button {
-                router.showSettings = true
+                model.setAccountScope(nil)
             } label: {
-                Image(systemName: "gearshape.fill")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(.primary)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Circle())
+                Label("全部账户", systemImage: model.accountScope == nil ? "checkmark" : "person.2")
             }
-            .buttonStyle(GTCardButtonStyle())
-            .gtGlass(cornerRadius: 22)
-            .accessibilityLabel("设置")
+
+            Divider()
+
+            ForEach(accounts, id: \.self) { hash in
+                Button {
+                    model.setAccountScope(hash)
+                } label: {
+                    Label(
+                        AppModel.accountShortName(hash),
+                        systemImage: model.accountScope == hash ? "checkmark" : "person.crop.circle"
+                    )
+                }
+            }
+        } label: {
+            Image(systemName: model.accountScope == nil ? "person.crop.circle" : "line.3.horizontal.decrease.circle.fill")
+        }
+        .accessibilityLabel("账户：\(model.accountScopeLabel)")
+    }
+
+    private var statusSection: some View {
+        Section {
+            Button {
+                router.showAccessSetup = true
+            } label: {
+                HStack(spacing: 10) {
+                    Circle()
+                        .fill(statusColor)
+                        .frame(width: 8, height: 8)
+                    Text(model.accessLabel)
+                        .foregroundStyle(.primary)
+                    Spacer()
+                    if model.mode == .searching {
+                        ProgressView()
+                            .controlSize(.small)
+                    } else {
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+            }
+        }
+    }
+
+    private var scopeSection: some View {
+        Section {
+            HStack(spacing: 10) {
+                Image(systemName: "line.3.horizontal.decrease.circle.fill")
+                    .foregroundStyle(Theme.accent)
+                Text("仅显示 \(model.accountScopeLabel)")
+                    .font(.subheadline)
+                Spacer()
+                Button("全部") {
+                    model.setAccountScope(nil)
+                }
+                .font(.footnote)
+            }
         }
     }
 
     @ViewBuilder
-    private var accountScopeChip: some View {
-        if model.accountScope != nil {
-            HStack(spacing: 10) {
-                Image(systemName: "line.3.horizontal.decrease.circle.fill")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(Theme.accent)
+    private var favoritesSection: some View {
+        Section {
+            if model.favorites.items.isEmpty {
+                Button {
+                    openBrowser()
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "star")
+                            .foregroundStyle(Theme.amber)
+                        Text("暂无收藏")
+                            .foregroundStyle(.secondary)
+                        Spacer()
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("当前只看 \(model.accountScopeLabel)")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.primary)
-                    Text("图库、附件与最新聊天文件仅显示该账户")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                    }
                 }
-
-                Spacer()
-
-                Button("显示全部") {
-                    model.setAccountScope(nil)
+                .foregroundStyle(.primary)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        ForEach(model.favorites.items) { item in
+                            FavoriteChip(item: item)
+                        }
+                    }
+                    .padding(.vertical, 2)
                 }
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Theme.accent)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 11)
-            .gtGlass(cornerRadius: 18, tint: Theme.accent.opacity(0.14))
-        }
-    }
-
-    private var accessBanner: some View {
-        Button {
-            router.showAccessSetup = true
-        } label: {
-            HStack(spacing: 12) {
-                ZStack {
-                    Circle()
-                        .fill(statusColor.opacity(0.22))
-                        .frame(width: 18, height: 18)
-                    Circle()
-                        .fill(statusColor)
-                        .frame(width: 8, height: 8)
-                }
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(model.accessLabel)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                    Text(model.accessDetail)
-                        .font(.system(size: 10.5, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-
+        } header: {
+            HStack {
+                Text("收藏")
                 Spacer()
-
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                if !model.favorites.items.isEmpty {
+                    Button("管理") {
+                        router.path.append(.favorites)
+                    }
+                    .font(.footnote)
+                    .textCase(nil)
+                }
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
-        .buttonStyle(GTCardButtonStyle())
-        .gtGlass(cornerRadius: 18, tint: model.mode == .unavailable ? Theme.amber.opacity(0.18) : nil)
     }
 
     private var statusColor: Color {
@@ -181,187 +252,50 @@ struct HomeView: View {
         }
     }
 
-    private var quickActions: some View {
-        VStack(spacing: 12) {
-            HStack(spacing: 12) {
-                heroCard(
-                    title: "最新聊天文件",
-                    caption: "定位最新聊天文件夹中的附件",
-                    symbol: "bubble.left.and.bubble.right.fill",
-                    tint: Theme.accent
-                ) {
-                    model.shareLatestChat()
-                }
-
-                heroCard(
-                    title: "最新流程文件",
-                    caption: "定位流程目录中的最新文件",
-                    symbol: "doc.text.fill",
-                    tint: Theme.teal
-                ) {
-                    model.shareLatestProcess()
-                }
-            }
-
-            HStack(spacing: 12) {
-                miniCard(title: "最新图片", symbol: "photo.fill", tint: Theme.purple) {
-                    model.previewLatestImage()
-                }
-                miniCard(title: "最新聊天图片", symbol: "bubble.left.and.bubble.right", tint: Theme.indigo) {
-                    model.previewLatestChatImage()
-                }
-                miniCard(title: "所有图库", symbol: "photo.on.rectangle.angled", tint: Theme.amber) {
-                    router.path.append(.imageGallery)
-                }
-            }
-
-            HStack(spacing: 12) {
-                miniCard(title: "搜索文件", symbol: "magnifyingglass", tint: Theme.teal) {
-                    router.path.append(.search)
-                }
-                miniCard(title: "浏览目录", symbol: "folder", tint: Theme.accent) {
-                    if let root = model.rootURL {
-                        router.path.append(.browser(root))
-                    } else {
-                        router.showAccessSetup = true
-                    }
-                }
-                miniCard(title: "所有附件", symbol: "tray.full.fill", tint: Theme.green) {
-                    router.path.append(.allAttachments)
-                }
-            }
-
-            HStack(spacing: 12) {
-                miniCard(title: "存储空间", symbol: "internaldrive", tint: Theme.brown) {
-                    router.path.append(.storage)
-                }
-                miniCard(title: "账户文件", symbol: "person.crop.rectangle.stack", tint: Theme.indigo) {
-                    router.path.append(.accounts)
-                }
-            }
+    private func openBrowser() {
+        if let root = model.rootURL {
+            router.path.append(.browser(root))
+        } else {
+            router.showAccessSetup = true
         }
     }
+}
 
-    private func heroCard(title: String, caption: String, symbol: String, tint: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    TintedIcon(systemName: symbol, tint: tint, size: 46)
-                    Spacer()
-                    Image(systemName: "arrow.up.right")
-                        .font(.system(size: 11, weight: .bold))
+private struct ActionRowLabel: View {
+    let title: String
+    var hint: String?
+    let symbol: String
+    let tint: Color
+    var showsChevron = false
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 30, height: 30)
+                .background(tint.gradient, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .foregroundStyle(.primary)
+                if let hint {
+                    Text(hint)
+                        .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-
-                Spacer(minLength: 2)
-
-                Text(title)
-                    .font(.system(size: 17, weight: .bold, design: .rounded))
-                    .foregroundStyle(.primary)
-                Text(caption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, minHeight: 172, alignment: .topLeading)
-            .contentShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-        }
-        .buttonStyle(GTCardButtonStyle())
-        .gtGlass(cornerRadius: 26)
-    }
-
-    private func miniCard(title: String, symbol: String, tint: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 10) {
-                TintedIcon(systemName: symbol, tint: tint, size: 42)
-                Text(title)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: 106)
-            .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        }
-        .buttonStyle(GTCardButtonStyle())
-        .gtGlass(cornerRadius: 22)
-    }
-
-    private var favoritesSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("我的收藏")
-                    .font(.title3.weight(.bold))
-                Spacer()
-                if !model.favorites.items.isEmpty {
-                    Button("管理") {
-                        router.path.append(.favorites)
-                    }
-                    .font(.footnote.weight(.semibold))
-                }
             }
 
-            if model.favorites.items.isEmpty {
-                Button {
-                    if let root = model.rootURL {
-                        router.path.append(.browser(root))
-                    } else {
-                        router.showAccessSetup = true
-                    }
-                } label: {
-                    HStack(spacing: 14) {
-                        Image(systemName: "star")
-                            .font(.system(size: 22, weight: .regular))
-                            .foregroundStyle(Theme.amber)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("还没有收藏")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.primary)
-                            Text("浏览文件或文件夹时，长按即可收藏到这里。")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                    }
-                    .padding(16)
-                    .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                }
-                .buttonStyle(GTCardButtonStyle())
-                .gtGlass(cornerRadius: 20)
-            } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 12) {
-                        ForEach(model.favorites.items) { item in
-                            FavoriteChip(item: item)
-                        }
-                    }
-                    .padding(.vertical, 4)
-                    .padding(.horizontal, 2)
-                }
-                .scrollIndicators(.hidden)
+            Spacer(minLength: 8)
+
+            if showsChevron {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.tertiary)
             }
         }
-    }
-
-    private var footer: some View {
-        VStack(spacing: 5) {
-            HStack(spacing: 5) {
-                Image(systemName: "lock.shield")
-                    .font(.system(size: 10))
-                Text("文件操作直接作用于广铁通 2.0，请谨慎修改")
-                    .font(.caption2)
-            }
-            .foregroundStyle(.tertiary)
-
-            Text("GT Files \(model.version)")
-                .font(.system(size: 10, design: .monospaced))
-                .foregroundStyle(.quaternary)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 6)
+        .padding(.vertical, 2)
+        .contentShape(Rectangle())
     }
 }
 
@@ -382,46 +316,28 @@ struct FavoriteChip: View {
                     model.preview(entry)
                 }
             } else {
-                model.alert = AlertPayload(
-                    title: "收藏已失效",
-                    message: "“\(item.name)”已不存在，可能已被移动或删除。"
-                )
+                model.alert = AlertPayload(title: "收藏已失效", message: item.name)
             }
         } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    if let entry {
-                        FileIcon(entry: entry, size: 34)
-                    } else {
-                        Image(systemName: "questionmark.folder")
-                            .foregroundStyle(.secondary)
-                            .frame(width: 38, height: 34)
-                    }
-                    Spacer()
-                    if item.isDirectory {
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(.tertiary)
-                    }
+            HStack(spacing: 8) {
+                if let entry {
+                    FileIcon(entry: entry, size: 30)
+                } else {
+                    Image(systemName: "questionmark.folder")
+                        .foregroundStyle(.secondary)
+                        .frame(width: 34, height: 30)
                 }
-
                 Text(item.name)
-                    .font(.footnote.weight(.semibold))
+                    .font(.footnote)
                     .foregroundStyle(.primary)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                    .frame(height: 34, alignment: .topLeading)
-
-                Text(entry == nil ? "已失效" : (item.isDirectory ? "文件夹" : Format.bytes(entry?.size)))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .frame(maxWidth: 132, alignment: .leading)
             }
-            .padding(12)
-            .frame(width: 148, alignment: .leading)
-            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .padding(.horizontal, 11)
+            .padding(.vertical, 8)
+            .background(Color(.tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
-        .buttonStyle(GTCardButtonStyle())
-        .gtGlass(cornerRadius: 18)
+        .buttonStyle(.plain)
         .contextMenu {
             if let entry {
                 Button {
@@ -503,12 +419,9 @@ struct ChatFilePickerView: View {
                         }
                     }
                 } header: {
-                    Text("“\(payload.folder.name)”中有 \(payload.files.count) 个文件")
-                } footer: {
-                    Text("选择需要分享的文件后，将弹出系统分享面板。")
+                    Text("“\(payload.folder.name)” · \(payload.files.count) 个文件")
                 }
             }
-            .scrollContentBackground(.hidden)
             .navigationTitle("选择文件")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

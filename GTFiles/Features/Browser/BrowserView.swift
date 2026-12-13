@@ -31,7 +31,7 @@ struct BrowserView: View {
                 EmptyHint(
                     symbol: "folder",
                     title: "空文件夹",
-                    message: "此文件夹中没有内容。下拉可刷新。"
+                    message: ""
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if gridMode {
@@ -40,19 +40,12 @@ struct BrowserView: View {
                 listView
             }
         }
-        .background(Color.clear)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.large)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索此文件夹")
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 sortMenu
-                Button {
-                    gridMode.toggle()
-                } label: {
-                    Image(systemName: gridMode ? "list.bullet" : "square.grid.2x2")
-                }
-                .accessibilityLabel(gridMode ? "切换列表视图" : "切换网格视图")
 
                 Menu {
                     Button {
@@ -64,6 +57,11 @@ struct BrowserView: View {
                     } label: {
                         Label("新建文件夹", systemImage: "folder.badge.plus")
                     }
+                    Button {
+                        gridMode.toggle()
+                    } label: {
+                        Label(gridMode ? "列表视图" : "网格视图", systemImage: gridMode ? "list.bullet" : "square.grid.2x2")
+                    }
                     Divider()
                     Button {
                         Task { await load() }
@@ -74,17 +72,17 @@ struct BrowserView: View {
                         UIPasteboard.general.string = url.path
                         UINotificationFeedbackGenerator().notificationOccurred(.success)
                     } label: {
-                        Label("复制当前路径", systemImage: "doc.on.doc")
+                        Label("复制路径", systemImage: "doc.on.doc")
                     }
                     Button {
                         model.showInfo(forURL: url)
                     } label: {
-                        Label("显示简介", systemImage: "info.circle")
+                        Label("简介", systemImage: "info.circle")
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
-                .accessibilityLabel("更多操作")
+                .accessibilityLabel("更多")
             }
         }
         .task(id: url) {
@@ -123,7 +121,7 @@ struct BrowserView: View {
             }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("将直接从广铁通 2.0 中移除，且无法恢复。")
+            Text("删除后无法恢复。")
         }
     }
 
@@ -131,16 +129,15 @@ struct BrowserView: View {
         List {
             Section {
                 pathHeader
-            }
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
 
-            Section {
                 ForEach(visibleEntries) { entry in
                     row(entry)
                 }
             }
         }
         .listStyle(.plain)
-        .scrollContentBackground(.hidden)
         .refreshable { await load() }
     }
 
@@ -164,33 +161,24 @@ struct BrowserView: View {
     }
 
     private var pathHeader: some View {
-        VStack(spacing: 5) {
-            Text("GT Files \(model.version) · \(UIDevice.current.model) · iOS \(UIDevice.current.systemVersion)")
-                .font(.system(size: 9.5, design: .monospaced))
-                .foregroundStyle(.quaternary)
+        VStack(alignment: .leading, spacing: 3) {
             Text(url.path)
-                .font(.system(size: 10.5, design: .monospaced))
+                .font(.caption2.monospaced())
                 .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
+                .lineLimit(1)
                 .truncationMode(.middle)
                 .textSelection(.enabled)
             Text(summaryText)
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 8)
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 4)
     }
 
     private var summaryText: String {
-        var text = "\(visibleEntries.count) 个项目"
+        var text = "\(visibleEntries.count) 项"
         if !query.isEmpty { text += " · 匹配“\(query)”" }
-        if model.mode == .escaped, url.standardizedFileURL == model.baseURL?.standardizedFileURL {
-            text += " · 已授权范围"
-        }
         return text
     }
 
@@ -242,13 +230,10 @@ struct BrowserView: View {
                         .foregroundStyle(.tertiary)
                 }
             }
-            .padding(.vertical, 5)
+            .padding(.vertical, 3)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .listRowBackground(Color.clear)
-        .listRowSeparatorTint(Color.primary.opacity(0.08))
-        .listRowInsets(EdgeInsets(top: 2, leading: 20, bottom: 2, trailing: 20))
         .contextMenu { menu(for: entry) }
         .onAppear { requestStats(entry) }
     }
@@ -279,10 +264,10 @@ struct BrowserView: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, minHeight: 126, alignment: .topLeading)
-            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
-        .buttonStyle(GTCardButtonStyle())
-        .gtGlass(cornerRadius: 20)
+        .buttonStyle(.plain)
         .contextMenu { menu(for: entry) }
         .onAppear { requestStats(entry) }
     }
