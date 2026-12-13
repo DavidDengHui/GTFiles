@@ -129,7 +129,7 @@ struct AccountScopeMenu: View {
             Label(model.accountScopeLabel, systemImage: "line.3.horizontal.decrease.circle")
                 .font(.footnote.weight(.semibold))
         }
-        .task {
+        .task(id: model.isResolved) {
             hashes = await model.accountHashes()
             model.validateAccountScope(against: hashes)
         }

@@ -25,7 +25,7 @@ struct HomeView: View {
         }
         .scrollIndicators(.hidden)
         .toolbar(.hidden, for: .navigationBar)
-        .task { await loadAccounts() }
+        .task(id: model.isResolved) { await loadAccounts() }
     }
 
     private func loadAccounts() async {
