@@ -595,6 +595,206 @@ static NSString *GTScanForContainer(NSString *bundleID,
     return match;
 }
 
+#pragma mark - LaunchServices store
+
+// lsd keeps the LaunchServices database in its own container and rewrites it
+// on every app install or update, so it is among the newest objects on the
+// volume. It maps bundle ids straight to data containers: a short newest-first
+// object-id scan finds it in seconds, far faster than walking every container.
+
+static NSString *const kStoreCacheKey = @"GTLSStorePath";
+static const NSTimeInterval kStoreScanLimit = 20.0;
+static const NSUInteger kStoreMaxBytes = 128 * 1024 * 1024;
+
+static NSData *GTReadWholeFile(NSString *path, NSUInteger maxLength) {
+    int fd = open(path.fileSystemRepresentation, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return nil;
+    struct stat st;
+    NSData *result = nil;
+    if (fstat(fd, &st) == 0 && st.st_size > 0 && (NSUInteger)st.st_size <= maxLength) {
+        NSMutableData *data = [NSMutableData dataWithLength:(NSUInteger)st.st_size];
+        uint8_t *bytes = data.mutableBytes;
+        size_t done = 0;
+        BOOL ok = YES;
+        while (done < data.length) {
+            ssize_t n = read(fd, bytes + done, data.length - done);
+            if (n < 0 && errno == EINTR) continue;
+            if (n <= 0) { ok = NO; break; }
+            done += (size_t)n;
+        }
+        if (ok) result = data;
+    }
+    close(fd);
+    return result;
+}
+
+static NSData *GTLoadLSStore(NSString *path) {
+    NSData *data = GTReadWholeFile(path, kStoreMaxBytes);
+    if (data) return data;
+    if (!GTWorseQueryGrant(path)) return nil;
+    return GTReadWholeFile(path, kStoreMaxBytes);
+}
+
+static BOOL GTIsLSStoreName(const char *name) {
+    static const char prefix[] = "com.apple.LaunchServices-";
+    static const char suffix[] = ".csstore";
+    size_t length = strlen(name);
+    size_t prefixLength = sizeof(prefix) - 1;
+    size_t suffixLength = sizeof(suffix) - 1;
+    return length > prefixLength + suffixLength
+        && strncmp(name, prefix, prefixLength) == 0
+        && strcmp(name + length - suffixLength, suffix) == 0;
+}
+
+static NSString *GTFindLSStore(void) {
+    fsid_t fsid;
+    int64_t maxInode = GTProbeVolumeMaxInode(&fsid);
+    if (maxInode <= 0) {
+        GTLog(@"store: volume probe failed");
+        return nil;
+    }
+
+    CFAbsoluteTime started = CFAbsoluteTimeGetCurrent();
+    const int64_t chunk = 32768;
+    __block _Atomic int64_t nextChunk = 0;
+    __block _Atomic bool stop = false;
+    __block NSString *found = nil;
+    NSLock *resultLock = [NSLock new];
+
+    dispatch_apply(4, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^(size_t w) {
+        fsid_t id = fsid;
+        char buf[1200];
+        for (;;) {
+            if (atomic_load(&stop)) return;
+            if (CFAbsoluteTimeGetCurrent() - started > kStoreScanLimit) {
+                atomic_store(&stop, true);
+                return;
+            }
+            int64_t c = atomic_fetch_add(&nextChunk, 1);
+            int64_t last = maxInode - c * chunk;
+            if (last < 1) return;
+            int64_t first = MAX((int64_t)1, last - chunk + 1);
+            for (int64_t ino = last; ino >= first; ino--) {
+                if ((ino & 255) == 0 && atomic_load(&stop)) return;
+                if (fsgetpath(buf, sizeof(buf), &id, (uint64_t)ino) <= 0) continue;
+                const char *name = strrchr(buf, '/');
+                if (!GTIsLSStoreName(name ? name + 1 : buf)) continue;
+                [resultLock lock];
+                if (!found) found = @(buf);
+                [resultLock unlock];
+                atomic_store(&stop, true);
+                return;
+            }
+        }
+    });
+
+    if (found) {
+        GTLog(@"store: found %@ in %.2f s", found, CFAbsoluteTimeGetCurrent() - started);
+    } else {
+        GTLog(@"store: no LaunchServices database among the newest ids (%.1f s limit)",
+              kStoreScanLimit);
+    }
+    return found;
+}
+
+static uint32_t GTRd32(const uint8_t *p) {
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+static BOOL GTIsAppContainerPath(NSString *path) {
+    if (![path isKindOfClass:NSString.class]) return NO;
+    if (![path containsString:@"/Containers/Data/Application/"]) return NO;
+    NSString *uuid = path.lastPathComponent;
+    return uuid.length == 36 && [[[NSUUID alloc] initWithUUIDString:uuid] isKindOfClass:NSUUID.class];
+}
+
+// The database keeps every string as [id u32][length u32][utf8 bytes] at a
+// 4-byte-aligned slot, and record fields reference a string by its id << 2.
+// Rather than pinning down whole record layouts (they shift per iOS release),
+// this collects the container-path strings and the bundle-id string id, then
+// looks right after each field that carries the bundle-id reference.
+static NSString *GTContainerFromLSStore(NSData *data, NSString *bundleID) {
+    const uint8_t *base = data.bytes;
+    const size_t size = data.length;
+    if (size < 0x1000) return nil;
+
+    static const char needle[] = "/var/mobile/Containers/Data/";
+    const size_t needleLength = sizeof(needle) - 1;
+    NSMutableDictionary<NSNumber *, NSString *> *paths = [NSMutableDictionary dictionary];
+    const uint8_t *end = base + size;
+    const uint8_t *cursor = base;
+    while (cursor < end) {
+        const uint8_t *hit = memmem(cursor, (size_t)(end - cursor), needle, needleLength);
+        if (!hit) break;
+        cursor = hit + needleLength;
+        const uint8_t *start = hit;
+        if ((size_t)(hit - base) >= 8 && memcmp(hit - 8, "/private", 8) == 0) start = hit - 8;
+        size_t offset = (size_t)(start - base);
+        if (offset < 8 || (offset & 3)) continue;
+        uint32_t length = GTRd32(start - 4);
+        uint32_t sid = GTRd32(start - 8);
+        if (length < needleLength || length > 1024 || !sid || (sid & 0xC0000000)) continue;
+        if (paths[@(sid)]) continue;
+        NSString *path = [[NSString alloc] initWithBytes:start length:length encoding:NSUTF8StringEncoding];
+        if (path.length) paths[@(sid)] = path;
+    }
+    if (!paths.count) {
+        GTLog(@"store: no container paths in the database");
+        return nil;
+    }
+
+    NSData *bidData = [bundleID dataUsingEncoding:NSUTF8StringEncoding];
+    const uint8_t *bid = bidData.bytes;
+    const size_t bidLength = bidData.length;
+    NSMutableArray<NSNumber *> *refs = [NSMutableArray array];
+    cursor = base;
+    while ((size_t)(end - cursor) >= bidLength) {
+        const uint8_t *hit = memmem(cursor, (size_t)(end - cursor), bid, bidLength);
+        if (!hit) break;
+        cursor = hit + bidLength;
+        size_t offset = (size_t)(hit - base);
+        if (offset < 8 || (offset & 3)) continue;
+        if (GTRd32(hit - 4) != bidLength) continue;   // a longer id that merely starts the same
+        uint32_t sid = GTRd32(hit - 8);
+        if (!sid || (sid & 0xC0000000)) continue;
+        NSNumber *ref = @(sid << 2);
+        if (![refs containsObject:ref]) [refs addObject:ref];
+    }
+    if (!refs.count) {
+        GTLog(@"store: the database doesn't know %@", bundleID);
+        return nil;
+    }
+
+    // The container field trails the bundle-id field by 0x54–0x6c across the
+    // known iOS 26–27 layouts; a window around the field covers drift.
+    static const int knownSteps[] = {0x60, 0x5c, 0x58, 0x54, 0x64, 0x68, 0x50, 0x70, 0x4c, 0x74};
+    for (NSNumber *ref in refs) {
+        uint32_t value = ref.unsignedIntValue;
+        for (size_t q = 0; q + 4 <= size; q += 4) {
+            if (GTRd32(base + q) != value) continue;
+            for (size_t i = 0; i < sizeof(knownSteps) / sizeof(knownSteps[0]); i++) {
+                size_t at = q + (size_t)knownSteps[i];
+                if (at + 4 > size) continue;
+                NSString *path = paths[@(GTRd32(base + at) >> 2)];
+                if (GTIsAppContainerPath(path)) return path;
+            }
+            for (int step = 4; step <= 0x120; step += 4) {
+                size_t ahead = q + (size_t)step;
+                if (ahead + 4 <= size) {
+                    NSString *path = paths[@(GTRd32(base + ahead) >> 2)];
+                    if (GTIsAppContainerPath(path)) return path;
+                }
+                if (q >= (size_t)step) {
+                    NSString *path = paths[@(GTRd32(base + q - (size_t)step) >> 2)];
+                    if (GTIsAppContainerPath(path)) return path;
+                }
+            }
+        }
+    }
+    GTLog(@"store: %@ has no readable container record", bundleID);
+    return nil;
+}
+
 #pragma mark - SandboxEscape
 
 @interface SandboxEscape ()
@@ -675,7 +875,46 @@ static NSString *GTScanForContainer(NSString *bundleID,
         [NSUserDefaults.standardUserDefaults removeObjectForKey:kContainerCacheKey];
     }
 
-    // 2. List the parent (works when the parent itself can be granted).
+    // 2. LaunchServices database: bundle id -> container path directly.
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    NSString *storePath = [defaults stringForKey:kStoreCacheKey];
+    if (storePath.length && access(storePath.fileSystemRepresentation, F_OK) != 0 && errno == ENOENT) {
+        GTLog(@"store: remembered database is gone; rediscovering it");
+        [defaults removeObjectForKey:kStoreCacheKey];
+        storePath = nil;
+    }
+    if (!storePath.length) {
+        self.progressText = @"正在定位系统应用数据库…";
+        storePath = GTFindLSStore();
+        self.progressText = nil;
+        if (storePath.length) [defaults setObject:storePath forKey:kStoreCacheKey];
+    }
+    if (storePath.length) {
+        CFAbsoluteTime started = CFAbsoluteTimeGetCurrent();
+        NSData *store = GTLoadLSStore(storePath);
+        if (store) {
+            NSString *container = GTNormalizePath(GTContainerFromLSStore(store, bundleID));
+            if (container.length) {
+                GTLog(@"store: %@ maps to %@ (%.2f s)", bundleID, container,
+                      CFAbsoluteTimeGetCurrent() - started);
+                NSString *ident = GTReadContainerIdentifier(container);
+                if ([ident isEqualToString:bundleID]) {
+                    [defaults setObject:container forKey:kContainerCacheKey];
+                    return container;
+                }
+                if (!ident.length) {
+                    GTLog(@"store: using the mapping without attribute confirmation");
+                    [defaults setObject:container forKey:kContainerCacheKey];
+                    return container;
+                }
+                GTLog(@"store: the mapping at %@ is for %@; ignoring it", container, ident);
+            }
+        } else {
+            GTLog(@"store: couldn't read the database at %@", storePath);
+        }
+    }
+
+    // 3. List the parent (works when the parent itself can be granted).
     [self grantAccess:kContainerParent];
     NSError *listError = nil;
     NSArray<NSString *> *names = [NSFileManager.defaultManager contentsOfDirectoryAtPath:kContainerParent error:&listError];
@@ -695,7 +934,7 @@ static NSString *GTScanForContainer(NSString *bundleID,
         GTLog(@"lookup: listing the parent failed (%@)", listError.localizedDescription ?: GTErrno(errno));
     }
 
-    // 3. Object-id scan (newest first, stops at the first match).
+    // 4. Object-id scan (newest first, stops at the first match).
     self.progressText = @"正在扫描应用容器…";
     NSString *found = GTScanForContainer(bundleID, ^(int64_t done, int64_t total) {
         if (total > 0) {

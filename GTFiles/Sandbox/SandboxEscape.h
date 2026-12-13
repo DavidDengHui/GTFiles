@@ -10,9 +10,10 @@ NS_ASSUME_NONNULL_BEGIN
 + (instancetype)shared;
 
 /// Find the data container of the app with the given bundle ID.
-/// Tries, in order: a path remembered from an earlier run, listing the
-/// Data/Application parent, and a fsgetpath object-id scan. Returns nil when
-/// the container can't be found or reached.
+/// Tries, in order: a path remembered from an earlier run, the LaunchServices
+/// database (bundle id -> container mapping), listing the Data/Application
+/// parent, and a fsgetpath object-id scan. Returns nil when the container
+/// can't be found or reached.
 - (nullable NSString *)findContainerForBundleID:(nonnull NSString *)bundleID;
 
 /// Grant sandbox read-write access to the given path. Returns YES when the
