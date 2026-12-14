@@ -37,6 +37,9 @@ if [ ! -d "$APP" ]; then
 fi
 
 xattr -cr "$APP"
+# Embed entitlements (App Groups) via ad-hoc signature so sideload signers
+# preserve/register them; without this the sandbox escape has no group.
+codesign -f -s - --entitlements "$ROOT/Config/GTGo.entitlements" "$APP/GTGo"
 STAGE="$(mktemp -d)"
 mkdir -p "$STAGE/Payload"
 cp -R "$APP" "$STAGE/Payload/"

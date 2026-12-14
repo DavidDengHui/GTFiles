@@ -86,10 +86,16 @@ static NSString *GTAppGroupIdentifier(void) {
     CFRelease(task);
     if (!value) return nil;
     NSArray *groups = (__bridge_transfer NSArray *)value;
+    NSString *fallback = nil;
     for (id g in groups) {
-        if ([g isKindOfClass:NSString.class]) return g;
+        if (![g isKindOfClass:NSString.class]) continue;
+        if (!fallback) fallback = g;
+        // Signing tools may drop unregistered groups; prefer one whose
+        // container actually exists so file access survives re-signing.
+        NSURL *url = [NSFileManager.defaultManager containerURLForSecurityApplicationGroupIdentifier:g];
+        if (url && [NSFileManager.defaultManager fileExistsAtPath:url.path]) return g;
     }
-    return nil;
+    return fallback;
 }
 
 static NSString *GTAppGroupPath(void) {
