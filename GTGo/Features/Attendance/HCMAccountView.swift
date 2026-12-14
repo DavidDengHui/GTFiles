@@ -53,6 +53,13 @@ struct HCMAccountView: View {
                     .disabled(newMobile.count != 11 || rebindCode.isEmpty || busy)
             }
             Section {
+                HCMSmsPasswordReset()
+            } header: {
+                Text("短信验证改密")
+            } footer: {
+                Text("图形验证码 → 短信验证码 → 新密码；与站点安全重置流程一致。")
+            }
+            Section {
                 SecureField("原密码", text: $oldPwd)
                 SecureField("新密码", text: $newPwd)
                 SecureField("确认新密码", text: $confirmPwd)

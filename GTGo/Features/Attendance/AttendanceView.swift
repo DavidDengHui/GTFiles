@@ -40,7 +40,7 @@ struct AttendanceView: View {
         switch route {
         case "calendar": HCMCalendarView()
         case "sign", "fieldwork", "punch": HCMPunchView()
-        case "password": HCMPasswordView()
+        case "password": HCMAccountView()
         case "account": HCMAccountView()
         default: HCMModelListView(feature: HCMFeature(rawValue: route) ?? .unusual)
         }
@@ -59,25 +59,39 @@ struct AttendanceView: View {
     private var homeList: some View {
         List {
             Section {
-                HStack(spacing: 12) {
-                    Image(systemName: "person.crop.circle.fill")
-                        .font(.system(size: 40))
-                        .foregroundStyle(Theme.accent.gradient)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(session.accountName)
-                            .font(.headline)
-                        Text(session.companyName)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        if !session.employeeNumber.isEmpty {
-                            Text("工号 \(session.employeeNumber)")
-                                .font(.caption2)
-                                .foregroundStyle(.tertiary)
+                NavigationLink {
+                    HCMAccountView().environmentObject(session)
+                } label: {
+                    HStack(spacing: 12) {
+                        if let data = session.avatar, let image = UIImage(data: data) {
+                            Image(uiImage: image)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: 40, height: 40)
+                                .clipShape(Circle())
+                        } else {
+                            Image(systemName: "person.crop.circle.fill")
+                                .font(.system(size: 40))
+                                .foregroundStyle(Theme.accent.gradient)
                         }
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(session.accountName)
+                                .font(.headline)
+                            Text(session.companyName)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            if !session.employeeNumber.isEmpty {
+                                Text("工号 \(session.employeeNumber)")
+                                    .font(.caption2)
+                                    .foregroundStyle(.tertiary)
+                            }
+                        }
+                        Spacer()
                     }
-                    Spacer()
+                    .padding(.vertical, 4)
+                    .contentShape(Rectangle())
                 }
-                .padding(.vertical, 4)
+                .buttonStyle(.plain)
             }
 
             Section("打卡") {
@@ -96,8 +110,6 @@ struct AttendanceView: View {
             }
 
             Section("账户") {
-                NavigationLink { HCMPasswordView().environmentObject(session) } label: { Label("修改密码", systemImage: "key") }
-                NavigationLink { HCMAccountView().environmentObject(session) } label: { Label("账户信息修改", systemImage: "person.text.rectangle") }
                 if devMode {
                     Button {
                         exporting = true

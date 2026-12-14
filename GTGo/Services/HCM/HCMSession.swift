@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 
 @MainActor
 final class HCMSession: ObservableObject {
@@ -28,6 +29,7 @@ final class HCMSession: ObservableObject {
     @Published var busy = false
     @Published var message: String?
     @Published var auth: [String: Any]?
+    @Published var avatar: Data?
 
     let engine = HCMWebEngine()
     private let client = HCMClient.shared
@@ -190,6 +192,7 @@ final class HCMSession: ObservableObject {
                 auth = info
                 client.dynamicKey = info["dk"] as? String
                 phase = .ready
+                Task { await loadAvatar() }
                 #if DEBUG
                 HCMClient.dump("auth", info)
                 Task { await captureContracts() }
@@ -248,6 +251,13 @@ final class HCMSession: ObservableObject {
             message = error.localizedDescription
         }
         busy = false
+    }
+
+    func loadAvatar() async {
+        guard let photo = (auth?["employee"] as? [String: Any])?["photo"] as? String, !photo.isEmpty else { return }
+        if let data = try? await client.getRaw("/hcm/img?index=\(photo)&size=128"), UIImage(data: data) != nil {
+            avatar = data
+        }
     }
 
     func loadCaptcha() async {
