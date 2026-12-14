@@ -50,6 +50,14 @@ struct SettingsView: View {
                     Text("开启后考勤页可导出接口契约文件，用于完善功能页。")
                 }
 
+                Section("诊断") {
+                    NavigationLink {
+                        CrashLogView()
+                    } label: {
+                        Label("上次崩溃日志", systemImage: "ladybug")
+                    }
+                }
+
                 Section("关于") {
                     LabeledContent("应用", value: "通广铁")
                     LabeledContent("版本", value: versionText)

@@ -2,6 +2,7 @@ import UIKit
 
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        CrashReporter.install()
         if let item = launchOptions?[.shortcutItem] as? UIApplicationShortcutItem {
             Self.handle(item)
         }
