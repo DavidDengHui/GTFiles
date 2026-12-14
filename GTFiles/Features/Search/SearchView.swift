@@ -80,6 +80,10 @@ struct SearchView: View {
     @State private var dragCovered: Set<String> = []
     @State private var dragOrigin: CGPoint?
     @State private var dragActive = false
+    @State private var lastDragPoint: CGPoint?
+    @State private var containerHeight: CGFloat = 0
+    @StateObject private var scrollProxy = ScrollProxy()
+    @StateObject private var edgeDriver = EdgeScrollDriver()
     @State private var dragStartRow: String?
     @State private var dragCurrentRow: String?
 
@@ -102,23 +106,7 @@ struct SearchView: View {
         .navigationBarTitleDisplayMode(.large)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: browseAll ? "在所有文件中过滤" : "搜索文件名")
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    selectionMode.toggle()
-                    if !selectionMode { selection = [] }
-                } label: {
-                    if selectionMode {
-                        Image(systemName: "xmark")
-                    } else {
-                        Text("选择")
-                    }
-                }
-                .font(.footnote.weight(.semibold))
-                .accessibilityIdentifier("selectToggle")
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                selectMenu
-            }
+            SelectionToolbar(selectionMode: $selectionMode, selection: $selection) { visibleResults.map(\.entry.id) }
             ToolbarItem(placement: .topBarTrailing) {
                 Button(browseAll ? "返回搜索" : "所有文件") {
                     browseAll.toggle()
@@ -233,11 +221,22 @@ struct SearchView: View {
                     Divider().padding(.leading, 16)
                 }
             }
+            .background(ScrollViewProbe(proxy: scrollProxy))
         }
         .coordinateSpace(name: "searchList")
         .environmentObject(frameStore)
-        .scrollDisabled(selectionMode)
-        .gesture(selectionMode ? AnyGesture(dragSelectGesture.map { _ in () }) : AnyGesture(DragGesture(minimumDistance: .greatestFiniteMagnitude).map { _ in () }))
+        .overlay(alignment: .leading) {
+            if selectionMode {
+                selectStrip
+            }
+        }
+        .background(
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear { containerHeight = proxy.size.height }
+                    .onChange(of: proxy.size.height) { h in containerHeight = h }
+            }
+        )
     }
 
     /// Leading-column drag selection: only a drag starting in the check column
@@ -267,6 +266,10 @@ struct SearchView: View {
                     }
                 }
                 dragCovered = target
+                lastDragPoint = value.location
+                edgeDriver.update(location: value.location, height: containerHeight, proxy: scrollProxy) {
+                    self.applyDragAtLastPoint()
+                }
             }
             .onEnded { _ in
                 dragOrigin = nil
@@ -274,34 +277,36 @@ struct SearchView: View {
                 dragStartRow = nil
                 dragCurrentRow = nil
                 dragCovered = []
+                lastDragPoint = nil
+                edgeDriver.stop()
                 UISelectionFeedbackGenerator().selectionChanged()
             }
     }
 
-    private var selectMenu: some View {
-        Menu {
-            Button {
-                selection = Set(visibleResults.map(\.entry.id)).subtracting(selection)
-                UISelectionFeedbackGenerator().selectionChanged()
-            } label: {
-                Label("反选", systemImage: "arrow.triangle.2.circlepath")
+    private var selectStrip: some View {
+        Color.clear
+            .frame(width: 48)
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(dragSelectGesture)
+    }
+
+    private func applyDragAtLastPoint() {
+        guard let point = lastDragPoint,
+              let hit = frameStore.frames.first(where: { $0.value.contains(point) })?.key else { return }
+        dragCurrentRow = hit
+        guard let start = dragStartRow, let current = dragCurrentRow else { return }
+        let order = visibleResults.map(\.entry.id)
+        guard let s = order.firstIndex(of: start), let e = order.firstIndex(of: current) else { return }
+        let target = Set(order[min(s, e)...max(s, e)])
+        for id in target.subtracting(dragCovered) {
+            if selection.contains(id) {
+                selection.remove(id)
+            } else {
+                selection.insert(id)
             }
-            Button {
-                selection = []
-            } label: {
-                Label("取消选择", systemImage: "xmark.circle")
-            }
-        } label: {
-            Text(allSelected ? "全不选" : "全选")
-                .font(.footnote.weight(.semibold))
-        } primaryAction: {
-            selection = allSelected ? [] : Set(visibleResults.map(\.entry.id))
         }
-        .disabled(visibleResults.isEmpty)
-    }
-
-    private var allSelected: Bool {
-        !visibleResults.isEmpty && selection.count == visibleResults.count
+        dragCovered = target
     }
 
     private var shareBar: some View {

@@ -8,6 +8,127 @@ final class RowFrameStore: ObservableObject {
     var frames: [String: CGRect] = [:]
 }
 
+/// Captures the enclosing UIScrollView so drag-selection can auto-scroll at edges.
+final class ScrollProxy: ObservableObject {
+    weak var scrollView: UIScrollView?
+
+    func scrollBy(_ dy: CGFloat) {
+        guard let sv = scrollView else { return }
+        var off = sv.contentOffset
+        off.y += dy
+        let minY = -sv.adjustedContentInset.top
+        let maxY = max(minY, sv.contentSize.height - sv.bounds.height + sv.adjustedContentInset.bottom)
+        off.y = min(max(off.y, minY), maxY)
+        sv.contentOffset = off
+    }
+}
+
+struct ScrollViewProbe: UIViewRepresentable {
+    let proxy: ScrollProxy
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        DispatchQueue.main.async {
+            var cur: UIView? = view
+            while let c = cur {
+                if let sv = c as? UIScrollView {
+                    proxy.scrollView = sv
+                    break
+                }
+                cur = c.superview
+            }
+        }
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {}
+}
+
+/// Drives continuous edge auto-scroll while drag-selecting; onTick re-applies
+/// selection so newly scrolled-in rows under the finger keep toggling.
+@MainActor
+final class EdgeScrollDriver: ObservableObject {
+    private var task: Task<Void, Never>?
+
+    func update(location: CGPoint, height: CGFloat, proxy: ScrollProxy, onTick: @escaping () -> Void) {
+        let dir: CGFloat = location.y > height - 70 ? 1 : (location.y < 70 ? -1 : 0)
+        if dir == 0 {
+            stop()
+            return
+        }
+        guard task == nil else { return }
+        task = Task { [weak self] in
+            while !Task.isCancelled {
+                proxy.scrollBy(dir * 12)
+                onTick()
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            }
+            self?.task = nil
+        }
+    }
+
+    func stop() {
+        task?.cancel()
+        task = nil
+    }
+}
+
+/// Merged selection toolbar: "选择" enters selection; once active it becomes
+/// "全选" (tap toggles all, long-press offers 反选/全不选) plus a round ✕ exit.
+struct SelectionToolbar: ToolbarContent {
+    @Binding var selectionMode: Bool
+    @Binding var selection: Set<String>
+    let allIDs: () -> [String]
+
+    private var allSelected: Bool {
+        let ids = allIDs()
+        return !ids.isEmpty && selection.count == ids.count
+    }
+
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            if selectionMode {
+                Menu {
+                    Button {
+                        selection = Set(allIDs()).subtracting(selection)
+                        UISelectionFeedbackGenerator().selectionChanged()
+                    } label: {
+                        Label("反选", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                    Button {
+                        selection = []
+                    } label: {
+                        Label("全不选", systemImage: "xmark.circle")
+                    }
+                } label: {
+                    Text("全选")
+                        .font(.footnote.weight(.semibold))
+                } primaryAction: {
+                    selection = allSelected ? [] : Set(allIDs())
+                }
+            } else {
+                Button("选择") {
+                    selectionMode = true
+                }
+                .font(.footnote.weight(.semibold))
+            }
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            if selectionMode {
+                Button {
+                    selectionMode = false
+                    selection = []
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityLabel("退出选择")
+            }
+        }
+    }
+}
+
 enum FileKind {
     static func symbol(for entry: FileEntry) -> String {
         if entry.isDirectory { return "folder.fill" }

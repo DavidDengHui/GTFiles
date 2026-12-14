@@ -39,6 +39,10 @@ struct ImageGalleryView: View {
     @State private var dragStartTile: String?
     @State private var dragCurrentTile: String?
     @State private var dragIsSelecting: Bool?
+    @State private var lastDragPoint: CGPoint?
+    @State private var containerHeight: CGFloat = 0
+    @StateObject private var scrollProxy = ScrollProxy()
+    @StateObject private var edgeDriver = EdgeScrollDriver()
 
     private let columns = [GridItem(.adaptive(minimum: 108), spacing: 8)]
 
@@ -73,23 +77,7 @@ struct ImageGalleryView: View {
         .navigationTitle("广铁通相册")
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    selectionMode.toggle()
-                    if !selectionMode { selection = [] }
-                } label: {
-                    if selectionMode {
-                        Image(systemName: "xmark")
-                    } else {
-                        Text("选择")
-                    }
-                }
-                .font(.footnote.weight(.semibold))
-                .accessibilityIdentifier("selectToggle")
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                selectMenu
-            }
+            SelectionToolbar(selectionMode: $selectionMode, selection: $selection) { visibleMedia.map(\.id) }
             ToolbarItem(placement: .topBarTrailing) {
                 filterMenu
             }
@@ -110,27 +98,6 @@ struct ImageGalleryView: View {
         case .all: return "暂无内容"
         case .images: return "暂无图片"
         case .videos: return "暂无视频"
-        }
-    }
-
-    private var selectMenu: some View {
-        Menu {
-            Button {
-                selection = Set(visibleMedia.map(\.id)).subtracting(selection)
-                UISelectionFeedbackGenerator().selectionChanged()
-            } label: {
-                Label("反选", systemImage: "arrow.triangle.2.circlepath")
-            }
-            Button {
-                selection = []
-            } label: {
-                Label("取消选择", systemImage: "xmark.circle")
-            }
-        } label: {
-            Text(allSelected ? "全不选" : "全选")
-                .font(.footnote.weight(.semibold))
-        } primaryAction: {
-            selection = allSelected ? [] : Set(visibleMedia.map(\.id))
         }
     }
 
@@ -202,8 +169,16 @@ struct ImageGalleryView: View {
             .padding(.bottom, 28)
             .coordinateSpace(name: "galleryGrid")
             .onPreferenceChange(TileFramesKey.self) { tileFrames = $0 }
+            .background(ScrollViewProbe(proxy: scrollProxy))
             .simultaneousGesture(selectionMode ? AnyGesture(dragSelectGesture.map { _ in () }) : AnyGesture(DragGesture(minimumDistance: .greatestFiniteMagnitude).map { _ in () }))
         }
+        .background(
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear { containerHeight = proxy.size.height }
+                    .onChange(of: proxy.size.height) { h in containerHeight = h }
+            }
+        )
         .refreshable { await load() }
     }
 
@@ -244,6 +219,10 @@ struct ImageGalleryView: View {
                     }
                 }
                 dragCovered = target
+                lastDragPoint = value.location
+                edgeDriver.update(location: value.location, height: containerHeight, proxy: scrollProxy) {
+                    self.applyDragAtLastPoint()
+                }
             }
             .onEnded { _ in
                 dragOrigin = nil
@@ -251,8 +230,28 @@ struct ImageGalleryView: View {
                 dragCurrentTile = nil
                 dragCovered = []
                 dragIsSelecting = nil
+                lastDragPoint = nil
+                edgeDriver.stop()
                 UISelectionFeedbackGenerator().selectionChanged()
             }
+    }
+
+    private func applyDragAtLastPoint() {
+        guard let point = lastDragPoint,
+              let hit = tileFrames.first(where: { $0.value.contains(point) })?.key else { return }
+        dragCurrentTile = hit
+        guard let start = dragStartTile, let current = dragCurrentTile else { return }
+        let order = visibleMedia.map(\.id)
+        guard let s = order.firstIndex(of: start), let e = order.firstIndex(of: current) else { return }
+        let target = Set(order[min(s, e)...max(s, e)])
+        for id in target.subtracting(dragCovered) {
+            if selection.contains(id) {
+                selection.remove(id)
+            } else {
+                selection.insert(id)
+            }
+        }
+        dragCovered = target
     }
 
     private var shareBar: some View {

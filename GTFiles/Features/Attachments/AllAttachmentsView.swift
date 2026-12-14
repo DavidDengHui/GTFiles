@@ -22,6 +22,10 @@ struct AllAttachmentsView: View {
     @State private var dragCovered: Set<String> = []
     @State private var dragOrigin: CGPoint?
     @State private var dragActive = false
+    @State private var lastDragPoint: CGPoint?
+    @State private var containerHeight: CGFloat = 0
+    @StateObject private var scrollProxy = ScrollProxy()
+    @StateObject private var edgeDriver = EdgeScrollDriver()
     @State private var dragStartRow: String?
     @State private var dragCurrentRow: String?
 
@@ -64,45 +68,11 @@ struct AllAttachmentsView: View {
         .navigationBarTitleDisplayMode(.large)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: isChat ? "搜索聊天文件" : "搜索流程/邮件附件")
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    selectionMode.toggle()
-                    if !selectionMode { selection = [] }
-                } label: {
-                    if selectionMode {
-                        Image(systemName: "xmark")
-                    } else {
-                        Text("选择")
-                    }
-                }
-                .font(.footnote.weight(.semibold))
-                .accessibilityIdentifier("selectToggle")
-            }
+            SelectionToolbar(selectionMode: $selectionMode, selection: $selection) { visibleEntries.map(\.id) }
             if isChat {
                 ToolbarItem(placement: .topBarTrailing) {
                     AccountScopeMenu()
                 }
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Button {
-                        selection = Set(visibleEntries.map(\.id)).subtracting(selection)
-                        UISelectionFeedbackGenerator().selectionChanged()
-                    } label: {
-                        Label("反选", systemImage: "arrow.triangle.2.circlepath")
-                    }
-                    Button {
-                        selection = []
-                    } label: {
-                        Label("取消选择", systemImage: "xmark.circle")
-                    }
-                } label: {
-                    Text(allSelected ? "全不选" : "全选")
-                        .font(.footnote.weight(.semibold))
-                } primaryAction: {
-                    selection = allSelected ? [] : Set(visibleEntries.map(\.id))
-                }
-                .disabled(visibleEntries.isEmpty)
             }
         }
         .safeAreaInset(edge: .bottom) {
@@ -131,11 +101,22 @@ struct AllAttachmentsView: View {
                     Divider().padding(.leading, 16)
                 }
             }
+            .background(ScrollViewProbe(proxy: scrollProxy))
         }
         .coordinateSpace(name: "attachList")
         .environmentObject(frameStore)
-        .scrollDisabled(selectionMode)
-        .gesture(selectionMode ? AnyGesture(dragSelectGesture.map { _ in () }) : AnyGesture(DragGesture(minimumDistance: .greatestFiniteMagnitude).map { _ in () }))
+        .overlay(alignment: .leading) {
+            if selectionMode {
+                selectStrip
+            }
+        }
+        .background(
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear { containerHeight = proxy.size.height }
+                    .onChange(of: proxy.size.height) { h in containerHeight = h }
+            }
+        )
         .refreshable { await load() }
     }
 
@@ -166,6 +147,10 @@ struct AllAttachmentsView: View {
                     }
                 }
                 dragCovered = target
+                lastDragPoint = value.location
+                edgeDriver.update(location: value.location, height: containerHeight, proxy: scrollProxy) {
+                    self.applyDragAtLastPoint()
+                }
             }
             .onEnded { _ in
                 dragOrigin = nil
@@ -173,8 +158,36 @@ struct AllAttachmentsView: View {
                 dragStartRow = nil
                 dragCurrentRow = nil
                 dragCovered = []
+                lastDragPoint = nil
+                edgeDriver.stop()
                 UISelectionFeedbackGenerator().selectionChanged()
             }
+    }
+
+    private var selectStrip: some View {
+        Color.clear
+            .frame(width: 48)
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(dragSelectGesture)
+    }
+
+    private func applyDragAtLastPoint() {
+        guard let point = lastDragPoint,
+              let hit = frameStore.frames.first(where: { $0.value.contains(point) })?.key else { return }
+        dragCurrentRow = hit
+        guard let start = dragStartRow, let current = dragCurrentRow else { return }
+        let order = visibleEntries.map(\.id)
+        guard let s = order.firstIndex(of: start), let e = order.firstIndex(of: current) else { return }
+        let target = Set(order[min(s, e)...max(s, e)])
+        for id in target.subtracting(dragCovered) {
+            if selection.contains(id) {
+                selection.remove(id)
+            } else {
+                selection.insert(id)
+            }
+        }
+        dragCovered = target
     }
 
     private var shareBar: some View {
@@ -263,10 +276,6 @@ struct AllAttachmentsView: View {
                 Label("简介", systemImage: "info.circle")
             }
         }
-    }
-
-    private var allSelected: Bool {
-        !visibleEntries.isEmpty && selection.count == visibleEntries.count
     }
 
     private func sourceLabel(for entry: FileEntry) -> String {
