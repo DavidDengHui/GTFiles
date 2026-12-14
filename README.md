@@ -44,7 +44,7 @@ GT Files 使用 **worse_query** 沙箱逃逸技术（无需越狱）直接读取
 ./scripts/build_unsigned_ipa.sh
 ```
 
-产物位于 `build/GTFiles-<标记>-<构建号>.ipa`（标记为 beta / release），版本号读取自工程构建设置。构建使用 `Release` / `iphoneos` 并显式关闭代码签名，打包后校验 zip 完整性并输出 SHA-256。
+产物位于 `build/GTFiles-<标记>-<版本号>-<构建号>.ipa`（标记为 beta / release），版本号读取自工程构建设置。构建使用 `Release` / `iphoneos` 并显式关闭代码签名，打包后校验 zip 完整性并输出 SHA-256。
 
 ## 技术参考
 
