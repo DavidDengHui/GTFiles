@@ -33,7 +33,8 @@ struct ImageGalleryView: View {
     @State private var filter: MediaFilter = .all
     @State private var selection: Set<String> = []
     @State private var tileFrames: [String: CGRect] = [:]
-    @State private var lastDragPoint: CGPoint?
+    @State private var dragOrigin: CGPoint?
+    @State private var dragCovered: Set<String> = []
 
     private let columns = [GridItem(.adaptive(minimum: 108), spacing: 8)]
 
@@ -194,24 +195,34 @@ struct ImageGalleryView: View {
         return truncated ? "\(visibleMedia.count) 项 · 仅最新部分" : "\(visibleMedia.count) 项"
     }
 
+    /// Photos-style drag selection: the rectangle from the drag origin to the
+    /// current point toggles each tile as it enters the covered area; sliding
+    /// back out and in again toggles it once more.
     private var dragSelectGesture: some Gesture {
         DragGesture(minimumDistance: 10, coordinateSpace: .named("galleryGrid"))
             .onChanged { value in
                 guard selectionActive else { return }
-                let from = lastDragPoint ?? value.location
-                let to = value.location
-                let steps = 8
-                for i in 0...steps {
-                    let t = CGFloat(i) / CGFloat(steps)
-                    let point = CGPoint(x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t)
-                    for (id, frame) in tileFrames where frame.contains(point) {
+                if dragOrigin == nil { dragOrigin = value.startLocation }
+                guard let origin = dragOrigin else { return }
+                let rect = CGRect(
+                    x: min(origin.x, value.location.x),
+                    y: min(origin.y, value.location.y),
+                    width: abs(value.location.x - origin.x),
+                    height: abs(value.location.y - origin.y)
+                )
+                let covered = Set(tileFrames.filter { $0.value.intersects(rect) }.keys)
+                for id in covered.subtracting(dragCovered) {
+                    if selection.contains(id) {
+                        selection.remove(id)
+                    } else {
                         selection.insert(id)
                     }
                 }
-                lastDragPoint = to
+                dragCovered = covered
             }
             .onEnded { _ in
-                lastDragPoint = nil
+                dragOrigin = nil
+                dragCovered = []
                 UISelectionFeedbackGenerator().selectionChanged()
             }
     }
@@ -225,7 +236,7 @@ struct ImageGalleryView: View {
         } label: {
             Label("分享 \(selection.count) 个媒体", systemImage: "square.and.arrow.up")
                 .font(.headline)
-                .foregroundStyle(.primary)
+                .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
         }
@@ -267,10 +278,7 @@ private struct ImageTile: View {
     @State private var failed = false
 
     var body: some View {
-        Button {
-            onTap()
-        } label: {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+        RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(Color.primary.opacity(0.06))
                 .aspectRatio(1, contentMode: .fit)
                 .overlay {
@@ -307,9 +315,9 @@ private struct ImageTile: View {
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .contextMenu {
+                .contentShape(Rectangle())
+                .onTapGesture { onTap() }
+                .contextMenu {
             Button {
                 if selectionActive {
                     onTap()

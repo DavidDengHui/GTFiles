@@ -1,6 +1,13 @@
 import SwiftUI
 import UIKit
 
+private struct RowFramesKey: PreferenceKey {
+    static var defaultValue: [String: CGRect] = [:]
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
+        value.merge(nextValue()) { _, new in new }
+    }
+}
+
 struct AllAttachmentsView: View {
     @EnvironmentObject private var model: AppModel
 
@@ -10,6 +17,9 @@ struct AllAttachmentsView: View {
     @State private var isLoading = true
     @State private var selection: Set<String> = []
     @State private var query = ""
+    @State private var rowFrames: [String: CGRect] = [:]
+    @State private var dragOrigin: CGPoint?
+    @State private var dragCovered: Set<String> = []
 
     private var isChat: Bool { kind == .chat }
 
@@ -100,7 +110,41 @@ struct AllAttachmentsView: View {
             }
         }
         .listStyle(.plain)
+        .coordinateSpace(name: "attachList")
+        .onPreferenceChange(RowFramesKey.self) { rowFrames = $0 }
+        .simultaneousGesture(dragSelectGesture)
         .refreshable { await load() }
+    }
+
+    /// Photos-style drag selection over rows: the rectangle from origin to the
+    /// current point toggles each covered row once (selected <-> unselected).
+    private var dragSelectGesture: some Gesture {
+        DragGesture(minimumDistance: 10, coordinateSpace: .named("attachList"))
+            .onChanged { value in
+                guard !selection.isEmpty else { return }
+                if dragOrigin == nil { dragOrigin = value.startLocation }
+                guard let origin = dragOrigin else { return }
+                let rect = CGRect(
+                    x: min(origin.x, value.location.x),
+                    y: min(origin.y, value.location.y),
+                    width: abs(value.location.x - origin.x),
+                    height: abs(value.location.y - origin.y)
+                )
+                let covered = Set(rowFrames.filter { $0.value.intersects(rect) }.keys)
+                for id in covered.subtracting(dragCovered) {
+                    if selection.contains(id) {
+                        selection.remove(id)
+                    } else {
+                        selection.insert(id)
+                    }
+                }
+                dragCovered = covered
+            }
+            .onEnded { _ in
+                dragOrigin = nil
+                dragCovered = []
+                UISelectionFeedbackGenerator().selectionChanged()
+            }
     }
 
     private var shareBar: some View {
@@ -112,7 +156,7 @@ struct AllAttachmentsView: View {
         } label: {
             Label("分享 \(selection.count) 个文件", systemImage: "square.and.arrow.up")
                 .font(.headline)
-                .foregroundStyle(.primary)
+                .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
         }
@@ -123,34 +167,38 @@ struct AllAttachmentsView: View {
     }
 
     private func row(_ entry: FileEntry) -> some View {
-        Button {
-            toggle(entry)
-        } label: {
-            HStack(spacing: 12) {
-                FileIcon(entry: entry)
+        HStack(spacing: 12) {
+            FileIcon(entry: entry)
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(entry.name)
-                        .font(.body)
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Text("\(sourceLabel(for: entry)) · \(Format.bytes(entry.size)) · \(Format.listDate(entry.modifiedAt))")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-
-                Spacer(minLength: 4)
-
-                Image(systemName: selection.contains(entry.id) ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 20))
-                    .foregroundStyle(selection.contains(entry.id) ? Theme.accent : Color.secondary.opacity(0.45))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(entry.name)
+                    .font(.body)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Text("\(sourceLabel(for: entry)) · \(Format.bytes(entry.size)) · \(Format.listDate(entry.modifiedAt))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
-            .padding(.vertical, 3)
-            .contentShape(Rectangle())
+
+            Spacer(minLength: 4)
+
+            Image(systemName: selection.contains(entry.id) ? "checkmark.circle.fill" : "circle")
+                .font(.system(size: 20))
+                .foregroundStyle(selection.contains(entry.id) ? Theme.accent : Color.secondary.opacity(0.45))
         }
-        .buttonStyle(.plain)
+        .padding(.vertical, 3)
+        .contentShape(Rectangle())
+        .onTapGesture { toggle(entry) }
+        .background(
+            GeometryReader { proxy in
+                Color.clear.preference(
+                    key: RowFramesKey.self,
+                    value: [entry.id: proxy.frame(in: .named("attachList"))]
+                )
+            }
+        )
         .contextMenu {
             Button {
                 model.preview(entry)

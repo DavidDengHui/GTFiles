@@ -122,19 +122,25 @@ struct AccountScopeMenu: View {
     }
 }
 
-/// Liquid-glass capsule bar (iOS 26+); falls back to a material capsule.
+/// Liquid-glass capsule bar with an accent tint (iOS 26+); material fallback.
 struct GlassCapsule: ViewModifier {
+    var tint: Color = Theme.accent
+
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
-            content.glassEffect(.regular.interactive(), in: Capsule())
+            content.glassEffect(.regular.tint(tint).interactive(), in: Capsule())
         } else {
-            content.background(.ultraThinMaterial, in: Capsule())
+            content
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay(Capsule().fill(tint.opacity(0.35)))
         }
     }
 }
 
 extension View {
-    func glassCapsule() -> some View { modifier(GlassCapsule()) }
+    func glassCapsule(tint: Color = Theme.accent) -> some View {
+        modifier(GlassCapsule(tint: tint))
+    }
 }
 
 struct EmptyHint: View {
