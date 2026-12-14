@@ -125,6 +125,7 @@ struct ImageGalleryView: View {
     }
 
     private var grid: some View {
+        ZStack {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 if truncated || model.accountScope != nil || selectionActive {
@@ -167,7 +168,6 @@ struct ImageGalleryView: View {
             }
             .padding(.top, 8)
             .padding(.bottom, 28)
-            .coordinateSpace(name: "galleryGrid")
             .onPreferenceChange(TileFramesKey.self) { tileFrames = $0 }
             .background(ScrollViewProbe(proxy: scrollProxy))
             .simultaneousGesture(selectionMode ? AnyGesture(dragSelectGesture.map { _ in () }) : AnyGesture(DragGesture(minimumDistance: .greatestFiniteMagnitude).map { _ in () }))
@@ -180,6 +180,8 @@ struct ImageGalleryView: View {
             }
         )
         .refreshable { await load() }
+        }
+        .coordinateSpace(name: "galleryGrid")
     }
 
     private var gridCaption: String {

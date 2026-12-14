@@ -44,24 +44,47 @@ struct ScrollViewProbe: UIViewRepresentable {
     func updateUIView(_ uiView: UIView, context: Context) {}
 }
 
-/// Drives continuous edge auto-scroll while drag-selecting; onTick re-applies
+/// Drives smooth, finger-following edge auto-scroll while drag-selecting.
+/// Speed eases with how deep the finger is in the edge zone; onTick re-applies
 /// selection so newly scrolled-in rows under the finger keep toggling.
 @MainActor
 final class EdgeScrollDriver: ObservableObject {
     private var task: Task<Void, Never>?
+    private var location: CGPoint = .zero
+    private var height: CGFloat = 0
+    private weak var proxy: ScrollProxy?
+    private var onTick: (() -> Void)?
+
+    private let zone: CGFloat = 80
+
+    private func edgeDepth(_ p: CGPoint, _ h: CGFloat) -> CGFloat {
+        guard h > 0 else { return 0 }
+        if p.y > h - zone { return p.y - (h - zone) }
+        if p.y < zone { return p.y - zone }
+        return 0
+    }
 
     func update(location: CGPoint, height: CGFloat, proxy: ScrollProxy, onTick: @escaping () -> Void) {
-        let dir: CGFloat = location.y > height - 70 ? 1 : (location.y < 70 ? -1 : 0)
-        if dir == 0 {
+        self.location = location
+        self.height = height
+        self.proxy = proxy
+        self.onTick = onTick
+        if edgeDepth(location, height) == 0 {
             stop()
             return
         }
         guard task == nil else { return }
         task = Task { [weak self] in
             while !Task.isCancelled {
-                proxy.scrollBy(dir * 12)
-                onTick()
-                try? await Task.sleep(nanoseconds: 50_000_000)
+                guard let self else { return }
+                let depth = self.edgeDepth(self.location, self.height)
+                if depth == 0 { break }
+                let t = min(1, abs(depth) / self.zone)
+                let speed = 900 * t * t
+                let dir: CGFloat = depth > 0 ? 1 : -1
+                self.proxy?.scrollBy(dir * speed / 60)
+                self.onTick?()
+                try? await Task.sleep(nanoseconds: 16_000_000)
             }
             self?.task = nil
         }
@@ -73,8 +96,11 @@ final class EdgeScrollDriver: ObservableObject {
     }
 }
 
-/// Merged selection toolbar: "选择" enters selection; once active it becomes
-/// "全选" (tap toggles all, long-press offers 反选/全不选) plus a round ✕ exit.
+/// Merged selection toolbar cluster in ONE toolbar item so neighbouring
+/// buttons never get collapsed: [✕ exit][选择/全选]. The ✕ slot is always
+/// reserved (invisible when inactive) so 选择/全选 never shifts position.
+/// Initial "选择" has no long-press action; in selection mode it becomes
+/// "全选" (tap toggles all, long-press offers 反选/全不选).
 struct SelectionToolbar: ToolbarContent {
     @Binding var selectionMode: Bool
     @Binding var selection: Set<String>
@@ -87,34 +113,7 @@ struct SelectionToolbar: ToolbarContent {
 
     var body: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
-            if selectionMode {
-                Menu {
-                    Button {
-                        selection = Set(allIDs()).subtracting(selection)
-                        UISelectionFeedbackGenerator().selectionChanged()
-                    } label: {
-                        Label("反选", systemImage: "arrow.triangle.2.circlepath")
-                    }
-                    Button {
-                        selection = []
-                    } label: {
-                        Label("全不选", systemImage: "xmark.circle")
-                    }
-                } label: {
-                    Text("全选")
-                        .font(.footnote.weight(.semibold))
-                } primaryAction: {
-                    selection = allSelected ? [] : Set(allIDs())
-                }
-            } else {
-                Button("选择") {
-                    selectionMode = true
-                }
-                .font(.footnote.weight(.semibold))
-            }
-        }
-        ToolbarItem(placement: .topBarTrailing) {
-            if selectionMode {
+            HStack(spacing: 10) {
                 Button {
                     selectionMode = false
                     selection = []
@@ -123,7 +122,35 @@ struct SelectionToolbar: ToolbarContent {
                         .font(.body)
                         .foregroundStyle(.secondary)
                 }
+                .opacity(selectionMode ? 1 : 0)
+                .disabled(!selectionMode)
                 .accessibilityLabel("退出选择")
+
+                if selectionMode {
+                    Menu {
+                        Button {
+                            selection = Set(allIDs()).subtracting(selection)
+                            UISelectionFeedbackGenerator().selectionChanged()
+                        } label: {
+                            Label("反选", systemImage: "arrow.triangle.2.circlepath")
+                        }
+                        Button {
+                            selection = []
+                        } label: {
+                            Label("全不选", systemImage: "xmark.circle")
+                        }
+                    } label: {
+                        Text("全选")
+                            .font(.footnote.weight(.semibold))
+                    } primaryAction: {
+                        selection = allSelected ? [] : Set(allIDs())
+                    }
+                } else {
+                    Button("选择") {
+                        selectionMode = true
+                    }
+                    .font(.footnote.weight(.semibold))
+                }
             }
         }
     }

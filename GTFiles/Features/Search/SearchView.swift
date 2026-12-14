@@ -202,6 +202,7 @@ struct SearchView: View {
     }
 
     private var resultList: some View {
+        ZStack {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 HStack {
@@ -223,7 +224,6 @@ struct SearchView: View {
             }
             .background(ScrollViewProbe(proxy: scrollProxy))
         }
-        .coordinateSpace(name: "searchList")
         .environmentObject(frameStore)
         .overlay(alignment: .leading) {
             if selectionMode {
@@ -237,6 +237,8 @@ struct SearchView: View {
                     .onChange(of: proxy.size.height) { h in containerHeight = h }
             }
         )
+        }
+        .coordinateSpace(name: "searchList")
     }
 
     /// Leading-column drag selection: only a drag starting in the check column

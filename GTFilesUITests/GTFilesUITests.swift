@@ -54,6 +54,12 @@ final class GTFilesUITests: XCTestCase {
         r0.press(forDuration: 0.2, thenDragTo: r4)
         sleep(1)
         XCTAssertEqual(shareCount(), 5)
+        let beforeEdge = rows.firstMatch.identifier
+        let mid = app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.6))
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.99))
+        mid.press(forDuration: 0.1, thenDragTo: edge, withVelocity: 300, thenHoldForDuration: 1.5)
+        sleep(1)
+        XCTAssertNotEqual(rows.firstMatch.identifier, beforeEdge, "edge hold should auto-scroll")
     }
 
     func testSearchSelection() throws {

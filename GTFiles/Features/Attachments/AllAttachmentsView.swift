@@ -88,6 +88,7 @@ struct AllAttachmentsView: View {
     }
 
     private var list: some View {
+        ZStack {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 Text(isChat ? "\(model.accountScopeLabel) · \(visibleEntries.count) 个文件" : "\(visibleEntries.count) 个文件")
@@ -103,7 +104,6 @@ struct AllAttachmentsView: View {
             }
             .background(ScrollViewProbe(proxy: scrollProxy))
         }
-        .coordinateSpace(name: "attachList")
         .environmentObject(frameStore)
         .overlay(alignment: .leading) {
             if selectionMode {
@@ -118,6 +118,8 @@ struct AllAttachmentsView: View {
             }
         )
         .refreshable { await load() }
+        }
+        .coordinateSpace(name: "attachList")
     }
 
     /// Leading-column drag selection: only a drag starting in the check column
