@@ -111,10 +111,13 @@ struct AllAttachmentsView: View {
             model.share(chosen)
         } label: {
             Label("分享 \(selection.count) 个文件", systemImage: "square.and.arrow.up")
+                .font(.headline)
+                .foregroundStyle(.primary)
                 .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
         }
-        .buttonStyle(.borderedProminent)
-        .controlSize(.large)
+        .buttonStyle(.plain)
+        .glassCapsule()
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
     }

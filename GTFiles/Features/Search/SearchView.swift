@@ -17,6 +17,19 @@ struct SearchView: View {
         case other = "其他"
 
         var id: String { rawValue }
+
+        var symbol: String {
+            switch self {
+            case .all: return "square.grid.2x2"
+            case .image: return "photo"
+            case .video: return "video"
+            case .audio: return "music.note"
+            case .doc: return "doc.text"
+            case .sheet: return "tablecells"
+            case .archive: return "archivebox"
+            case .other: return "doc"
+            }
+        }
     }
 
     private enum SourceFilter: String, CaseIterable, Identifiable {
@@ -27,6 +40,16 @@ struct SearchView: View {
         case chat = "聊天文件"
 
         var id: String { rawValue }
+
+        var symbol: String {
+            switch self {
+            case .all: return "square.grid.2x2"
+            case .process: return "doc.text"
+            case .folder: return "folder"
+            case .download: return "arrow.down.circle"
+            case .chat: return "bubble.left.and.bubble.right"
+            }
+        }
     }
 
     @State private var query: String = {
@@ -100,7 +123,14 @@ struct SearchView: View {
                 Button {
                     typeFilter = option
                 } label: {
-                    Label(option.rawValue, systemImage: typeFilter == option ? "checkmark" : "doc")
+                    HStack {
+                        Image(systemName: option.symbol)
+                        Text(option.rawValue)
+                        Spacer()
+                        if typeFilter == option {
+                            Image(systemName: "checkmark")
+                        }
+                    }
                 }
             }
         } label: {
@@ -116,7 +146,14 @@ struct SearchView: View {
                 Button {
                     sourceFilter = option
                 } label: {
-                    Label(option.rawValue, systemImage: sourceFilter == option ? "checkmark" : "folder")
+                    HStack {
+                        Image(systemName: option.symbol)
+                        Text(option.rawValue)
+                        Spacer()
+                        if sourceFilter == option {
+                            Image(systemName: "checkmark")
+                        }
+                    }
                 }
             }
         } label: {

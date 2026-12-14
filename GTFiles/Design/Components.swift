@@ -122,6 +122,21 @@ struct AccountScopeMenu: View {
     }
 }
 
+/// Liquid-glass capsule bar (iOS 26+); falls back to a material capsule.
+struct GlassCapsule: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular.interactive(), in: Capsule())
+        } else {
+            content.background(.ultraThinMaterial, in: Capsule())
+        }
+    }
+}
+
+extension View {
+    func glassCapsule() -> some View { modifier(GlassCapsule()) }
+}
+
 struct EmptyHint: View {
     let symbol: String
     let title: String

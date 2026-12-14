@@ -1,6 +1,13 @@
 import SwiftUI
 import UIKit
 
+private struct TileFramesKey: PreferenceKey {
+    static var defaultValue: [String: CGRect] = [:]
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
+        value.merge(nextValue()) { _, new in new }
+    }
+}
+
 struct ImageGalleryView: View {
     @EnvironmentObject private var model: AppModel
 
@@ -10,6 +17,14 @@ struct ImageGalleryView: View {
         case videos = "视频"
 
         var id: String { rawValue }
+
+        var symbol: String {
+            switch self {
+            case .all: return "square.grid.2x2"
+            case .images: return "photo"
+            case .videos: return "video"
+            }
+        }
     }
 
     @State private var media: [FileEntry] = []
@@ -17,6 +32,8 @@ struct ImageGalleryView: View {
     @State private var isLoading = true
     @State private var filter: MediaFilter = .all
     @State private var selection: Set<String> = []
+    @State private var tileFrames: [String: CGRect] = [:]
+    @State private var lastDragPoint: CGPoint?
 
     private let columns = [GridItem(.adaptive(minimum: 108), spacing: 8)]
 
@@ -80,7 +97,8 @@ struct ImageGalleryView: View {
     private var selectMenu: some View {
         Menu {
             Button {
-                invertSelection()
+                selection = Set(visibleMedia.map(\.id)).subtracting(selection)
+                UISelectionFeedbackGenerator().selectionChanged()
             } label: {
                 Label("反选", systemImage: "arrow.triangle.2.circlepath")
             }
@@ -103,10 +121,14 @@ struct ImageGalleryView: View {
                 Button {
                     filter = option
                 } label: {
-                    Label(
-                        option.rawValue,
-                        systemImage: filter == option ? "checkmark" : "photo.on.rectangle"
-                    )
+                    HStack {
+                        Image(systemName: option.symbol)
+                        Text(option.rawValue)
+                        Spacer()
+                        if filter == option {
+                            Image(systemName: "checkmark")
+                        }
+                    }
                 }
             }
         } label: {
@@ -119,8 +141,8 @@ struct ImageGalleryView: View {
     private var grid: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                if truncated || model.accountScope != nil {
-                    Text(truncated ? "\(visibleMedia.count) 项 · 仅最新部分" : "\(visibleMedia.count) 项")
+                if truncated || model.accountScope != nil || selectionActive {
+                    Text(gridCaption)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 16)
@@ -131,22 +153,67 @@ struct ImageGalleryView: View {
                         ImageTile(
                             entry: entry,
                             selected: selection.contains(entry.id),
-                            selectionActive: selectionActive
-                        ) {
-                            if selectionActive {
-                                toggle(entry)
-                            } else {
-                                model.preview(entry)
+                            selectionActive: selectionActive,
+                            onTap: {
+                                if selectionActive {
+                                    toggle(entry)
+                                } else {
+                                    model.preview(entry)
+                                }
+                            },
+                            onSelect: {
+                                selection.insert(entry.id)
+                                UISelectionFeedbackGenerator().selectionChanged()
                             }
-                        }
+                        )
+                        .background(
+                            GeometryReader { proxy in
+                                Color.clear.preference(
+                                    key: TileFramesKey.self,
+                                    value: [entry.id: proxy.frame(in: .named("galleryGrid"))]
+                                )
+                            }
+                        )
                     }
                 }
                 .padding(.horizontal, 14)
             }
             .padding(.top, 8)
             .padding(.bottom, 28)
+            .coordinateSpace(name: "galleryGrid")
+            .onPreferenceChange(TileFramesKey.self) { tileFrames = $0 }
+            .simultaneousGesture(dragSelectGesture)
         }
         .refreshable { await load() }
+    }
+
+    private var gridCaption: String {
+        if selectionActive {
+            return "已选 \(selection.count) 项 · 滑动可圈选"
+        }
+        return truncated ? "\(visibleMedia.count) 项 · 仅最新部分" : "\(visibleMedia.count) 项"
+    }
+
+    private var dragSelectGesture: some Gesture {
+        DragGesture(minimumDistance: 10, coordinateSpace: .named("galleryGrid"))
+            .onChanged { value in
+                guard selectionActive else { return }
+                let from = lastDragPoint ?? value.location
+                let to = value.location
+                let steps = 8
+                for i in 0...steps {
+                    let t = CGFloat(i) / CGFloat(steps)
+                    let point = CGPoint(x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t)
+                    for (id, frame) in tileFrames where frame.contains(point) {
+                        selection.insert(id)
+                    }
+                }
+                lastDragPoint = to
+            }
+            .onEnded { _ in
+                lastDragPoint = nil
+                UISelectionFeedbackGenerator().selectionChanged()
+            }
     }
 
     private var shareBar: some View {
@@ -157,10 +224,13 @@ struct ImageGalleryView: View {
             model.share(chosen)
         } label: {
             Label("分享 \(selection.count) 个媒体", systemImage: "square.and.arrow.up")
+                .font(.headline)
+                .foregroundStyle(.primary)
                 .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
         }
-        .buttonStyle(.borderedProminent)
-        .controlSize(.large)
+        .buttonStyle(.plain)
+        .glassCapsule()
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
     }
@@ -171,11 +241,6 @@ struct ImageGalleryView: View {
         } else {
             selection.insert(entry.id)
         }
-        UISelectionFeedbackGenerator().selectionChanged()
-    }
-
-    private func invertSelection() {
-        selection = Set(visibleMedia.map(\.id)).subtracting(selection)
         UISelectionFeedbackGenerator().selectionChanged()
     }
 
@@ -196,6 +261,7 @@ private struct ImageTile: View {
     var selected: Bool = false
     var selectionActive: Bool = false
     var onTap: () -> Void = {}
+    var onSelect: () -> Void = {}
 
     @State private var image: UIImage?
     @State private var failed = false
@@ -244,12 +310,14 @@ private struct ImageTile: View {
         }
         .buttonStyle(.plain)
         .contextMenu {
-            if selectionActive {
-                Button {
+            Button {
+                if selectionActive {
                     onTap()
-                } label: {
-                    Label(selected ? "取消选择" : "选择", systemImage: "checkmark.circle")
+                } else {
+                    onSelect()
                 }
+            } label: {
+                Label(selectionActive ? (selected ? "取消选择" : "选择") : "选择", systemImage: "checkmark.circle")
             }
             Button {
                 model.preview(entry)
