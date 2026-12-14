@@ -32,6 +32,7 @@ final class AppModel: ObservableObject {
     @Published var share: SharePayload?
     @Published var chatSelection: ChatSelectionPayload?
     @Published var previewURL: URL?
+    @Published var previewImage: PreviewImagePayload?
     @Published var info: InfoPayload?
 
     let favorites: FavoritesStore
@@ -237,6 +238,10 @@ final class AppModel: ObservableObject {
 
     static func isVideo(_ entry: FileEntry) -> Bool {
         FileService.videoExtensions.contains(entry.pathExtension.lowercased())
+    }
+
+    static func isImage(_ entry: FileEntry) -> Bool {
+        FileService.imageExtensions.contains(entry.pathExtension.lowercased())
     }
 
     private static let thumbnailCache: NSCache<NSString, UIImage> = {
@@ -606,11 +611,35 @@ final class AppModel: ObservableObject {
                 }
                 cleanupPreviewStaging()
                 previewStagingRoot = staged.deletingLastPathComponent()
-                previewURL = staged
+                if Self.isImage(entry) {
+                    previewImage = PreviewImagePayload(url: staged, entry: entry)
+                } else {
+                    previewURL = staged
+                }
             } catch {
                 presentError(error)
             }
         }
+    }
+
+    func finishPreviewImage() {
+        previewImage = nil
+        let root = previewStagingRoot
+        previewStagingRoot = nil
+        Task {
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            if let root {
+                try? FileManager.default.removeItem(at: root)
+            }
+        }
+    }
+
+    func fileInfo(for url: URL) async -> FileInfo? {
+        guard let access else { return nil }
+        let service = FileService(access: access)
+        return await Task.detached(priority: .userInitiated) {
+            service.info(for: url)
+        }.value
     }
 
     func finishPreview() {
@@ -788,10 +817,11 @@ final class AppModel: ObservableObject {
 
     #if DEBUG
     private static func demoRoot() -> URL? {
-        guard let path = ProcessInfo.processInfo.environment["GT_DEMO_ROOT"] else { return nil }
-        let url = URL(fileURLWithPath: path, isDirectory: true)
-        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
-        return url
+        if let path = ProcessInfo.processInfo.environment["GT_DEMO_ROOT"] {
+            let url = URL(fileURLWithPath: path, isDirectory: true)
+            if FileManager.default.fileExists(atPath: url.path) { return url }
+        }
+        return Bundle.main.url(forResource: "DemoContainer", withExtension: nil)
     }
     #endif
 }

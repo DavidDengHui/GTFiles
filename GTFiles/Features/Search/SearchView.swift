@@ -2,6 +2,13 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
+private struct SearchRowFramesKey: PreferenceKey {
+    static var defaultValue: [String: CGRect] = [:]
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
+        value.merge(nextValue()) { _, new in new }
+    }
+}
+
 struct SearchView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var router: AppRouter
@@ -67,6 +74,14 @@ struct SearchView: View {
     @State private var typeFilter: TypeFilter = .all
     @State private var sourceFilter: SourceFilter = .all
     @State private var debounce: Task<Void, Never>?
+    @State private var selection: Set<String> = []
+    @State private var selectionMode = false
+    @StateObject private var frameStore = RowFrameStore()
+    @State private var dragCovered: Set<String> = []
+    @State private var dragOrigin: CGPoint?
+    @State private var dragActive = false
+    @State private var dragStartRow: String?
+    @State private var dragCurrentRow: String?
 
     private var visibleResults: [SearchHit] {
         results.filter { matchesType($0.entry) && matchesSource($0.entry) }
@@ -88,6 +103,23 @@ struct SearchView: View {
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: browseAll ? "在所有文件中过滤" : "搜索文件名")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    selectionMode.toggle()
+                    if !selectionMode { selection = [] }
+                } label: {
+                    if selectionMode {
+                        Image(systemName: "xmark")
+                    } else {
+                        Text("选择")
+                    }
+                }
+                .font(.footnote.weight(.semibold))
+                .accessibilityIdentifier("selectToggle")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                selectMenu
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 Button(browseAll ? "返回搜索" : "所有文件") {
                     browseAll.toggle()
                     scheduleSearch(query, immediate: true)
@@ -99,6 +131,11 @@ struct SearchView: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 sourceMenu
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            if !selection.isEmpty {
+                shareBar
             }
         }
         .onSubmit(of: .search) {
@@ -177,64 +214,184 @@ struct SearchView: View {
     }
 
     private var resultList: some View {
-        List {
-            Section {
-                ForEach(visibleResults) { hit in
-                    row(hit)
-                }
-            } header: {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
                 HStack {
                     Text(browseAll ? "所有文件 · \(visibleResults.count)" : "\(visibleResults.count) 个结果")
                     Spacer()
                     if isSearching {
-                        ProgressView()
-                            .controlSize(.mini)
+                        ProgressView().controlSize(.mini)
                     }
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                ForEach(visibleResults) { hit in
+                    row(hit)
+                        .padding(.horizontal, 16)
+                    Divider().padding(.leading, 16)
+                }
             }
         }
-        .listStyle(.plain)
+        .coordinateSpace(name: "searchList")
+        .environmentObject(frameStore)
+        .scrollDisabled(selectionMode)
+        .gesture(selectionMode ? AnyGesture(dragSelectGesture.map { _ in () }) : AnyGesture(DragGesture(minimumDistance: .greatestFiniteMagnitude).map { _ in () }))
+    }
+
+    /// Leading-column drag selection: only a drag starting in the check column
+    /// selects; drags on the filename area fall through to list scrolling.
+    private var dragSelectGesture: some Gesture {
+        DragGesture(minimumDistance: 10, coordinateSpace: .named("searchList"))
+            .onChanged { value in
+                guard selectionMode else { return }
+                if dragOrigin == nil {
+                    dragOrigin = value.startLocation
+                    dragActive = true
+                    dragStartRow = frameStore.frames.first { $0.value.contains(value.startLocation) }?.key
+                }
+                guard dragActive else { return }
+                if let hit = frameStore.frames.first(where: { $0.value.contains(value.location) })?.key {
+                    dragCurrentRow = hit
+                }
+                guard let start = dragStartRow, let current = dragCurrentRow else { return }
+                let order = visibleResults.map(\.entry.id)
+                guard let s = order.firstIndex(of: start), let e = order.firstIndex(of: current) else { return }
+                let target = Set(order[min(s, e)...max(s, e)])
+                for id in target.subtracting(dragCovered) {
+                    if selection.contains(id) {
+                        selection.remove(id)
+                    } else {
+                        selection.insert(id)
+                    }
+                }
+                dragCovered = target
+            }
+            .onEnded { _ in
+                dragOrigin = nil
+                dragActive = false
+                dragStartRow = nil
+                dragCurrentRow = nil
+                dragCovered = []
+                UISelectionFeedbackGenerator().selectionChanged()
+            }
+    }
+
+    private var selectMenu: some View {
+        Menu {
+            Button {
+                selection = Set(visibleResults.map(\.entry.id)).subtracting(selection)
+                UISelectionFeedbackGenerator().selectionChanged()
+            } label: {
+                Label("反选", systemImage: "arrow.triangle.2.circlepath")
+            }
+            Button {
+                selection = []
+            } label: {
+                Label("取消选择", systemImage: "xmark.circle")
+            }
+        } label: {
+            Text(allSelected ? "全不选" : "全选")
+                .font(.footnote.weight(.semibold))
+        } primaryAction: {
+            selection = allSelected ? [] : Set(visibleResults.map(\.entry.id))
+        }
+        .disabled(visibleResults.isEmpty)
+    }
+
+    private var allSelected: Bool {
+        !visibleResults.isEmpty && selection.count == visibleResults.count
+    }
+
+    private var shareBar: some View {
+        Button {
+            let chosen = visibleResults.map(\.entry).filter { selection.contains($0.id) }
+            selection = []
+            UISelectionFeedbackGenerator().selectionChanged()
+            model.share(chosen)
+        } label: {
+            Label("分享 \(selection.count) 个文件", systemImage: "square.and.arrow.up")
+                .font(.headline)
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("shareBar")
+        .glassCapsule()
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
     }
 
     private func row(_ hit: SearchHit) -> some View {
-        Button {
-            if hit.entry.isDirectory {
+        HStack(spacing: 12) {
+            if selectionMode {
+                Image(systemName: selection.contains(hit.entry.id) ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 20))
+                    .foregroundStyle(selection.contains(hit.entry.id) ? Theme.accent : Color.secondary.opacity(0.45))
+            }
+            FileIcon(entry: hit.entry)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(hit.entry.name)
+                    .font(.body)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Text(hit.relativePath)
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+
+            Spacer(minLength: 4)
+
+            if hit.entry.isDirectory && !selectionMode {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .padding(.vertical, 3)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityIdentifier("srow-\(hit.entry.id)")
+        .onTapGesture {
+            if selectionMode {
+                if selection.contains(hit.entry.id) {
+                    selection.remove(hit.entry.id)
+                } else {
+                    selection.insert(hit.entry.id)
+                }
+                UISelectionFeedbackGenerator().selectionChanged()
+            } else if hit.entry.isDirectory {
                 router.path.append(.browser(hit.entry.url))
             } else {
                 model.preview(hit.entry)
             }
-        } label: {
-            HStack(spacing: 12) {
-                FileIcon(entry: hit.entry)
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(hit.entry.name)
-                        .font(.body)
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Text(hit.relativePath)
-                        .font(.caption2.monospaced())
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-
-                Spacer(minLength: 4)
-
-                if hit.entry.isDirectory {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.tertiary)
-                }
-            }
-            .padding(.vertical, 3)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .background(
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear { frameStore.frames[hit.entry.id] = proxy.frame(in: .named("searchList")) }
+                    .onChange(of: proxy.frame(in: .named("searchList"))) { frame in
+                        frameStore.frames[hit.entry.id] = frame
+                    }
+            }
+        )
         .contextMenu {
+            Button {
+                selectionMode = true
+                if selection.contains(hit.entry.id) {
+                    selection.remove(hit.entry.id)
+                } else {
+                    selection.insert(hit.entry.id)
+                }
+            } label: {
+                Label(selection.contains(hit.entry.id) ? "取消选择" : "选择", systemImage: "checkmark.circle")
+            }
             Button {
                 model.share([hit.entry])
             } label: {

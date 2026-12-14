@@ -79,6 +79,9 @@ struct RootView: View {
             FileInfoView(info: payload.info)
         }
         .quickLookPreview($model.previewURL)
+        .fullScreenCover(item: $model.previewImage, onDismiss: { model.finishPreviewImage() }) { payload in
+            InteractivePreviewView(payload: payload)
+        }
         .sheet(isPresented: $router.showAccessSetup) {
             AccessSetupView()
         }

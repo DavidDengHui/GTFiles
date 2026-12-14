@@ -17,9 +17,13 @@ struct AllAttachmentsView: View {
     @State private var isLoading = true
     @State private var selection: Set<String> = []
     @State private var query = ""
-    @State private var rowFrames: [String: CGRect] = [:]
-    @State private var dragOrigin: CGPoint?
+    @State private var selectionMode = false
+    @StateObject private var frameStore = RowFrameStore()
     @State private var dragCovered: Set<String> = []
+    @State private var dragOrigin: CGPoint?
+    @State private var dragActive = false
+    @State private var dragStartRow: String?
+    @State private var dragCurrentRow: String?
 
     private var isChat: Bool { kind == .chat }
 
@@ -60,6 +64,20 @@ struct AllAttachmentsView: View {
         .navigationBarTitleDisplayMode(.large)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: isChat ? "搜索聊天文件" : "搜索流程/邮件附件")
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    selectionMode.toggle()
+                    if !selectionMode { selection = [] }
+                } label: {
+                    if selectionMode {
+                        Image(systemName: "xmark")
+                    } else {
+                        Text("选择")
+                    }
+                }
+                .font(.footnote.weight(.semibold))
+                .accessibilityIdentifier("selectToggle")
+            }
             if isChat {
                 ToolbarItem(placement: .topBarTrailing) {
                     AccountScopeMenu()
@@ -100,48 +118,60 @@ struct AllAttachmentsView: View {
     }
 
     private var list: some View {
-        List {
-            Section {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                Text(isChat ? "\(model.accountScopeLabel) · \(visibleEntries.count) 个文件" : "\(visibleEntries.count) 个文件")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
                 ForEach(visibleEntries) { entry in
                     row(entry)
+                        .padding(.horizontal, 16)
+                    Divider().padding(.leading, 16)
                 }
-            } header: {
-                Text(isChat ? "\(model.accountScopeLabel) · \(visibleEntries.count) 个文件" : "\(visibleEntries.count) 个文件")
             }
         }
-        .listStyle(.plain)
         .coordinateSpace(name: "attachList")
-        .onPreferenceChange(RowFramesKey.self) { rowFrames = $0 }
-        .simultaneousGesture(dragSelectGesture)
+        .environmentObject(frameStore)
+        .scrollDisabled(selectionMode)
+        .gesture(selectionMode ? AnyGesture(dragSelectGesture.map { _ in () }) : AnyGesture(DragGesture(minimumDistance: .greatestFiniteMagnitude).map { _ in () }))
         .refreshable { await load() }
     }
 
-    /// Photos-style drag selection over rows: the rectangle from origin to the
-    /// current point toggles each covered row once (selected <-> unselected).
+    /// Leading-column drag selection: only a drag starting in the check column
+    /// selects; drags on the filename area fall through to list scrolling.
     private var dragSelectGesture: some Gesture {
         DragGesture(minimumDistance: 10, coordinateSpace: .named("attachList"))
             .onChanged { value in
-                guard !selection.isEmpty else { return }
-                if dragOrigin == nil { dragOrigin = value.startLocation }
-                guard let origin = dragOrigin else { return }
-                let rect = CGRect(
-                    x: min(origin.x, value.location.x),
-                    y: min(origin.y, value.location.y),
-                    width: abs(value.location.x - origin.x),
-                    height: abs(value.location.y - origin.y)
-                )
-                let covered = Set(rowFrames.filter { $0.value.intersects(rect) }.keys)
-                for id in covered.subtracting(dragCovered) {
+                guard selectionMode else { return }
+                if dragOrigin == nil {
+                    dragOrigin = value.startLocation
+                    dragActive = true
+                    dragStartRow = frameStore.frames.first { $0.value.contains(value.startLocation) }?.key
+                }
+                guard dragActive else { return }
+                if let hit = frameStore.frames.first(where: { $0.value.contains(value.location) })?.key {
+                    dragCurrentRow = hit
+                }
+                guard let start = dragStartRow, let current = dragCurrentRow else { return }
+                let order = visibleEntries.map(\.id)
+                guard let s = order.firstIndex(of: start), let e = order.firstIndex(of: current) else { return }
+                let target = Set(order[min(s, e)...max(s, e)])
+                for id in target.subtracting(dragCovered) {
                     if selection.contains(id) {
                         selection.remove(id)
                     } else {
                         selection.insert(id)
                     }
                 }
-                dragCovered = covered
+                dragCovered = target
             }
             .onEnded { _ in
                 dragOrigin = nil
+                dragActive = false
+                dragStartRow = nil
+                dragCurrentRow = nil
                 dragCovered = []
                 UISelectionFeedbackGenerator().selectionChanged()
             }
@@ -161,6 +191,7 @@ struct AllAttachmentsView: View {
                 .padding(.vertical, 14)
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("shareBar")
         .glassCapsule()
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
@@ -168,6 +199,11 @@ struct AllAttachmentsView: View {
 
     private func row(_ entry: FileEntry) -> some View {
         HStack(spacing: 12) {
+            if selectionMode {
+                Image(systemName: selection.contains(entry.id) ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 20))
+                    .foregroundStyle(selection.contains(entry.id) ? Theme.accent : Color.secondary.opacity(0.45))
+            }
             FileIcon(entry: entry)
 
             VStack(alignment: .leading, spacing: 3) {
@@ -183,20 +219,25 @@ struct AllAttachmentsView: View {
             }
 
             Spacer(minLength: 4)
-
-            Image(systemName: selection.contains(entry.id) ? "checkmark.circle.fill" : "circle")
-                .font(.system(size: 20))
-                .foregroundStyle(selection.contains(entry.id) ? Theme.accent : Color.secondary.opacity(0.45))
         }
         .padding(.vertical, 3)
         .contentShape(Rectangle())
-        .onTapGesture { toggle(entry) }
+        .accessibilityElement(children: .ignore)
+        .accessibilityIdentifier("row-\(entry.id)")
+        .onTapGesture {
+            if selectionMode {
+                toggle(entry)
+            } else {
+                model.preview(entry)
+            }
+        }
         .background(
             GeometryReader { proxy in
-                Color.clear.preference(
-                    key: RowFramesKey.self,
-                    value: [entry.id: proxy.frame(in: .named("attachList"))]
-                )
+                Color.clear
+                    .onAppear { frameStore.frames[entry.id] = proxy.frame(in: .named("attachList")) }
+                    .onChange(of: proxy.frame(in: .named("attachList"))) { frame in
+                        frameStore.frames[entry.id] = frame
+                    }
             }
         )
         .contextMenu {

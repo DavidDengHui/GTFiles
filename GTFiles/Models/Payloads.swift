@@ -33,6 +33,12 @@ struct ChatSelectionPayload: Identifiable {
     let files: [FileEntry]
 }
 
+struct PreviewImagePayload: Identifiable {
+    let id = UUID()
+    let url: URL
+    let entry: FileEntry
+}
+
 struct SearchHit: Identifiable, Sendable {
     let entry: FileEntry
     let relativePath: String

@@ -1,0 +1,91 @@
+import XCTest
+
+final class GTFilesUITests: XCTestCase {
+    private let deviceUDID = "663F2F18-FCC4-4AD8-89E9-A87AB01571C9"
+    private var app: XCUIApplication!
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        app = XCUIApplication()
+    }
+
+    private func launch(screen: String) {
+        app.launchEnvironment["GT_DEMO_SCREEN"] = screen
+        app.launch()
+    }
+
+    private func elements(_ prefix: String) -> XCUIElementQuery {
+        app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", prefix))
+    }
+
+    private func shareCount() -> Int? {
+        let bar = app.buttons["shareBar"]
+        guard bar.waitForExistence(timeout: 5) else { return nil }
+        let label = bar.label
+        guard let range = label.range(of: "分享 ") else { return nil }
+        let rest = label[range.upperBound...]
+        let digits = rest.prefix { $0.isNumber }
+        return Int(digits)
+    }
+
+    func testGalleryDragSelectsRange() throws {
+        launch(screen: "gallery")
+        let tiles = elements("tile-")
+        XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 10))
+        app.buttons["selectToggle"].tap()
+        let first = tiles.element(boundBy: 0)
+        let third = tiles.element(boundBy: 2)
+        XCTAssertTrue(third.waitForExistence(timeout: 5))
+        first.press(forDuration: 0.1, thenDragTo: third)
+        XCTAssertEqual(shareCount(), 3, "horizontal drag selects the row range")
+        let seventh = tiles.element(boundBy: 6)
+        first.press(forDuration: 0.1, thenDragTo: seventh)
+        XCTAssertEqual(shareCount(), 3, "vertical drag scrolls, does not select")
+    }
+
+    func testListScrollsThenDragSelects() throws {
+        launch(screen: "attachments")
+        let rows = elements("row-")
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 10))
+        app.buttons["selectToggle"].tap()
+        sleep(1)
+        let r0 = rows.element(boundBy: 0).coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5))
+        let r4 = rows.element(boundBy: 4).coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5))
+        r0.press(forDuration: 0.2, thenDragTo: r4)
+        sleep(1)
+        XCTAssertEqual(shareCount(), 5)
+    }
+
+    func testSearchSelection() throws {
+        launch(screen: "search")
+        app.buttons["所有文件"].tap()
+        let rows = elements("srow-")
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 10))
+        app.buttons["selectToggle"].tap()
+        rows.element(boundBy: 0).tap()
+        sleep(1)
+        XCTAssertEqual(shareCount(), 1)
+        let r1 = rows.element(boundBy: 1).coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5))
+        let r2 = rows.element(boundBy: 2).coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5))
+        r1.press(forDuration: 0.2, thenDragTo: r2)
+        sleep(1)
+        XCTAssertEqual(shareCount(), 3)
+    }
+
+    func testPreviewDragDismissAndInfo() throws {
+        launch(screen: "gallery")
+        let tiles = elements("tile-")
+        XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 10))
+        tiles.firstMatch.tap()
+        let img = app.images["previewImage"]
+        XCTAssertTrue(img.waitForExistence(timeout: 5))
+        sleep(1)
+        img.swipeDown()
+        XCTAssertTrue(app.buttons["selectToggle"].waitForExistence(timeout: 5), "drag down dismisses preview")
+        tiles.firstMatch.tap()
+        XCTAssertTrue(app.images["previewImage"].waitForExistence(timeout: 5))
+        sleep(1)
+        app.images["previewImage"].swipeUp()
+        XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 5), "drag up shows info sheet")
+    }
+}

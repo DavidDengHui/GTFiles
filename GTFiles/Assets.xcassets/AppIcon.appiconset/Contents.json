@@ -1,45 +1,14 @@
 {
-  "images" : [
-    { "filename" : "AppIcon-1024.png", "idiom" : "universal", "platform" : "ios", "size" : "1024x1024" },
-
-    { "filename" : "L-40.png",  "idiom" : "iphone", "platform" : "ios", "scale" : "2x", "size" : "20x20" },
-    { "filename" : "L-60.png",  "idiom" : "iphone", "platform" : "ios", "scale" : "3x", "size" : "20x20" },
-    { "filename" : "L-58.png",  "idiom" : "iphone", "platform" : "ios", "scale" : "2x", "size" : "29x29" },
-    { "filename" : "L-87.png",  "idiom" : "iphone", "platform" : "ios", "scale" : "3x", "size" : "29x29" },
-    { "filename" : "L-80.png",  "idiom" : "iphone", "platform" : "ios", "scale" : "2x", "size" : "40x40" },
-    { "filename" : "L-120.png", "idiom" : "iphone", "platform" : "ios", "scale" : "3x", "size" : "40x40" },
-    { "filename" : "L-120.png", "idiom" : "iphone", "platform" : "ios", "scale" : "2x", "size" : "60x60" },
-    { "filename" : "L-180.png", "idiom" : "iphone", "platform" : "ios", "scale" : "3x", "size" : "60x60" },
-    { "filename" : "L-20.png",  "idiom" : "ipad",   "platform" : "ios", "scale" : "1x", "size" : "20x20" },
-    { "filename" : "L-40.png",  "idiom" : "ipad",   "platform" : "ios", "scale" : "2x", "size" : "20x20" },
-    { "filename" : "L-29.png",  "idiom" : "ipad",   "platform" : "ios", "scale" : "1x", "size" : "29x29" },
-    { "filename" : "L-58.png",  "idiom" : "ipad",   "platform" : "ios", "scale" : "2x", "size" : "29x29" },
-    { "filename" : "L-40.png",  "idiom" : "ipad",   "platform" : "ios", "scale" : "1x", "size" : "40x40" },
-    { "filename" : "L-80.png",  "idiom" : "ipad",   "platform" : "ios", "scale" : "2x", "size" : "40x40" },
-    { "filename" : "L-76.png",  "idiom" : "ipad",   "platform" : "ios", "scale" : "1x", "size" : "76x76" },
-    { "filename" : "L-152.png", "idiom" : "ipad",   "platform" : "ios", "scale" : "2x", "size" : "76x76" },
-    { "filename" : "L-167.png", "idiom" : "ipad",   "platform" : "ios", "scale" : "2x", "size" : "83.5x83.5" },
-
-    { "appearances" : [ { "appearance" : "luminosity", "value" : "dark" } ], "filename" : "D-40.png",  "idiom" : "iphone", "platform" : "ios", "scale" : "2x", "size" : "20x20" },
-    { "appearances" : [ { "appearance" : "luminosity", "value" : "dark" } ], "filename" : "D-60.png",  "idiom" : "iphone", "platform" : "ios", "scale" : "3x", "size" : "20x20" },
-    { "appearances" : [ { "appearance" : "luminosity", "value" : "dark" } ], "filename" : "D-58.png",  "idiom" : "iphone", "platform" : "ios", "scale" : "2x", "size" : "29x29" },
-    { "appearances" : [ { "appearance" : "luminosity", "value" : "dark" } ], "filename" : "D-87.png",  "idiom" : "iphone", "platform" : "ios", "scale" : "3x", "size" : "29x29" },
-    { "appearances" : [ { "appearance" : "luminosity", "value" : "dark" } ], "filename" : "D-80.png",  "idiom" : "iphone", "platform" : "ios", "scale" : "2x", "size" : "40x40" },
-    { "appearances" : [ { "appearance" : "luminosity", "value" : "dark" } ], "filename" : "D-120.png", "idiom" : "iphone", "platform" : "ios", "scale" : "3x", "size" : "40x40" },
-    { "appearances" : [ { "appearance" : "luminosity", "value" : "dark" } ], "filename" : "D-120.png", "idiom" : "iphone", "platform" : "ios", "scale" : "2x", "size" : "60x60" },
-    { "appearances" : [ { "appearance" : "luminosity", "value" : "dark" } ], "filename" : "D-180.png", "idiom" : "iphone", "platform" : "ios", "scale" : "3x", "size" : "60x60" },
-    { "appearances" : [ { "appearance" : "luminosity", "value" : "dark" } ], "filename" : "D-20.png",  "idiom" : "ipad",   "platform" : "ios", "scale" : "1x", "size" : "20x20" },
-    { "appearances" : [ { "appearance" : "luminosity", "value" : "dark" } ], "filename" : "D-40.png",  "idiom" : "ipad",   "platform" : "ios", "scale" : "2x", "size" : "20x20" },
-    { "appearances" : [ { "appearance" : "luminosity", "value" : "dark" } ], "filename" : "D-29.png",  "idiom" : "ipad",   "platform" : "ios", "scale" : "1x", "size" : "29x29" },
-    { "appearances" : [ { "appearance" : "luminosity", "value" : "dark" } ], "filename" : "D-58.png",  "idiom" : "ipad",   "platform" : "ios", "scale" : "2x", "size" : "29x29" },
-    { "appearances" : [ { "appearance" : "luminosity", "value" : "dark" } ], "filename" : "D-40.png",  "idiom" : "ipad",   "platform" : "ios", "scale" : "1x", "size" : "40x40" },
-    { "appearances" : [ { "appearance" : "luminosity", "value" : "dark" } ], "filename" : "D-80.png",  "idiom" : "ipad",   "platform" : "ios", "scale" : "2x", "size" : "40x40" },
-    { "appearances" : [ { "appearance" : "luminosity", "value" : "dark" } ], "filename" : "D-76.png",  "idiom" : "ipad",   "platform" : "ios", "scale" : "1x", "size" : "76x76" },
-    { "appearances" : [ { "appearance" : "luminosity", "value" : "dark" } ], "filename" : "D-152.png", "idiom" : "ipad",   "platform" : "ios", "scale" : "2x", "size" : "76x76" },
-    { "appearances" : [ { "appearance" : "luminosity", "value" : "dark" } ], "filename" : "D-167.png", "idiom" : "ipad",   "platform" : "ios", "scale" : "2x", "size" : "83.5x83.5" }
+  "images": [
+    {
+      "filename": "AppIcon.png",
+      "idiom": "universal",
+      "platform": "ios",
+      "size": "1024x1024"
+    }
   ],
-  "info" : {
-    "author" : "xcode",
-    "version" : 1
+  "info": {
+    "author": "xcode",
+    "version": 1
   }
 }

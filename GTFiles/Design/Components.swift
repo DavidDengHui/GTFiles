@@ -1,5 +1,12 @@
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
+
+/// Row frame store that works inside List (PreferenceKey does not propagate
+/// out of UITableView-hosted rows).
+final class RowFrameStore: ObservableObject {
+    var frames: [String: CGRect] = [:]
+}
 
 enum FileKind {
     static func symbol(for entry: FileEntry) -> String {

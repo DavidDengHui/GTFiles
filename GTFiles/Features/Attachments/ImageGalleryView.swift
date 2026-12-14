@@ -32,9 +32,13 @@ struct ImageGalleryView: View {
     @State private var isLoading = true
     @State private var filter: MediaFilter = .all
     @State private var selection: Set<String> = []
+    @State private var selectionMode = false
     @State private var tileFrames: [String: CGRect] = [:]
     @State private var dragOrigin: CGPoint?
     @State private var dragCovered: Set<String> = []
+    @State private var dragStartTile: String?
+    @State private var dragCurrentTile: String?
+    @State private var dragIsSelecting: Bool?
 
     private let columns = [GridItem(.adaptive(minimum: 108), spacing: 8)]
 
@@ -46,7 +50,7 @@ struct ImageGalleryView: View {
         }
     }
 
-    private var selectionActive: Bool { !selection.isEmpty }
+    private var selectionActive: Bool { selectionMode }
 
     private var allSelected: Bool {
         !visibleMedia.isEmpty && selection.count == visibleMedia.count
@@ -70,6 +74,20 @@ struct ImageGalleryView: View {
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    selectionMode.toggle()
+                    if !selectionMode { selection = [] }
+                } label: {
+                    if selectionMode {
+                        Image(systemName: "xmark")
+                    } else {
+                        Text("选择")
+                    }
+                }
+                .font(.footnote.weight(.semibold))
+                .accessibilityIdentifier("selectToggle")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 selectMenu
             }
             ToolbarItem(placement: .topBarTrailing) {
@@ -80,7 +98,7 @@ struct ImageGalleryView: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            if selectionActive {
+            if !selection.isEmpty {
                 shareBar
             }
         }
@@ -163,6 +181,7 @@ struct ImageGalleryView: View {
                                 }
                             },
                             onSelect: {
+                                selectionMode = true
                                 selection.insert(entry.id)
                                 UISelectionFeedbackGenerator().selectionChanged()
                             }
@@ -183,7 +202,7 @@ struct ImageGalleryView: View {
             .padding(.bottom, 28)
             .coordinateSpace(name: "galleryGrid")
             .onPreferenceChange(TileFramesKey.self) { tileFrames = $0 }
-            .simultaneousGesture(dragSelectGesture)
+            .simultaneousGesture(selectionMode ? AnyGesture(dragSelectGesture.map { _ in () }) : AnyGesture(DragGesture(minimumDistance: .greatestFiniteMagnitude).map { _ in () }))
         }
         .refreshable { await load() }
     }
@@ -195,34 +214,43 @@ struct ImageGalleryView: View {
         return truncated ? "\(visibleMedia.count) 项 · 仅最新部分" : "\(visibleMedia.count) 项"
     }
 
-    /// Photos-style drag selection: the rectangle from the drag origin to the
-    /// current point toggles each tile as it enters the covered area; sliding
-    /// back out and in again toggles it once more.
+    /// In selection mode the initial drag direction decides: vertical start
+    /// scrolls the grid, horizontal start begins selecting; once selecting,
+    /// the drag freely covers the range between start and current tile.
     private var dragSelectGesture: some Gesture {
         DragGesture(minimumDistance: 10, coordinateSpace: .named("galleryGrid"))
             .onChanged { value in
-                guard selectionActive else { return }
-                if dragOrigin == nil { dragOrigin = value.startLocation }
-                guard let origin = dragOrigin else { return }
-                let rect = CGRect(
-                    x: min(origin.x, value.location.x),
-                    y: min(origin.y, value.location.y),
-                    width: abs(value.location.x - origin.x),
-                    height: abs(value.location.y - origin.y)
-                )
-                let covered = Set(tileFrames.filter { $0.value.intersects(rect) }.keys)
-                for id in covered.subtracting(dragCovered) {
+                guard selectionMode else { return }
+                if dragIsSelecting == nil {
+                    dragIsSelecting = abs(value.translation.width) > abs(value.translation.height)
+                }
+                guard dragIsSelecting == true else { return }
+                if dragOrigin == nil {
+                    dragOrigin = value.startLocation
+                    dragStartTile = tileFrames.first { $0.value.contains(value.startLocation) }?.key
+                }
+                if let hit = tileFrames.first(where: { $0.value.contains(value.location) })?.key {
+                    dragCurrentTile = hit
+                }
+                guard let start = dragStartTile, let current = dragCurrentTile else { return }
+                let order = visibleMedia.map(\.id)
+                guard let s = order.firstIndex(of: start), let e = order.firstIndex(of: current) else { return }
+                let target = Set(order[min(s, e)...max(s, e)])
+                for id in target.subtracting(dragCovered) {
                     if selection.contains(id) {
                         selection.remove(id)
                     } else {
                         selection.insert(id)
                     }
                 }
-                dragCovered = covered
+                dragCovered = target
             }
             .onEnded { _ in
                 dragOrigin = nil
+                dragStartTile = nil
+                dragCurrentTile = nil
                 dragCovered = []
+                dragIsSelecting = nil
                 UISelectionFeedbackGenerator().selectionChanged()
             }
     }
@@ -241,6 +269,7 @@ struct ImageGalleryView: View {
                 .padding(.vertical, 14)
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("shareBar")
         .glassCapsule()
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
@@ -316,6 +345,8 @@ private struct ImageTile: View {
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .contentShape(Rectangle())
+                .accessibilityElement(children: .ignore)
+                .accessibilityIdentifier("tile-\(entry.id)")
                 .onTapGesture { onTap() }
                 .contextMenu {
             Button {
