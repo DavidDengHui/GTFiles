@@ -230,24 +230,23 @@ final class HCMClient {
         if let refresh = refreshClearance { _ = await refresh() }
     }
 
-    func postForm(_ path: String, body: String) async throws {
+    @discardableResult
+    func postForm(_ path: String, body: String) async throws -> Data {
         var req = URLRequest(url: URL(string: Self.host + path)!)
         req.httpMethod = "POST"
         req.httpBody = Data(body.utf8)
         req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         req.setValue(Self.host + "/hcm/login?mode=PWD", forHTTPHeaderField: "Referer")
         if let ua = userAgent { req.setValue(ua, forHTTPHeaderField: "User-Agent") }
-        let (_, response) = try await session.data(for: req)
+        let (data, response) = try await session.data(for: req)
         persistCookies()
         if let http = response as? HTTPURLResponse, http.statusCode == 412 {
-            await syncCookies?()
-            if let refresh = refreshClearance, await refresh() {
-                var retry = req
-                retry.httpBody = Data(body.utf8)
-                _ = try await session.data(for: retry)
-                persistCookies()
-            }
+            await recoverClearance()
+            let (retry, _) = try await session.data(for: req)
+            persistCookies()
+            return retry
         }
+        return data
     }
 
     // MARK: - Account

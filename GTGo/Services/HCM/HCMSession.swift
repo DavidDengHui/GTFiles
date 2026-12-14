@@ -90,6 +90,12 @@ final class HCMSession: ObservableObject {
                 smsCode = c
                 await submitCode()
             }
+            if obj["logout"] as? Bool == true {
+                client.clearCookies()
+                auth = nil
+                phase = .login
+                HCMClient.dump("logout_result", ["ok": true])
+            }
             if let pl = obj["pwdlogin"] as? [String: String],
                let m = pl["mobile"], let pw = pl["password"] {
                 do {

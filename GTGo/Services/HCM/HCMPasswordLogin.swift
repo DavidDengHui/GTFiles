@@ -20,9 +20,25 @@ enum HCMPasswordLogin {
         ]
         let body = fields.map { "\($0.key)=\($0.value.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")" }
             .joined(separator: "&")
-        try await client.postForm("/hcm/login?mode=PWD", body: body)
+        // The RSA key pair is server-side, keyed by the hcm_login_key_id cookie
+        // minted in the web engine; carry it into the native request.
+        await client.syncCookies?()
+        let response = try await client.postForm("/hcm/login?mode=PWD", body: body)
+        if let html = String(data: response, encoding: .utf8), let tip = loginTip(from: html), !tip.isEmpty {
+            throw HCMError.server(tip)
+        }
         let auth = try await client.fetchAuth()
-        return ((auth["employee"] as? [String: Any])?.isEmpty == false)
+        guard (auth["employee"] as? [String: Any])?.isEmpty == false else {
+            throw HCMError.server("密码登录未生效，请检查账号密码")
+        }
+        return true
+    }
+
+    static func loginTip(from html: String) -> String? {
+        guard let range = html.range(of: #"<div class="login-tip"[^>]*>([^<]*)</div>"#, options: .regularExpression) else { return nil }
+        let match = html[range]
+        guard let open = match.range(of: ">"), let close = match.range(of: "</div>") else { return nil }
+        return String(match[open.upperBound..<close.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     static func publicKey(from html: String) -> Data? {
