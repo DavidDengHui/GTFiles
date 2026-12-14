@@ -68,7 +68,7 @@
 
 - 以参考素材「铁路文件夹图标」浅色版为唯一图标：浅色玻璃底板 + 蓝色文件夹 + 白色铁路徽标；固定浅色，不随深色模式切换。
 - 铁路徽标源文件见 [DesignAssets/tielu.svg](DesignAssets/tielu.svg)。
-- 仅侧载分发、不上 App Store，故不内置 1024 营销图；`AppIcon.appiconset` 只提供设备所需渲染尺寸（iPhone 最大 60pt@3x=180px，iPad 最大 83.5pt@2x=167px），由 1024 源图无损缩放生成，保证桌面清晰且体积最小。
+- 图标以 PNG 文件 + `CFBundleIcons/CFBundleIconFiles` 声明提供（`GTFiles/AppIcons/`），不使用 Asset Catalog 的 AppIcon（避免 1024 原始位图进入 Assets.car 撑大体积）。包含设备渲染尺寸（iPhone 最大 60pt@3x=180px、iPad 最大 167px）保证桌面清晰，另含 1024 供 SideStore/LiveContainer 等侧载工具读取显示；均由参考源图无损缩放生成。
 - 背景保持简洁（纯色或轻渐变），前景为清晰的大块形状；PNG 不带 Alpha。
 - 圆角由系统裁切，图标源图不自绘圆角遮罩、不额外加底色或留边。
 
