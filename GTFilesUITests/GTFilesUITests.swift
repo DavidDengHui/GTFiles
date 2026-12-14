@@ -78,6 +78,13 @@ final class GTFilesUITests: XCTestCase {
         XCTAssertEqual(shareCount(), 3)
     }
 
+    func testAttendanceLoginRendersCaptcha() throws {
+        launch(screen: "attendance")
+        XCTAssertTrue(app.buttons["hcmRequestCode"].waitForExistence(timeout: 25))
+        XCTAssertTrue(app.images["hcmCaptcha"].waitForExistence(timeout: 30),
+                      "hidden web engine must clear the anti-bot challenge and load the captcha")
+    }
+
     func testPreviewDragDismissAndInfo() throws {
         launch(screen: "gallery")
         let tiles = elements("tile-")
