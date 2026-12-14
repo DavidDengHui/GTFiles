@@ -39,8 +39,8 @@ final class HCMModelService {
         return sp
     }
 
-    func list(model: String, filter: [String: Any] = [:], page: Int = 1, size: Int = 50, metaState: String? = nil) async throws -> [[String: Any]] {
-        let value = try await client.call("hcm.model.list", [
+    func list(model: String, filter: [String: Any] = [:], page: Int = 1, size: Int = 50, metaState: String? = nil, extra: [String: Any] = [:]) async throws -> [[String: Any]] {
+        var params: [String: Any] = [
             "biz_type": "base",
             "model": model,
             "state": metaState ?? "vue",
@@ -48,7 +48,9 @@ final class HCMModelService {
             "filter_dict": filter,
             "page_index": page,
             "page_size": size,
-        ])
+        ]
+        for (k, v) in extra { params[k] = v }
+        let value = try await client.call("hcm.model.list", params)
         if let dict = value as? [String: Any] {
             if let rows = dict["list"] as? [[String: Any]] { return rows }
             if let rows = dict["rows"] as? [[String: Any]] { return rows }

@@ -343,10 +343,13 @@ final class HCMSession: ObservableObject {
     /// Account maintenance channels; fall back to form-urlencoded when the
     /// JSON envelope is not routed for these legacy endpoints.
     func setMail(_ mail: String) async throws {
-        do {
-            _ = try await client.call("user.set.mail", ["mail_address": mail])
-        } catch {
-            _ = try await client.postForm("/hcm/api/user.set.mail", body: "mail_address=\(mail.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? mail)&app_type=service")
+        for action in ["user.set.mail", "user.update.mail"] {
+            _ = try? await client.call(action, ["mail_address": mail])
+        }
+        let auth = try await client.fetchAuth()
+        let current = (auth["employee"] as? [String: Any])?["mail"] as? String
+        guard current == mail else {
+            throw HCMError.server("服务端未生效（当前仍为 \(current ?? "空")），该部署可能未开放邮箱自助修改")
         }
     }
 

@@ -128,51 +128,47 @@ struct AttendanceView: View {
 
 enum HCMFeature: String, CaseIterable, Identifiable {
     case unusual
-    case confirm
-    case activity
+    case leave
     case trip
+    case confirm
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .unusual: return "补签申请"
+        case .leave: return "休假申请"
+        case .trip: return "外出申请"
         case .confirm: return "考勤确认"
-        case .activity: return "活动申请"
-        case .trip: return "出差申请"
         }
     }
 
     var symbol: String {
         switch self {
         case .unusual: return "calendar.badge.exclamationmark"
-        case .confirm: return "checkmark.seal"
-        case .activity: return "figure.run"
+        case .leave: return "beach.umbrella"
         case .trip: return "suitcase.rolling"
+        case .confirm: return "checkmark.seal"
         }
     }
 
     var model: String {
         switch self {
-        case .unusual: return "AttendData"
-        case .confirm: return "AttendConfirm"
-        case .activity, .trip: return "TimeSign"
+        case .unusual: return "PunchRecord"
+        case .leave: return "LeaveData"
+        case .trip: return "BusinessTripData"
+        case .confirm: return "U_Attendance_summary_sheet"
         }
     }
 
     var metaState: String? {
         switch self {
-        case .unusual: return "myUnusualData_vue"
-        case .confirm: return nil
-        case .activity: return "activity_vue"
-        case .trip: return "trip_vue"
+        case .unusual, .leave, .trip: return "personal"
+        case .confirm: return "Staff"
         }
     }
 
-    var needsEmployeeFilter: Bool {
-        switch self {
-        case .unusual, .confirm: return true
-        case .activity, .trip: return false
-        }
-    }
+    var needsEmployeeFilter: Bool { false }
+
+    var monthFilter: Bool { self == .confirm }
 }

@@ -253,14 +253,14 @@ struct HCMCalendarView: View {
             var list: [[String: Any]] = []
             for attempt in 0..<3 {
                 do {
-                    list = try await HCMModelService.shared.attendRecords(begin: first, end: last, employeeID: session.employeeID)
+                    list = try await HCMModelService.shared.list(
+                        model: "AttendCalendarStatistics",
+                        size: 40,
+                        metaState: "daily_report",
+                        extra: ["custom_params": ["date": first]]
+                    )
                     if list.isEmpty {
-                        list = try await HCMModelService.shared.list(
-                            model: "AttendData",
-                            filter: ["employee_id": session.employeeID, "date": ["gte": first, "lte": last]],
-                            size: 200,
-                            metaState: "myUnusualData_vue"
-                        )
+                        list = try await HCMModelService.shared.attendRecords(begin: first, end: last, employeeID: session.employeeID)
                     }
                     break
                 } catch {

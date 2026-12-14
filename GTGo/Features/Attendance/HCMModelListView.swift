@@ -144,7 +144,13 @@ struct HCMModelListView: View {
             actions = meta.actions
             var filter: [String: Any] = [:]
             if feature.needsEmployeeFilter { filter["employee_id"] = session.employeeID }
-            rows = try await HCMModelService.shared.list(model: feature.model, filter: filter, metaState: feature.metaState)
+            var extra: [String: Any] = [:]
+            if feature.monthFilter {
+                let f = DateFormatter()
+                f.dateFormat = "yyyy-MM"
+                extra["advance_filter_dict"] = ["u_month": f.string(from: Date())]
+            }
+            rows = try await HCMModelService.shared.list(model: feature.model, filter: filter, metaState: feature.metaState, extra: extra)
         } catch {
             self.error = error.localizedDescription
         }

@@ -20,6 +20,7 @@ final class HCMClient {
     var dynamicKey: String?
     var syncCookies: (() async -> Void)?
     var webFetch: ((String, String, String?) async throws -> (Int, String))?
+    private let gate = RequestGate()
 
     private static var cookieFile: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -111,7 +112,8 @@ final class HCMClient {
         if let webFetch {
             let modelQuery = (merged["model"] as? String).map { "&model=\($0)" } ?? ""
             let path = "/hcm/api/" + action + "?app_type=service" + modelQuery
-            let (status, text) = try await webFetch(path, method, String(data: body, encoding: .utf8))
+            let bodyString = String(data: body, encoding: .utf8)
+            let (status, text) = try await gate.run { try await webFetch(path, method, bodyString) }
             log(action: action, status: status, text: text)
             if status == 412 {
                 if retryOnBlock {
@@ -162,7 +164,7 @@ final class HCMClient {
 
     func get(_ path: String, retryOnBlock: Bool = true, allowRefresh: Bool = true) async throws -> Any {
         if let webFetch {
-            let (status, text) = try await webFetch("/hcm/api/" + path, "GET", nil)
+            let (status, text) = try await gate.run { try await webFetch("/hcm/api/" + path, "GET", nil) }
             log(action: path, status: status, text: text)
             if status == 412 {
                 if retryOnBlock {
@@ -318,4 +320,24 @@ final class HCMClient {
         try? data.write(to: dir.appendingPathComponent(name + ".json"))
     }
     #endif
+}
+
+/// Serializes API calls with spacing and retries transient edge failures
+/// (the deployment's load balancer returns random 404/405/502/503/504/505
+/// under burst load; the web client succeeds because it issues few calls).
+private actor RequestGate {
+    private var last: Date = .distantPast
+    func run(_ work: @escaping () async throws -> (Int, String)) async throws -> (Int, String) {
+        var attempt = 0
+        while true {
+            let wait = max(0, 0.35 - Date().timeIntervalSince(last))
+            if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
+            last = Date()
+            let (status, text) = try await work()
+            let transient = status >= 400 || (status == 200 && text.isEmpty)
+            if !transient || attempt >= 4 { return (status, text) }
+            attempt += 1
+            try? await Task.sleep(nanoseconds: UInt64(0.4 * pow(2.0, Double(attempt)) * 1_000_000_000))
+        }
+    }
 }
