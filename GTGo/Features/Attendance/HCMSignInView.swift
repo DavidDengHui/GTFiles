@@ -16,6 +16,10 @@ final class SignLocation: NSObject, ObservableObject, CLLocationManagerDelegate 
     }
 
     func request() {
+        guard Bundle.main.object(forInfoDictionaryKey: "NSLocationWhenInUseUsageDescription") != nil else {
+            status = "当前安装环境缺少定位授权声明，无法定位（LiveContainer 等容器常见）"
+            return
+        }
         status = "定位中…"
         manager.requestWhenInUseAuthorization()
         manager.startUpdatingLocation()

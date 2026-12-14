@@ -18,7 +18,7 @@ struct HCMPasswordView: View {
         List {
             Section {
                 LabeledContent("账户", value: session.mobile)
-                LabeledContent("二级密码", value: hasPassword == nil ? "查询中…" : (hasPassword! ? "已设置" : "未设置"))
+                LabeledContent("二级密码", value: hasPassword.map { $0 ? "已设置" : "未设置" } ?? "查询中…")
             }
             switch step {
             case .status:

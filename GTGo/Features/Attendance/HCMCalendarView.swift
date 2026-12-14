@@ -255,9 +255,11 @@ struct HCMCalendarView: View {
                 filter: ["employee_id": session.employeeID, "date": ["gte": first, "lte": last]],
                 size: 200
             )
-            rows = Dictionary(uniqueKeysWithValues: list.compactMap { row in
-                (row["date"] as? String).map { ($0, row) }
-            })
+            var map: [String: [String: Any]] = [:]
+            for row in list {
+                if let date = row["date"] as? String { map[date] = row }
+            }
+            rows = map
         } catch {
             self.error = error.localizedDescription
         }

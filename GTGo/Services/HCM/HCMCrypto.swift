@@ -89,7 +89,7 @@ enum HCMError: LocalizedError {
         case .blocked: return "站点安全校验未通过，请重试"
         case .notLoggedIn: return "登录已失效，请重新登录"
         case .server(let msg): return msg
-        case .badResponse: return "服务器返回异常"
+        case .badResponse: return "接口未开放或返回异常（此部署可能不支持该功能）"
         }
     }
 }

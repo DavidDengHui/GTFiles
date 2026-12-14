@@ -15,7 +15,9 @@ struct HCMModelListView: View {
     @State private var showForm = false
 
     private var labels: [String: String] {
-        Dictionary(uniqueKeysWithValues: fields.map { ($0.key, $0.label) })
+        var map: [String: String] = [:]
+        for field in fields { map[field.key] = field.label }
+        return map
     }
 
     var body: some View {
