@@ -45,6 +45,9 @@ struct HCMSignInView: View {
     @State private var checkResult: String?
     @State private var busy = false
     @State private var remark = ""
+    @State private var locations: [[String: Any]] = []
+    @State private var locationsError: String?
+    @State private var matchedDistance: Double?
 
     var body: some View {
         List {
@@ -57,6 +60,24 @@ struct HCMSignInView: View {
             Section("位置") {
                 LabeledContent("坐标", value: location.status)
                 Button("重新定位") { location.request() }
+            }
+            Section {
+                if locations.isEmpty && locationsError == nil {
+                    HStack { ProgressView(); Text("读取考勤点…").font(.footnote).foregroundStyle(.secondary) }
+                } else if let locationsError {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(locationsError).font(.footnote).foregroundStyle(Theme.red)
+                        Button("重试") { Task { await loadLocations() } }.font(.footnote)
+                    }
+                } else {
+                    ForEach(locations.indices, id: \.self) { index in
+                        locationRow(locations[index])
+                    }
+                }
+            } header: {
+                Text("允许直接打卡的地点")
+            } footer: {
+                Text("范围外只能走外勤打卡并留痕。圆形围栏显示半径，多边形围栏显示顶点数。")
             }
             if fieldwork {
                 Section("外勤说明") {
@@ -88,6 +109,7 @@ struct HCMSignInView: View {
         .task {
             location.request()
             await loadShift()
+            await loadLocations()
         }
     }
 
@@ -95,6 +117,54 @@ struct HCMSignInView: View {
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd"
         return f.string(from: Date())
+    }
+
+    private func locationRow(_ item: [String: Any]) -> some View {
+        let name = (item["name"] as? String) ?? (item["address"] as? String) ?? "考勤点"
+        let address = (item["address"] as? String) ?? ""
+        let radius = item["radius"] as? NSNumber
+        let path = (item["path"] as? [Any]) ?? (item["polygon"] as? [Any])
+        return VStack(alignment: .leading, spacing: 3) {
+            Text(name).font(.body)
+            if !address.isEmpty && address != name {
+                Text(address).font(.caption).foregroundStyle(.secondary)
+            }
+            if let radius {
+                Text("圆形围栏 · 半径 \(radius.intValue) 米")
+                    .font(.caption2).foregroundStyle(Theme.accent)
+            } else if let path {
+                Text("多边形围栏 · \(path.count) 个顶点")
+                    .font(.caption2).foregroundStyle(Theme.accent)
+            }
+            if let distance = item["distance"] as? NSNumber {
+                Text("距当前位置 \(Int(distance.doubleValue)) 米")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func loadLocations() async {
+        locationsError = nil
+        do {
+            locations = try await HCMModelService.shared.attendanceLocations()
+            if locations.isEmpty {
+                locationsError = "未读取到考勤点配置"
+            }
+        } catch {
+            locationsError = error.localizedDescription
+        }
+        if let coord = location.coordinate {
+            if let result = try? await HCMModelService.shared.geoCheck(latitude: coord.latitude, longitude: coord.longitude, accuracy: location.accuracy) {
+                if let matched = result["location"] as? [String: Any], let d = matched["distance"] as? NSNumber {
+                    matchedDistance = d.doubleValue
+                }
+                if let list = result["locations"] as? [[String: Any]], !list.isEmpty {
+                    locations = list
+                    locationsError = nil
+                }
+            }
+        }
     }
 
     private func loadShift() async {

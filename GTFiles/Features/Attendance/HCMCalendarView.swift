@@ -8,6 +8,8 @@ struct HCMCalendarView: View {
     @State private var isLoading = true
     @State private var error: String?
     @State private var selectedDay: DaySelection?
+    @State private var shiftDict: [String: Any] = [:]
+    @State private var shiftLoaded = false
 
     private let calendar = Calendar.current
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
@@ -16,6 +18,7 @@ struct HCMCalendarView: View {
         ScrollView {
             VStack(spacing: 12) {
                 monthHeader
+                shiftCard
                 weekdayHeader
                 LazyVGrid(columns: columns, spacing: 4) {
                     ForEach(dayCells, id: \.self) { day in
@@ -46,6 +49,64 @@ struct HCMCalendarView: View {
             dayDetail(selection.date)
         }
         .task(id: monthKey) { await load() }
+        .task(id: focusDay) { await loadShift() }
+    }
+
+    private var focusDay: String { selectedDay?.date ?? todayKey }
+
+    private var shiftCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("排班打卡时间段 · \(focusDay)")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            let row = rows[focusDay]
+            let onDuty = windowText(row, prefix: "punchin") ?? shiftWindow("on") ?? shiftWindow("punchin")
+            let offDuty = windowText(row, prefix: "punchout") ?? shiftWindow("off") ?? shiftWindow("punchout")
+            LabeledContent("上班卡", value: onDuty ?? "—")
+                .font(.footnote)
+            LabeledContent("下班卡", value: offDuty ?? "—")
+                .font(.footnote)
+            if let name = shiftName {
+                Text("班次：\(name)")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
+            if !shiftLoaded {
+                Text("班次读取中…").font(.caption2).foregroundStyle(.tertiary)
+            } else if onDuty == nil && offDuty == nil {
+                Text("当日无排班或接口未返回时间段").font(.caption2).foregroundStyle(.tertiary)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(.horizontal, 12)
+    }
+
+    private var shiftName: String? {
+        (shiftDict["shift_name"] as? String) ?? (shiftDict["name"] as? String)
+            ?? ((shiftDict["shift"] as? [String: Any])?["name"] as? String)
+    }
+
+    private func shiftWindow(_ keyword: String) -> String? {
+        let candidates = shiftDict.keys.filter { $0.lowercased().contains(keyword) }
+        let early = candidates.first { $0.contains("early") || $0.contains("start") || $0.contains("begin") }
+        let late = candidates.first { $0.contains("late") || $0.contains("end") }
+        guard let early, let late,
+              let a = shiftDict[early] as? String, let b = shiftDict[late] as? String else { return nil }
+        return "\(clock(a)) ~ \(clock(b))"
+    }
+
+    private func windowText(_ row: [String: Any]?, prefix: String) -> String? {
+        guard let row,
+              let a = row["\(prefix)_early"] as? String,
+              let b = row["\(prefix)_late"] as? String else { return nil }
+        return "\(clock(a)) ~ \(clock(b))"
+    }
+
+    private func clock(_ value: String) -> String {
+        if value.count >= 16 { return String(value.dropFirst(11).prefix(5)) }
+        return value
     }
 
     private var monthKey: String {
@@ -172,6 +233,12 @@ struct HCMCalendarView: View {
         if let n = value as? NSNumber { return n.stringValue }
         if let d = value as? [String: Any], let name = d["name"] as? String { return name }
         return "—"
+    }
+
+    private func loadShift() async {
+        shiftLoaded = false
+        shiftDict = (try? await HCMModelService.shared.shift(date: focusDay, employeeID: session.employeeID)) ?? [:]
+        shiftLoaded = true
     }
 
     private func load() async {

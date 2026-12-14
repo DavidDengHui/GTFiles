@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 struct HCMField: Identifiable {
     let key: String
@@ -46,6 +47,31 @@ final class HCMModelService {
 
     func get(model: String, id: Int) async throws -> [String: Any] {
         let value = try await client.call("hcm.model.get", ["model": model, "id_": id])
+        return (value as? [String: Any]) ?? [:]
+    }
+
+    /// Configured attendance points (name / address / radius or polygon).
+    func attendanceLocations() async throws -> [[String: Any]] {
+        try await list(model: "AttendLocation", size: 100)
+    }
+
+    /// Server-side range check; response carries the matched point and the
+    /// configured locations with their distance/radius.
+    func geoCheck(latitude: Double, longitude: Double, accuracy: Double) async throws -> [String: Any] {
+        let ts = Int(Date().timeIntervalSince1970 * 1000)
+        let raw = "\(latitude)\(longitude)\(accuracy)\(ts)hcm cloud"
+        let hash = Insecure.MD5.hash(data: Data(raw.utf8)).map { String(format: "%02x", $0) }.joined()
+        let value = try await client.call("attend.signin.geocheck.without.regeo", [
+            "latitude": latitude, "longitude": longitude, "accuracy": accuracy,
+            "timestamp": ts, "hash": hash,
+        ])
+        return (value as? [String: Any]) ?? [:]
+    }
+
+    func shift(date: String, employeeID: Int) async throws -> [String: Any] {
+        let value = try await client.call("time.schedule.get.employee.datetime.shift", [
+            "date_time": date, "employee_id": employeeID,
+        ])
         return (value as? [String: Any]) ?? [:]
     }
 
