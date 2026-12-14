@@ -104,7 +104,7 @@ struct SearchView: View {
                 }
             }
         } label: {
-            Text(typeFilter.rawValue)
+            Text(typeFilter == .all ? "类型" : typeFilter.rawValue)
                 .font(.footnote.weight(.semibold))
         }
         .accessibilityLabel("类型：\(typeFilter.rawValue)")
@@ -120,7 +120,7 @@ struct SearchView: View {
                 }
             }
         } label: {
-            Text(sourceFilter.rawValue)
+            Text(sourceFilter == .all ? "来源" : sourceFilter.rawValue)
                 .font(.footnote.weight(.semibold))
         }
         .accessibilityLabel("来源：\(sourceFilter.rawValue)")

@@ -66,11 +66,11 @@
 
 ### 应用图标
 
-- 以 iOS 系统"文件"App 图标为底板：浅色玻璃底板 + 蓝色文件夹；深色模式为深色玻璃底板 + 同一文件夹。
-- 铁路徽标使用 [DesignAssets/tielu.svg](DesignAssets/tielu.svg)，以白色玻璃质感置于文件夹主体中央，尺寸约为文件夹宽度的 1/3。
-- 资源目录必须同时提供浅色与深色两套 1024×1024 图标（`AppIcon.appiconset` 的 Any / Dark appearance），PNG 不带 Alpha。
-- 背景保持简洁（纯色或轻渐变），前景为清晰的大块形状，便于 iOS 自动分割并生成其它外观变体；参考 Apple HIG《App icons》。
-- 深色图标不得简单反相，应保持与浅色图标一致的主体形象与色彩关系。
+- 以参考素材「铁路文件夹图标」浅色版为唯一图标：浅色玻璃底板 + 蓝色文件夹 + 白色铁路徽标；固定浅色，不随深色模式切换。
+- 铁路徽标源文件见 [DesignAssets/tielu.svg](DesignAssets/tielu.svg)。
+- 仅侧载分发、不上 App Store，故不内置 1024 营销图；`AppIcon.appiconset` 只提供设备所需渲染尺寸（iPhone 最大 60pt@3x=180px，iPad 最大 83.5pt@2x=167px），由 1024 源图无损缩放生成，保证桌面清晰且体积最小。
+- 背景保持简洁（纯色或轻渐变），前景为清晰的大块形状；PNG 不带 Alpha。
+- 圆角由系统裁切，图标源图不自绘圆角遮罩、不额外加底色或留边。
 
 ## 6. 文案规范
 
@@ -101,7 +101,7 @@
 - 未经明确指定为正式版时，版本号保持 `beta` 标记（`CFBundleShortVersionString` 与 `MARKETING_VERSION` 一致）。
 - 构建号（`CURRENT_PROJECT_VERSION` / `CFBundleVersion`）只增不减，不随版本重置。
 - 发版时同步更新：`GTFiles.xcodeproj` 的 `MARKETING_VERSION`、`CURRENT_PROJECT_VERSION`，以及 README 的版本段落。
-- IPA 命名统一为 `GTFiles-标记-版本号-构建号.ipa`：标记取 `beta`（未指定正式版）或 `release`，版本号为不含标记的主.次.修订（如 `1.3.2`），构建号为 `CURRENT_PROJECT_VERSION`。例：`GTFiles-beta-1.3.2-18.ipa`。
+- IPA 命名统一为 `GTFiles-标记-构建号.ipa`：标记取 `beta`（未指定正式版）或 `release`，构建号为 `CURRENT_PROJECT_VERSION`。例：`GTFiles-beta-19.ipa`。
 
 ## 9. 提交前检查清单
 

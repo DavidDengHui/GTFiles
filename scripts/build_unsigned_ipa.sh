@@ -16,13 +16,13 @@ if [ -z "$VERSION" ] || [ -z "$BUILD" ]; then
   exit 1
 fi
 
-# 命名规则：GTFiles-标记-版本号-构建号.ipa（标记 beta / release）
+# 命名规则：GTFiles-标记-构建号.ipa（标记 beta / release）
 case "$VERSION" in
-  *-beta.*) MARKER="beta"; BASE="${VERSION%-beta.*}" ;;
-  *) MARKER="release"; BASE="$VERSION" ;;
+  *-beta.*) MARKER="beta" ;;
+  *) MARKER="release" ;;
 esac
 
-OUT="build/GTFiles-${MARKER}-${BASE}-${BUILD}.ipa"
+OUT="build/GTFiles-${MARKER}-${BUILD}.ipa"
 DERIVED="build/DerivedData"
 
 rm -rf "$DERIVED"

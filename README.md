@@ -6,7 +6,7 @@
 
 - Bundle ID：`com.ddh.GTFiles`
 - 最低系统：iOS 16.0（iPhone / iPad 通用）
-- 外观：iOS 26/27 使用系统液态玻璃，旧版本自动回退为材质效果；应用图标提供浅色/深色两套，随系统外观切换
+- 外观：iOS 26/27 使用系统液态玻璃，旧版本自动回退为材质效果；应用图标固定浅色，仅内置设备所需尺寸（最大 180px），不随深色模式切换
 - 分发：未签名 IPA，通过 SideStore / AltStore 等工具签名安装；兼容 TrollStore 环境
 
 ## 功能
@@ -44,7 +44,7 @@ GT Files 使用 **worse_query** 沙箱逃逸技术（无需越狱）直接读取
 ./scripts/build_unsigned_ipa.sh
 ```
 
-产物位于 `build/GTFiles-<标记>-<版本号>-<构建号>.ipa`（标记为 beta / release），版本号读取自工程构建设置。构建使用 `Release` / `iphoneos` 并显式关闭代码签名，打包后校验 zip 完整性并输出 SHA-256。
+产物位于 `build/GTFiles-<标记>-<构建号>.ipa`（标记为 beta / release），版本号读取自工程构建设置。构建使用 `Release` / `iphoneos` 并显式关闭代码签名，打包后校验 zip 完整性并输出 SHA-256。
 
 ## 技术参考
 
@@ -53,4 +53,4 @@ GT Files 使用 **worse_query** 沙箱逃逸技术（无需越狱）直接读取
 
 ## 版本
 
-当前：1.3.2-beta.18（Build 18）。版本规则：大范围重构或重磅新功能升第一位，新增小功能升第二位，纯界面完善与修复升第三位；构建号每次累加；未指定正式版时保留 beta 标记。详见 [DESIGN.md](DESIGN.md)。
+当前：1.3.3-beta.19（Build 19）。版本规则：大范围重构或重磅新功能升第一位，新增小功能升第二位，纯界面完善与修复升第三位；构建号每次累加；未指定正式版时保留 beta 标记。详见 [DESIGN.md](DESIGN.md)。
