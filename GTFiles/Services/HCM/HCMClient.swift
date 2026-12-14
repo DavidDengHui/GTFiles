@@ -50,10 +50,22 @@ final class HCMClient {
 
     private func persistCookies() {
         let list = (store.cookies ?? []).filter { $0.domain.contains("hcmcloud.cn") }
-        let props = list.compactMap { $0.properties }
-        if let data = try? JSONSerialization.data(withJSONObject: props) {
-            try? data.write(to: Self.cookieFile, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        let props: [[String: Any]] = list.map { cookie in
+            var item: [String: Any] = [:]
+            for (key, value) in cookie.properties ?? [:] {
+                if let s = value as? String {
+                    item[key.rawValue] = s
+                } else if let n = value as? NSNumber {
+                    item[key.rawValue] = n
+                } else if let d = value as? Date {
+                    item[key.rawValue] = d.timeIntervalSince1970
+                }
+            }
+            return item
         }
+        guard JSONSerialization.isValidJSONObject(props),
+              let data = try? JSONSerialization.data(withJSONObject: props) else { return }
+        try? data.write(to: Self.cookieFile, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
     private func restoreCookies() {
@@ -61,8 +73,13 @@ final class HCMClient {
               let props = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return }
         for item in props {
             var cleaned: [HTTPCookiePropertyKey: Any] = [:]
-            for (k, v) in item { cleaned[HTTPCookiePropertyKey(k)] = v }
-            cleaned.removeValue(forKey: .expires)
+            for (k, v) in item {
+                if k == HTTPCookiePropertyKey.expires.rawValue, let t = v as? Double {
+                    cleaned[.expires] = Date(timeIntervalSince1970: t)
+                } else {
+                    cleaned[HTTPCookiePropertyKey(k)] = v
+                }
+            }
             cleaned.removeValue(forKey: .maximumAge)
             if let cookie = HTTPCookie(properties: cleaned) { store.setCookie(cookie) }
         }
