@@ -1,6 +1,6 @@
 import XCTest
 
-final class GTFilesUITests: XCTestCase {
+final class GTGoUITests: XCTestCase {
     private let deviceUDID = "663F2F18-FCC4-4AD8-89E9-A87AB01571C9"
     private var app: XCUIApplication!
 

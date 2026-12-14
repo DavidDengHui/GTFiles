@@ -16,13 +16,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     private static func handle(_ item: UIApplicationShortcutItem) {
         let action: PendingAction?
         switch item.type {
-        case "com.ddh.GTFiles.action.latestChat":
+        case "com.ddh.GTGo.action.latestChat":
             action = .latestChat
-        case "com.ddh.GTFiles.action.latestProcess":
+        case "com.ddh.GTGo.action.latestProcess":
             action = .latestProcess
-        case "com.ddh.GTFiles.action.search":
+        case "com.ddh.GTGo.action.search":
             action = .search
-        case "com.ddh.GTFiles.action.favorites":
+        case "com.ddh.GTGo.action.favorites":
             action = .favorites
         default:
             action = nil

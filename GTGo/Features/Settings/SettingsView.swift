@@ -51,7 +51,7 @@ struct SettingsView: View {
                 }
 
                 Section("关于") {
-                    LabeledContent("应用", value: "广铁通助手")
+                    LabeledContent("应用", value: "通广铁")
                     LabeledContent("版本", value: versionText)
                 }
             }

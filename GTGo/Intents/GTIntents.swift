@@ -66,7 +66,7 @@ struct OpenFavoritesIntent: AppIntent {
     }
 }
 
-struct GTFilesShortcuts: AppShortcutsProvider {
+struct GTGoShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
             intent: ShareLatestChatIntent(),

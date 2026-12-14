@@ -254,6 +254,8 @@ struct ImageGalleryView: View {
         guard selectionMode else { return }
         if dragOrigin == nil {
             dragOrigin = loc
+        }
+        if dragStartTile == nil {
             dragStartTile = tileFrames.first { $0.value.contains(loc) }?.key
         }
         guard let origin = dragOrigin else { return }

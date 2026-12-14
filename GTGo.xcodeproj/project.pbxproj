@@ -8,20 +8,20 @@
 
 /* Begin PBXBuildFile section */
 		B20000000000000000000002 /* DemoContainer in Resources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000001 /* DemoContainer */; };
-		B10000000000000000000008 /* GTFilesUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000001 /* GTFilesUITests.swift */; };
+		B10000000000000000000008 /* GTGoUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000001 /* GTGoUITests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		A10000000000000000000005 /* GTFiles.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = GTFiles.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		B10000000000000000000001 /* GTFilesUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GTFilesUITests.swift; sourceTree = "<group>"; };
-		B10000000000000000000002 /* GTFilesUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = GTFilesUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		B20000000000000000000001 /* DemoContainer */ = {isa = PBXFileReference; lastKnownFileType = folder; path = GTFiles/DemoContainer; sourceTree = "<group>"; };
+		A10000000000000000000005 /* GTGo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = GTGo.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B10000000000000000000001 /* GTGoUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GTGoUITests.swift; sourceTree = "<group>"; };
+		B10000000000000000000002 /* GTGoUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = GTGoUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		B20000000000000000000001 /* DemoContainer */ = {isa = PBXFileReference; lastKnownFileType = folder; path = GTGo/DemoContainer; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		A10000000000000000000004 /* GTFiles */ = {
+		A10000000000000000000004 /* GTGo */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = GTFiles;
+			path = GTGo;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -40,9 +40,9 @@
 		A10000000000000000000002 = {
 			isa = PBXGroup;
 			children = (
-				A10000000000000000000004 /* GTFiles */,
+				A10000000000000000000004 /* GTGo */,
 				B20000000000000000000001 /* DemoContainer */,
-				B10000000000000000000003 /* GTFilesUITests */,
+				B10000000000000000000003 /* GTGoUITests */,
 				A10000000000000000000003 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -50,26 +50,26 @@
 		A10000000000000000000003 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				A10000000000000000000005 /* GTFiles.app */,
-				B10000000000000000000002 /* GTFilesUITests.xctest */,
+				A10000000000000000000005 /* GTGo.app */,
+				B10000000000000000000002 /* GTGoUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
 		};
-		B10000000000000000000003 /* GTFilesUITests */ = {
+		B10000000000000000000003 /* GTGoUITests */ = {
 			isa = PBXGroup;
 			children = (
-				B10000000000000000000001 /* GTFilesUITests.swift */,
+				B10000000000000000000001 /* GTGoUITests.swift */,
 			);
-			path = GTFilesUITests;
+			path = GTGoUITests;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		A10000000000000000000006 /* GTFiles */ = {
+		A10000000000000000000006 /* GTGo */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = A1000000000000000000000B /* Build configuration list for PBXNativeTarget "GTFiles" */;
+			buildConfigurationList = A1000000000000000000000B /* Build configuration list for PBXNativeTarget "GTGo" */;
 			buildPhases = (
 				A10000000000000000000007 /* Sources */,
 				A10000000000000000000008 /* Frameworks */,
@@ -80,16 +80,16 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				A10000000000000000000004 /* GTFiles */,
+				A10000000000000000000004 /* GTGo */,
 			);
-			name = GTFiles;
-			productName = GTFiles;
-			productReference = A10000000000000000000005 /* GTFiles.app */;
+			name = GTGo;
+			productName = GTGo;
+			productReference = A10000000000000000000005 /* GTGo.app */;
 			productType = "com.apple.product-type.application";
 		};
-		B10000000000000000000004 /* GTFilesUITests */ = {
+		B10000000000000000000004 /* GTGoUITests */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = B1000000000000000000000B /* Build configuration list for PBXNativeTarget "GTFilesUITests" */;
+			buildConfigurationList = B1000000000000000000000B /* Build configuration list for PBXNativeTarget "GTGoUITests" */;
 			buildPhases = (
 				B10000000000000000000005 /* Sources */,
 				B10000000000000000000006 /* Frameworks */,
@@ -100,9 +100,9 @@
 			dependencies = (
 				B1000000000000000000000A /* PBXTargetDependency */,
 			);
-			name = GTFilesUITests;
-			productName = GTFilesUITests;
-			productReference = B10000000000000000000002 /* GTFilesUITests.xctest */;
+			name = GTGoUITests;
+			productName = GTGoUITests;
+			productReference = B10000000000000000000002 /* GTGoUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
 /* End PBXNativeTarget section */
@@ -120,7 +120,7 @@
 					};
 				};
 			};
-			buildConfigurationList = A1000000000000000000000A /* Build configuration list for PBXProject "GTFiles" */;
+			buildConfigurationList = A1000000000000000000000A /* Build configuration list for PBXProject "GTGo" */;
 			developmentRegion = "zh-Hans";
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -135,8 +135,8 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				A10000000000000000000006 /* GTFiles */,
-				B10000000000000000000004 /* GTFilesUITests */,
+				A10000000000000000000006 /* GTGo */,
+				B10000000000000000000004 /* GTGoUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -167,7 +167,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				B10000000000000000000008 /* GTFilesUITests.swift in Sources */,
+				B10000000000000000000008 /* GTGoUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -199,14 +199,14 @@
 			containerPortal = A10000000000000000000001 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = A10000000000000000000006;
-			remoteInfo = GTFiles;
+			remoteInfo = GTGo;
 		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXTargetDependency section */
 		B1000000000000000000000A /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = A10000000000000000000006 /* GTFiles */;
+			target = A10000000000000000000006 /* GTGo */;
 			targetProxy = B10000000000000000000009 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
@@ -346,9 +346,9 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_ENTITLEMENTS = Config/GTFiles.entitlements;
+				CODE_SIGN_ENTITLEMENTS = Config/GTGo.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 36;
+				CURRENT_PROJECT_VERSION = 37;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Config/Info.plist;
@@ -356,13 +356,13 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.8.0-beta.36;
-				PRODUCT_BUNDLE_IDENTIFIER = com.ddh.GTFiles;
+				MARKETING_VERSION = 2.0.0-beta.37;
+				PRODUCT_BUNDLE_IDENTIFIER = com.ddh.GTGo;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SWIFT_EMIT_LOC_STRINGS = YES;
-					SWIFT_OBJC_BRIDGING_HEADER = "GTFiles/Sandbox/GTFiles-Bridging-Header.h";
+					SWIFT_OBJC_BRIDGING_HEADER = "GTGo/Sandbox/GTGo-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -373,9 +373,9 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_ENTITLEMENTS = Config/GTFiles.entitlements;
+				CODE_SIGN_ENTITLEMENTS = Config/GTGo.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 36;
+				CURRENT_PROJECT_VERSION = 37;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Config/Info.plist;
@@ -383,13 +383,13 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.8.0-beta.36;
-				PRODUCT_BUNDLE_IDENTIFIER = com.ddh.GTFiles;
+				MARKETING_VERSION = 2.0.0-beta.37;
+				PRODUCT_BUNDLE_IDENTIFIER = com.ddh.GTGo;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SWIFT_EMIT_LOC_STRINGS = YES;
-					SWIFT_OBJC_BRIDGING_HEADER = "GTFiles/Sandbox/GTFiles-Bridging-Header.h";
+					SWIFT_OBJC_BRIDGING_HEADER = "GTGo/Sandbox/GTGo-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -402,14 +402,14 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.ddh.GTFilesUITests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.ddh.GTGoUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_TARGET_NAME = GTFiles;
+				TEST_TARGET_NAME = GTGo;
 			};
 			name = Debug;
 		};
@@ -420,21 +420,21 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.ddh.GTFilesUITests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.ddh.GTGoUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_TARGET_NAME = GTFiles;
+				TEST_TARGET_NAME = GTGo;
 			};
 			name = Release;
 		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		A1000000000000000000000A /* Build configuration list for PBXProject "GTFiles" */ = {
+		A1000000000000000000000A /* Build configuration list for PBXProject "GTGo" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				A1000000000000000000000C /* Debug */,
@@ -443,7 +443,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		A1000000000000000000000B /* Build configuration list for PBXNativeTarget "GTFiles" */ = {
+		A1000000000000000000000B /* Build configuration list for PBXNativeTarget "GTGo" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				A1000000000000000000000E /* Debug */,
@@ -452,7 +452,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		B1000000000000000000000B /* Build configuration list for PBXNativeTarget "GTFilesUITests" */ = {
+		B1000000000000000000000B /* Build configuration list for PBXNativeTarget "GTGoUITests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				B1000000000000000000000C /* Debug */,

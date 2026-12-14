@@ -1,6 +1,6 @@
-# 广铁通助手 · 设计规范
+# 通广铁 · 设计规范
 
-本规范用于约束 GT Files（广铁通助手）后续的界面与交互改动，保证风格统一、界面极简、性能稳定。
+本规范用于约束 GT Go（通广铁）后续的界面与交互改动，保证风格统一、界面极简、性能稳定。
 
 ## 1. 核心原则
 
@@ -103,8 +103,8 @@
 
 - 未经明确指定为正式版时，版本号保持 `beta` 标记（`CFBundleShortVersionString` 与 `MARKETING_VERSION` 一致）。
 - 构建号（`CURRENT_PROJECT_VERSION` / `CFBundleVersion`）只增不减，不随版本重置。
-- 发版时同步更新：`GTFiles.xcodeproj` 的 `MARKETING_VERSION`、`CURRENT_PROJECT_VERSION`，以及 README 的版本段落。
-- IPA 命名统一为 `GTFiles-标记-版本号-构建号.ipa`：标记取 `beta`（未指定正式版）或 `release`，版本号为不含标记的主.次.修订（如 `1.3.3`），构建号为 `CURRENT_PROJECT_VERSION`。例：`GTFiles-beta-1.3.3-19.ipa`。
+- 发版时同步更新：`GTGo.xcodeproj` 的 `MARKETING_VERSION`、`CURRENT_PROJECT_VERSION`，以及 README 的版本段落。
+- IPA 命名统一为 `GTGo-标记-版本号-构建号.ipa`：标记取 `beta`（未指定正式版）或 `release`，版本号为不含标记的主.次.修订（如 `1.3.3`），构建号为 `CURRENT_PROJECT_VERSION`。例：`GTGo-beta-1.3.3-19.ipa`。
 
 ## 9. 提交前检查清单
 

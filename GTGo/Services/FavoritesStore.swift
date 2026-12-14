@@ -9,7 +9,7 @@ final class FavoritesStore: ObservableObject {
 
     init() {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        let directory = support.appendingPathComponent("GTFiles", isDirectory: true)
+        let directory = support.appendingPathComponent("GTGo", isDirectory: true)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         fileURL = directory.appendingPathComponent("favorites.json")
         load()

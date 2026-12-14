@@ -7,7 +7,20 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>打卡签到与外勤打卡需要获取您的位置以校验考勤范围。</string>
 	<key>CFBundleDisplayName</key>
-	<string>广铁通助手</string>
+	<string>通广铁</string>
+	<key>CFBundleName</key>
+	<string>GT Go</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.ddh.GTGo</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>gtgo</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -37,7 +50,7 @@
 	<array>
 		<dict>
 			<key>UIApplicationShortcutItemType</key>
-			<string>com.ddh.GTFiles.action.latestChat</string>
+			<string>com.ddh.GTGo.action.latestChat</string>
 			<key>UIApplicationShortcutItemTitle</key>
 			<string>最新聊天文件</string>
 			<key>UIApplicationShortcutItemIconType</key>
@@ -45,7 +58,7 @@
 		</dict>
 		<dict>
 			<key>UIApplicationShortcutItemType</key>
-			<string>com.ddh.GTFiles.action.latestProcess</string>
+			<string>com.ddh.GTGo.action.latestProcess</string>
 			<key>UIApplicationShortcutItemTitle</key>
 			<string>最新流程附件</string>
 			<key>UIApplicationShortcutItemIconType</key>
@@ -53,7 +66,7 @@
 		</dict>
 		<dict>
 			<key>UIApplicationShortcutItemType</key>
-			<string>com.ddh.GTFiles.action.search</string>
+			<string>com.ddh.GTGo.action.search</string>
 			<key>UIApplicationShortcutItemTitle</key>
 			<string>应用内搜索</string>
 			<key>UIApplicationShortcutItemIconType</key>
@@ -61,7 +74,7 @@
 		</dict>
 		<dict>
 			<key>UIApplicationShortcutItemType</key>
-			<string>com.ddh.GTFiles.action.favorites</string>
+			<string>com.ddh.GTGo.action.favorites</string>
 			<key>UIApplicationShortcutItemTitle</key>
 			<string>我的收藏</string>
 			<key>UIApplicationShortcutItemIconType</key>

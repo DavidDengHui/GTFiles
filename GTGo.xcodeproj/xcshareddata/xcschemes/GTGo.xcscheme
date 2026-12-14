@@ -15,9 +15,9 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "A10000000000000000000006"
-               BuildableName = "GTFiles.app"
-               BlueprintName = "GTFiles"
-               ReferencedContainer = "container:GTFiles.xcodeproj">
+               BuildableName = "GTGo.app"
+               BlueprintName = "GTGo"
+               ReferencedContainer = "container:GTGo.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -35,9 +35,9 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "B10000000000000000000004"
-               BuildableName = "GTFilesUITests.xctest"
-               BlueprintName = "GTFilesUITests"
-               ReferencedContainer = "container:GTFiles.xcodeproj">
+               BuildableName = "GTGoUITests.xctest"
+               BlueprintName = "GTGoUITests"
+               ReferencedContainer = "container:GTGo.xcodeproj">
             </BuildableReference>
          </TestableReference>
       </Testables>
@@ -57,9 +57,9 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "A10000000000000000000006"
-            BuildableName = "GTFiles.app"
-            BlueprintName = "GTFiles"
-            ReferencedContainer = "container:GTFiles.xcodeproj">
+            BuildableName = "GTGo.app"
+            BlueprintName = "GTGo"
+            ReferencedContainer = "container:GTGo.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </LaunchAction>
@@ -74,9 +74,9 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "A10000000000000000000006"
-            BuildableName = "GTFiles.app"
-            BlueprintName = "GTFiles"
-            ReferencedContainer = "container:GTFiles.xcodeproj">
+            BuildableName = "GTGo.app"
+            BlueprintName = "GTGo"
+            ReferencedContainer = "container:GTGo.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </ProfileAction>

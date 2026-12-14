@@ -2,7 +2,7 @@ import SwiftUI
 import QuickLook
 
 @main
-struct GTFilesApp: App {
+struct GTGoApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var model = AppModel()
     @StateObject private var router = AppRouter.shared
@@ -125,6 +125,41 @@ struct RootView: View {
             if phase == .active {
                 consumePending()
             }
+        }
+        .onOpenURL { url in
+            handleOpenURL(url)
+        }
+    }
+
+    private func handleOpenURL(_ url: URL) {
+        guard url.scheme?.lowercased() == "gtgo" else { return }
+        let action = (url.host ?? url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))).lowercased()
+        switch action {
+        case "latestchat":
+            selectedTab = 0
+            router.path = []
+            model.shareLatestChat()
+        case "latestprocess":
+            selectedTab = 0
+            router.path = []
+            model.shareLatestProcess()
+        case "latestchatimage":
+            selectedTab = 0
+            router.path = []
+            model.previewLatestChatImage()
+        case "search":
+            selectedTab = 0
+            router.path = [.search]
+        case "favorites":
+            selectedTab = 0
+            router.path = [.favorites]
+        case "browse":
+            selectedTab = 0
+            openBrowse()
+        case "attendance":
+            selectedTab = 1
+        default:
+            break
         }
     }
 

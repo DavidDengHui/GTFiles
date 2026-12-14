@@ -4,8 +4,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-PROJECT="GTFiles.xcodeproj"
-SCHEME="GTFiles"
+PROJECT="GTGo.xcodeproj"
+SCHEME="GTGo"
 CONFIG="Release"
 
 SETTINGS="$(xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration "$CONFIG" -showBuildSettings 2>/dev/null)"
@@ -16,13 +16,13 @@ if [ -z "$VERSION" ] || [ -z "$BUILD" ]; then
   exit 1
 fi
 
-# 命名规则：GTFiles-标记-版本号-构建号.ipa（标记 beta / release）
+# 命名规则：GTGo-标记-版本号-构建号.ipa（标记 beta / release）
 case "$VERSION" in
   *-beta.*) MARKER="beta"; BASE="${VERSION%-beta.*}" ;;
   *) MARKER="release"; BASE="$VERSION" ;;
 esac
 
-OUT="build/GTFiles-${MARKER}-${BASE}-${BUILD}.ipa"
+OUT="build/GTGo-${MARKER}-${BASE}-${BUILD}.ipa"
 DERIVED="build/DerivedData"
 
 rm -rf "$DERIVED"
@@ -30,7 +30,7 @@ xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration "$CONFIG" \
   -destination 'generic/platform=iOS' -derivedDataPath "$DERIVED" \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build >/dev/null
 
-APP="$DERIVED/Build/Products/${CONFIG}-iphoneos/GTFiles.app"
+APP="$DERIVED/Build/Products/${CONFIG}-iphoneos/GTGo.app"
 if [ ! -d "$APP" ]; then
   echo "构建失败：未找到产物" >&2
   exit 1

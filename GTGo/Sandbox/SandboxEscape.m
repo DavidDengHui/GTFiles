@@ -30,7 +30,7 @@ static void GTLog(NSString *format, ...) {
     va_start(args, format);
     NSString *line = [[NSString alloc] initWithFormat:format arguments:args];
     va_end(args);
-    NSLog(@"[gtfiles] %@", line);
+    NSLog(@"[gtgo] %@", line);
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         gLog = [NSMutableString new];

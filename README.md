@@ -1,10 +1,13 @@
-# GT Files · 广铁通助手
+# GT Go · 通广铁
 
 广铁通 2.0 的 iOS 文件快捷助手：一键分享最新聊天/流程附件，搜索、浏览与收藏应用文件，并支持桌面长按快捷项与快捷指令。
 
 界面遵循 [DESIGN.md](DESIGN.md) 设计规范：极简、原生控件优先、无自定义动态背景，导航为"文件 / 考勤"双选项卡。
 
-- Bundle ID：`com.ddh.GTFiles`
+- 名称：英文 **GT Go**，中文 **通广铁**（默认显示中文）
+- Bundle ID：`com.ddh.GTGo`
+- App Group：`group.com.ddh.GTGo`
+- 快捷指令 / URL Scheme：`gtgo://`（latestChat / latestProcess / latestChatImage / search / favorites / browse / attendance）
 - 最低系统：iOS 16.0（iPhone / iPad 通用）
 - 外观：iOS 26/27 使用系统液态玻璃，旧版本自动回退为材质效果；应用图标固定浅色 universal 1024（满版简单背景+大形状前景），不随深色模式变黑
 - 分发：未签名 IPA，通过 SideStore / AltStore 等工具签名安装；兼容 TrollStore 环境
@@ -28,13 +31,18 @@
 
 ## 文件访问方式
 
-GT Files 使用 **worse_query** 沙箱逃逸技术（无需越狱）直接读取广铁通 2.0 的数据容器（`com.weaver.emobile10`）。
+GT Go 使用 **worse_query** 沙箱逃逸技术（无需越狱）直接读取广铁通 2.0 的数据容器（`com.weaver.emobile10`）。
 
 - **直达访问**：TrollStore / 越狱环境下自动定位广铁通 2.0 的完整数据容器，无需额外授权。
 - **沙箱逃逸**：普通设备利用 App Group 符号链接 + `containermanagerd` 机制，自动获取广铁通 2.0 容器的读写权限，启动即可用，无需手动授权。
 - 分享与预览前会将文件复制到应用缓存，避免跨作用域读取失败；文件夹分享自动压缩。
 
-> 签名要求：SideStore / AltStore 签名的 IPA 需保留 App Group (`group.com.ddh.GTFiles`) 授权。删除、重命名等修改会直接作用于广铁通 2.0 的原始文件，请谨慎操作。所有数据仅在本机处理，不上传服务器。
+> 签名要求：SideStore / AltStore 签名的 IPA 需保留 App Group (`group.com.ddh.GTGo`) 授权。删除、重命名等修改会直接作用于广铁通 2.0 的原始文件，请谨慎操作。所有数据仅在本机处理，不上传服务器。
+
+## 从 GT Files 改名迁移
+
+2.0.0 起项目整体改名：英文 GT Go、中文通广铁、Bundle ID `com.ddh.GTGo`、App Group `group.com.ddh.GTGo`、仓库 `DavidDengHui/GTGo`、快捷指令链接 `gtgo://`。
+旧包（`com.ddh.GTFiles`）与新包是不同应用 identity：需卸载旧 App 后安装新包；旧 App Group 内的收藏等本机数据不会自动迁移。旧快捷指令请改用 `gtgo://` 或重新添加 App Intents 快捷项。
 
 ## 构建未签名 IPA
 
@@ -44,7 +52,7 @@ GT Files 使用 **worse_query** 沙箱逃逸技术（无需越狱）直接读取
 ./scripts/build_unsigned_ipa.sh
 ```
 
-产物位于 `build/GTFiles-<标记>-<版本号>-<构建号>.ipa`（标记为 beta / release），版本号读取自工程构建设置。构建使用 `Release` / `iphoneos` 并显式关闭代码签名，打包后校验 zip 完整性并输出 SHA-256。
+产物位于 `build/GTGo-<标记>-<版本号>-<构建号>.ipa`（标记为 beta / release），版本号读取自工程构建设置。构建使用 `Release` / `iphoneos` 并显式关闭代码签名，打包后校验 zip 完整性并输出 SHA-256。
 
 ## 技术参考
 
@@ -53,4 +61,4 @@ GT Files 使用 **worse_query** 沙箱逃逸技术（无需越狱）直接读取
 
 ## 版本
 
-当前：1.8.0-beta.36（Build 36）。版本规则：大范围重构或重磅新功能升第一位，新增小功能升第二位，纯界面完善与修复升第三位；构建号每次累加；未指定正式版时保留 beta 标记。详见 [DESIGN.md](DESIGN.md)。
+当前：2.0.0-beta.37（Build 37）。版本规则：大范围重构或重磅新功能升第一位，新增小功能升第二位，纯界面完善与修复升第三位；构建号每次累加；未指定正式版时保留 beta 标记。详见 [DESIGN.md](DESIGN.md)。
