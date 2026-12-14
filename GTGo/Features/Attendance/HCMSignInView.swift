@@ -39,15 +39,18 @@ final class SignLocation: NSObject, ObservableObject, CLLocationManagerDelegate 
     }
 }
 
-/// Single punch page: 签到 and 外勤 buttons each drive their own real
-/// interface on the site's vue punch page (hidden engine, no visible WebView).
+/// Single punch page: user picks 签到 or 外勤; the hidden engine injects the
+/// chosen precise coordinates into the real page's geolocation so the site
+/// itself resolves and submits that place.
 struct HCMPunchView: View {
     @EnvironmentObject private var session: HCMSession
     @StateObject private var location = SignLocation()
-    @State private var punch = HCMDOMService.PunchState()
     @State private var addressText = ""
     @State private var manualAddress = ""
-    @State private var places: [String] = []
+    @State private var places: [HCMModelService.Place] = []
+    @State private var nearby: [String] = []
+    @State private var searchText = ""
+    @State private var chosen: HCMModelService.Place?
     @State private var shift: [String] = []
     @State private var shiftLoaded = false
     @State private var reason = ""
@@ -55,9 +58,15 @@ struct HCMPunchView: View {
     @State private var message: String?
     @State private var result: String?
 
+    private var coord: CLLocationCoordinate2D? {
+        if let chosen { return CLLocationCoordinate2D(latitude: chosen.lat, longitude: chosen.lng) }
+        return location.coordinate
+    }
+
     private var address: String {
+        if let chosen { return chosen.name }
         if !manualAddress.trimmingCharacters(in: .whitespaces).isEmpty { return manualAddress }
-        return addressText.isEmpty ? punch.address : addressText
+        return addressText
     }
 
     var body: some View {
@@ -72,29 +81,47 @@ struct HCMPunchView: View {
                 }
             }
             Section("位置") {
-                LabeledContent("坐标", value: location.status)
+                LabeledContent("坐标", value: coord.map { String(format: "%.5f, %.5f", $0.latitude, $0.longitude) } ?? location.status)
                 LabeledContent("地名", value: address.isEmpty ? "解析中…" : address)
+                HStack {
+                    TextField("搜索地点（如：长沙南站）", text: $searchText)
+                        .textInputAutocapitalization(.never)
+                    Button("搜索") { Task { await search() } }
+                        .font(.footnote)
+                }
+                if !places.isEmpty {
+                    ForEach(places) { place in
+                        Button {
+                            chosen = place
+                            places = []
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(place.name).font(.footnote)
+                                Text(place.address).font(.caption2).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
                 HStack {
                     TextField("手动输入地名（覆盖自动解析）", text: $manualAddress)
                         .textInputAutocapitalization(.never)
-                    if !places.isEmpty {
+                    if !nearby.isEmpty {
                         Menu("选择") {
-                            ForEach(places, id: \.self) { place in
-                                Button(place) { manualAddress = place }
+                            ForEach(nearby, id: \.self) { place in
+                                Button(place) { manualAddress = place; chosen = nil }
                             }
                         }
                         .font(.footnote)
                     }
                 }
-                if !punch.banner.isEmpty {
-                    Text(punch.banner)
-                        .font(.footnote)
-                        .foregroundStyle(Theme.amber)
+                Button("刷新定位") {
+                    chosen = nil
+                    location.request()
+                    Task { await resolveAddress() }
                 }
-                Button("刷新定位与范围") { Task { await reload() } }
             }
             Section("外勤事由") {
-                TextField("外勤时必填", text: $reason, axis: .vertical)
+                TextField("外勤时填写，默认“打卡”", text: $reason, axis: .vertical)
                     .lineLimit(2...4)
             }
             Section {
@@ -104,16 +131,16 @@ struct HCMPunchView: View {
                     Label("签到", systemImage: "checkmark.circle")
                         .frame(maxWidth: .infinity)
                 }
-                .disabled(busy || !punch.canSubmit)
+                .disabled(busy || coord == nil)
                 Button {
                     Task { await submit(fieldwork: true) }
                 } label: {
                     Label("外勤", systemImage: "airplane.departure")
                         .frame(maxWidth: .infinity)
                 }
-                .disabled(busy || address.isEmpty || reason.trimmingCharacters(in: .whitespaces).isEmpty)
+                .disabled(busy || coord == nil)
             } footer: {
-                Text(result ?? message ?? "签到需在有效打卡范围内；范围外请填事由后走外勤。两者分别调用站点真实签到/外勤接口。")
+                Text(result ?? message ?? "签到走签到接口、外勤走外勤接口，由你选择；所选精准位置会注入真实页面并被提交。")
             }
         }
         .listStyle(.insetGrouped)
@@ -124,14 +151,14 @@ struct HCMPunchView: View {
         .task {
             location.request()
             try? await Task.sleep(nanoseconds: 2_000_000_000)
-            await reload()
+            await resolveAddress()
+            if let cal = try? await HCMDOMService.shared.calendar(date: today) {
+                shift = (cal["shift"] as? [String]) ?? []
+            }
+            shiftLoaded = true
         }
         .onChange(of: location.status) { _ in
-            if addressText.isEmpty, let coord = location.coordinate {
-                Task {
-                    addressText = (try? await HCMModelService.shared.reverseGeocode(latitude: coord.latitude, longitude: coord.longitude)) ?? ""
-                }
-            }
+            if chosen == nil { Task { await resolveAddress() } }
         }
     }
 
@@ -141,31 +168,52 @@ struct HCMPunchView: View {
         return f.string(from: Date())
     }
 
-    private func reload() async {
+    private func resolveAddress() async {
+        guard let c = coord else { return }
+        addressText = (try? await HCMModelService.shared.reverseGeocode(latitude: c.latitude, longitude: c.longitude)) ?? ""
+        nearby = (try? await HCMModelService.shared.nearbyPlaces(latitude: c.latitude, longitude: c.longitude)) ?? []
+    }
+
+    private func search() async {
+        let kw = searchText.trimmingCharacters(in: .whitespaces)
+        guard !kw.isEmpty else { return }
         busy = true
-        message = nil
-        if let coord = location.coordinate {
-            addressText = (try? await HCMModelService.shared.reverseGeocode(latitude: coord.latitude, longitude: coord.longitude)) ?? ""
-            places = (try? await HCMModelService.shared.nearbyPlaces(latitude: coord.latitude, longitude: coord.longitude)) ?? []
-        }
-        punch = (try? await HCMDOMService.shared.punchState(fieldwork: false)) ?? HCMDOMService.PunchState()
-        if let cal = try? await HCMDOMService.shared.calendar(date: today) {
-            shift = (cal["shift"] as? [String]) ?? []
-        }
-        shiftLoaded = true
+        places = (try? await HCMModelService.shared.searchPlaces(keyword: kw)) ?? []
+        if places.isEmpty { message = "未搜到地点" }
         busy = false
     }
 
     private func submit(fieldwork: Bool) async {
+        guard let c = coord else { return }
         busy = true
         message = nil
         result = nil
+        let remark = reason.trimmingCharacters(in: .whitespaces).isEmpty ? "打卡" : reason
+        let place = address.isEmpty ? "当前位置" : address
+        var info: [String: Any] = [
+            "employee_id": session.employeeID,
+            "date": today,
+            "sign_type": fieldwork ? "fieldwork" : "punchin",
+            "latitude": c.latitude,
+            "longitude": c.longitude,
+            "geo_location": place,
+            "address": place,
+        ]
+        if fieldwork {
+            info["remark"] = remark
+            info["reason"] = remark
+        }
         do {
-            let text = try await HCMDOMService.shared.submitPunch(fieldwork: fieldwork, reason: reason)
-            result = (fieldwork ? "外勤：" : "签到：") + (text.isEmpty ? "已提交" : text)
-            punch = (try? await HCMDOMService.shared.punchState(fieldwork: fieldwork)) ?? punch
+            _ = try await HCMModelService.shared.signInSubmit(info: info)
+            result = (fieldwork ? "外勤" : "签到") + "已提交（API）：" + place
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
         } catch {
-            message = error.localizedDescription
+            do {
+                let text = try await HCMDOMService.shared.submitPunch(fieldwork: fieldwork, reason: remark, latitude: c.latitude, longitude: c.longitude)
+                result = (fieldwork ? "外勤" : "签到") + "已提交（网页透传）：" + place + (text.isEmpty ? "" : " · " + text)
+            } catch {
+                message = error.localizedDescription
+            }
         }
         busy = false
     }

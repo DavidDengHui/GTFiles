@@ -8,6 +8,9 @@ struct HCMCalendarView: View {
     @State private var error: String?
     @State private var selectedDay: String?
     @State private var dayCal: [String: Any] = [:]
+    @State private var applyTarget: ApplyTarget?
+    @State private var applyForm: HCMDOMService.ApplyForm?
+    @State private var applyBusy = false
 
     private let calendar = Calendar.current
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
@@ -38,6 +41,36 @@ struct HCMCalendarView: View {
         .navigationBarTitleDisplayMode(.inline)
         .overlay { if isLoading { ProgressView() } }
         .task(id: monthKey) { await load() }
+        .sheet(item: $applyTarget) { target in
+            applySheet(target.kind)
+        }
+    }
+
+    private func applySheet(_ kind: String) -> some View {
+        NavigationStack {
+            Group {
+                if applyBusy {
+                    ProgressView("正在打开申请表单…")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if let form = applyForm {
+                    HCMApplyFormView(form: form) { }
+                } else {
+                    ScrollView { EmptyHint(symbol: "exclamationmark.triangle", title: "表单打开失败", message: "请重试") }
+                }
+            }
+            .navigationTitle(kind == "leave" ? "请假申请" : (kind == "trip" ? "出差申请" : "补签申请"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") { applyTarget = nil; applyForm = nil }
+                }
+            }
+            .task {
+                applyBusy = true
+                applyForm = try? await HCMDOMService.shared.openApply(kind: kind)
+                applyBusy = false
+            }
+        }
     }
 
     private var monthKey: String {
@@ -169,6 +202,12 @@ struct HCMCalendarView: View {
                     }
                 }
             }
+            HStack(spacing: 12) {
+                Button("补签申请") { applyTarget = ApplyTarget(kind: "punch") }
+                Button("休假申请") { applyTarget = ApplyTarget(kind: "leave") }
+                Button("外出申请") { applyTarget = ApplyTarget(kind: "trip") }
+            }
+            .font(.footnote)
             ForEach(["leave", "trip", "overtime"], id: \.self) { key in
                 let items = (source[key] as? [String]) ?? []
                 let title = key == "leave" ? "休假记录" : (key == "trip" ? "出差记录" : "加班记录")
@@ -219,5 +258,50 @@ struct HCMCalendarView: View {
             self.error = error.localizedDescription
         }
         isLoading = false
+    }
+}
+
+private struct ApplyTarget: Identifiable {
+    let kind: String
+    var id: String { kind }
+}
+
+struct HCMApplyFormView: View {
+    let form: HCMDOMService.ApplyForm
+    var onDone: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var values: [String] = []
+    @State private var busy = false
+    @State private var result: String?
+
+    var body: some View {
+        Form {
+            ForEach(form.fields.indices, id: \.self) { i in
+                let field = form.fields[i]
+                TextField(field.label.isEmpty ? field.placeholder : field.label, text: Binding(
+                    get: { i < values.count ? values[i] : "" },
+                    set: { v in
+                        while values.count <= i { values.append("") }
+                        values[i] = v
+                    }
+                ))
+            }
+            if let result {
+                Section { Text(result).font(.footnote) }
+            }
+            Section {
+                Button(form.submitText) {
+                    Task {
+                        busy = true
+                        result = try? await HCMDOMService.shared.submitApply(values: values, submitText: form.submitText)
+                        busy = false
+                    }
+                }
+                .disabled(busy)
+            }
+        }
+        .disabled(busy)
+        .overlay { if busy { ProgressView() } }
+        .onAppear { values = Array(repeating: "", count: form.fields.count) }
     }
 }

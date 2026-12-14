@@ -280,6 +280,20 @@ final class HCMWebEngine: NSObject, WKNavigationDelegate, WKUIDelegate {
         captureInstalled = true
         let js = """
         (function(){
+          window.__navSeq = (window.__navSeq || 0) + 1;
+          try {
+            var g = localStorage.getItem('__geoOverride');
+            if (g) {
+              var c = JSON.parse(g);
+              var pos = { coords: { latitude: c.lat, longitude: c.lng, accuracy: 30, altitude: null, altitudeAccuracy: null, heading: null, speed: null }, timestamp: Date.now() };
+              var fake = {
+                getCurrentPosition: function(ok){ setTimeout(function(){ ok(pos); }, 30); },
+                watchPosition: function(ok){ setTimeout(function(){ ok(pos); }, 30); return 1; },
+                clearWatch: function(){}
+              };
+              Object.defineProperty(navigator, 'geolocation', { value: fake, configurable: true });
+            }
+          } catch (e) {}
           window.__cap = [];
           var of = window.fetch;
           window.fetch = function(u, o){ try { window.__cap.push({ u: (typeof u === 'string' ? u : u.url), m: (o && o.method) || 'GET', b: (o && o.body) ? String(o.body).slice(0, 4000) : null }); } catch(e){} return of.apply(this, arguments); };
@@ -305,6 +319,7 @@ final class HCMWebEngine: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     func extractDOM(url: String, waitTokens: [String], js: String, timeout: TimeInterval = 40, preJS: String? = nil) async throws -> String {
         installCapture()
+        let baseline = (try? await eval("window.__navSeq || 0")) as? Int ?? 0
         webView.load(URLRequest(url: URL(string: url)!))
         if let preJS {
             try? await Task.sleep(nanoseconds: 2_500_000_000)
@@ -314,11 +329,50 @@ final class HCMWebEngine: NSObject, WKNavigationDelegate, WKUIDelegate {
         let checks = waitTokens.map { "document.body.innerText.indexOf(\(Self.jsString($0))) >= 0" }.joined(separator: " || ")
         while Date() < deadline {
             try? await Task.sleep(nanoseconds: 700_000_000)
+            let seq = (try? await eval("window.__navSeq || 0")) as? Int ?? 0
+            guard seq > baseline else { continue }
             if let ready = try? await eval("document.body && (\(checks))") as? Bool, ready {
                 if let out = try await eval(js) as? String { return out }
             }
         }
         throw HCMError.badResponse
+    }
+
+    /// Click a link/button by its visible text on the current page, wait for
+    /// the new document, then run an extraction script.
+    func clickAndExtract(clickText: String, waitTokens: [String], js: String, timeout: TimeInterval = 40) async throws -> String {
+        installCapture()
+        let baseline = (try? await eval("window.__navSeq || 0")) as? Int ?? 0
+        let clickJS = """
+        (function(){
+          var els = Array.from(document.querySelectorAll('a,button,div,span,li'));
+          var t = els.find(function(el){ return (el.innerText || '').trim() === \(Self.jsString(clickText)) && el.children.length <= 2; });
+          if (!t) return 'notfound';
+          t.click();
+          return 'clicked';
+        })()
+        """
+        guard let r = try await eval(clickJS) as? String, r == "clicked" else { throw HCMError.badResponse }
+        let deadline = Date().addingTimeInterval(timeout)
+        let checks = waitTokens.map { "document.body.innerText.indexOf(\(Self.jsString($0))) >= 0" }.joined(separator: " || ")
+        while Date() < deadline {
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            let seq = (try? await eval("window.__navSeq || 0")) as? Int ?? 0
+            guard seq > baseline else { continue }
+            if let ready = try? await eval("document.body && (\(checks))") as? Bool, ready {
+                if let out = try await eval(js) as? String { return out }
+            }
+        }
+        throw HCMError.badResponse
+    }
+
+
+    func setGeolocationOverride(latitude: Double?, longitude: Double?) async {
+        if let latitude, let longitude {
+            _ = try? await eval("localStorage.setItem('__geoOverride', JSON.stringify({lat:\(latitude),lng:\(longitude)})); 'set'")
+        } else {
+            _ = try? await eval("localStorage.removeItem('__geoOverride'); 'cleared'")
+        }
     }
 
     func capturedRequests() async -> String {

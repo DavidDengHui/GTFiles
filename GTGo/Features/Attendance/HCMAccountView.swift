@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 
 struct HCMAccountView: View {
     @EnvironmentObject private var session: HCMSession
@@ -6,6 +7,7 @@ struct HCMAccountView: View {
     @State private var newMobile = ""
     @State private var rebindCode = ""
     @State private var oldPwd = ""
+    @State private var photoItem: PhotosPickerItem?
     @State private var newPwd = ""
     @State private var confirmPwd = ""
     @State private var busy = false
@@ -17,6 +19,42 @@ struct HCMAccountView: View {
             Section {
                 LabeledContent("当前邮箱", value: (session.auth?["employee"] as? [String: Any])?["mail"] as? String ?? "—")
                 LabeledContent("当前手机", value: session.mobile)
+            }
+            Section("修改头像") {
+                HStack(spacing: 12) {
+                    if let data = session.avatar, let image = UIImage(data: data) {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: 44, height: 44)
+                            .clipShape(Circle())
+                    } else {
+                        Image(systemName: "person.crop.circle.fill")
+                            .font(.system(size: 44))
+                            .foregroundStyle(.tertiary)
+                    }
+                    PhotosPicker(selection: $photoItem, matching: .images) {
+                        Label("选择新头像", systemImage: "photo.on.rectangle.angled")
+                    }
+                    .onChange(of: photoItem) { item in
+                        Task {
+                            guard let data = try? await item?.loadTransferable(type: Data.self) else { return }
+                            let url = FileManager.default.temporaryDirectory.appendingPathComponent("avatar_upload.jpg")
+                            try? data.write(to: url)
+                            busy = true
+                            message = nil
+                            do {
+                                let text = try await HCMDOMService.shared.uploadAvatar(fileURL: url)
+                                await session.loadAvatar()
+                                ok = "头像已提交"
+                                if !text.isEmpty { message = text }
+                            } catch {
+                                message = error.localizedDescription
+                            }
+                            busy = false
+                        }
+                    }
+                }
             }
             Section("修改邮箱") {
                 TextField("新邮箱地址", text: $mail)

@@ -261,6 +261,12 @@ final class HCMClient {
         if let refresh = refreshClearance { _ = await refresh() }
     }
 
+    func recover() async { await recoverClearance() }
+
+    func decodePublic(_ data: Data, action: String) throws -> Any {
+        try unwrap(data: data, action: action)
+    }
+
     @discardableResult
     func postForm(_ path: String, body: String) async throws -> Data {
         var req = URLRequest(url: URL(string: Self.host + path)!)
@@ -278,6 +284,24 @@ final class HCMClient {
             return retry
         }
         return data
+    }
+
+    /// Native URLSession call with the transfer envelope (no web engine).
+    func callNative(_ action: String, _ params: [String: Any] = [:]) async throws -> (Int, String) {
+        var merged = params
+        merged["api_name"] = action
+        let body = try JSONSerialization.data(withJSONObject: HCMCrypto.encode(params: merged, dynamicKey: dynamicKey))
+        let modelQuery = (merged["model"] as? String).map { "&model=\($0)" } ?? ""
+        var req = URLRequest(url: URL(string: Self.host + "/hcm/api/" + action + "?app_type=service" + modelQuery)!)
+        req.httpMethod = "POST"
+        req.httpBody = body
+        req.setValue("application/json;charset=UTF-8", forHTTPHeaderField: "Content-Type")
+        req.setValue(Self.host + "/hcm/v/", forHTTPHeaderField: "Referer")
+        if let ua = userAgent { req.setValue(ua, forHTTPHeaderField: "User-Agent") }
+        let (data, response) = try await session.data(for: req)
+        persistCookies()
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        return (status, String(data: data, encoding: .utf8) ?? "")
     }
 
     func callRaw(_ action: String, _ params: [String: Any] = [:]) async throws -> (Int, String) {

@@ -120,6 +120,32 @@ final class HCMSession: ObservableObject {
                     HCMClient.dump("raw_\(action)", ["status": status, "text": String(text.prefix(1500))])
                 }
             }
+            if let cn = obj["callnative"] as? [String: Any], let action = cn["action"] as? String {
+                let params = cn["params"] as? [String: Any] ?? [:]
+                if let (status, text) = try? await client.callNative(action, params) {
+                    HCMClient.dump("native_\(action)", ["status": status, "text": String(text.prefix(600))])
+                }
+            }
+            if let pu = obj["punch"] as? [String: Any] {
+                let fw = pu["fieldwork"] as? Bool ?? true
+                let reason = pu["reason"] as? String ?? "打卡"
+                let lat = pu["lat"] as? Double ?? 28.147093
+                let lng = pu["lng"] as? Double ?? 113.065510
+                var info: [String: Any] = [
+                    "employee_id": employeeID,
+                    "date": { () -> String in let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f.string(from: Date()) }(),
+                    "sign_type": fw ? "fieldwork" : "punchin",
+                    "latitude": lat, "longitude": lng,
+                    "geo_location": "长沙南站", "address": "长沙南站",
+                ]
+                if fw { info["remark"] = reason; info["reason"] = reason }
+                do {
+                    _ = try await HCMModelService.shared.signInSubmit(info: info)
+                    HCMClient.dump("punch_result", ["ok": true, "text": "API submitted"])
+                } catch {
+                    HCMClient.dump("punch_result", ["ok": false, "error": error.localizedDescription])
+                }
+            }
             if let nav = obj["nav"] as? String {
                 await engine.navigateAndCapture(nav)
                 HCMClient.dump("captured_requests", ["cap": await engine.capturedRequests()])

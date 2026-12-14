@@ -100,14 +100,20 @@ final class HCMModelService {
 
     func signInSubmit(info: [String: Any]) async throws -> Any {
         var last: Error = HCMError.badResponse
-        for action in ["time.sign.in.create", "time.sign.in.submit", "attend.signin.create"] {
-            do {
-                return try await client.call(action, ["model": "TimeSignIn", "info": info])
-            } catch let error as HCMError {
-                last = error
-                if case .badResponse = error { continue }
-                if case .blocked = error { continue }
-                throw error
+        for action in ["time.sign.in.create", "hcm.model.create", "time.sign.in.submit", "attend.signin.create"] {
+            for attempt in 0..<3 {
+                await client.syncCookies?()
+                let (status, text) = try await client.callNative(action, ["model": "TimeSignIn", "info": info])
+                if status == 200 {
+                    return try client.decodePublic(Data(text.utf8), action: action)
+                }
+                if status == 412 {
+                    last = HCMError.blocked
+                    await client.recover()
+                    continue
+                }
+                last = HCMError.server(String(text.prefix(120)))
+                break
             }
         }
         throw last
@@ -162,6 +168,34 @@ final class HCMModelService {
             }
         }
         return out
+    }
+
+    struct Place: Identifiable {
+        let id = UUID()
+        let name: String
+        let address: String
+        let lat: Double
+        let lng: Double
+    }
+
+    func searchPlaces(keyword: String) async throws -> [Place] {
+        let auth = try await client.fetchAuth()
+        let setting = (auth["company_setting"] as? [String: Any]) ?? [:]
+        let map = (setting["MAP_SERVICE_CONFIG"] as? [String: Any]) ?? [:]
+        let base = (map["base_setting"] as? [String: Any]) ?? [:]
+        guard let key = base["amap_key"] as? String, !key.isEmpty else { throw HCMError.badResponse }
+        let kw = keyword.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? keyword
+        let url = "https://restapi.amap.com/v3/place/text?keywords=\(kw)&key=\(key)&offset=8"
+        let (data, _) = try await URLSession.shared.data(from: URL(string: url)!)
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let pois = obj["pois"] as? [[String: Any]] else { throw HCMError.badResponse }
+        return pois.compactMap { p in
+            guard let name = p["name"] as? String,
+                  let loc = p["location"] as? String else { return nil }
+            let parts = loc.split(separator: ",")
+            guard parts.count == 2, let lng = Double(parts[0]), let lat = Double(parts[1]) else { return nil }
+            return Place(name: name, address: p["address"] as? String ?? "", lat: lat, lng: lng)
+        }
     }
 
     func shift(date: String, employeeID: Int) async throws -> [String: Any] {

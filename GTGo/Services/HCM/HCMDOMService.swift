@@ -113,12 +113,12 @@ extension HCMDOMService {
         var raw: String = ""
     }
 
-    func punchState(fieldwork: Bool) async throws -> PunchState {
+    func punchState(fieldwork: Bool, preJS: String? = nil) async throws -> PunchState {
         let url = HCMClient.host + "/hcm/v/#/common_model_nav/info?model=" + Self.hb5("TimeSignIn")
             + "&nav_state=" + Self.hb5("vue") + "&c_model=" + Self.hb5("TimeSignIn")
             + "&meta_state=" + Self.hb5("fieldwork_vue") + "&caption=" + Self.hb5("外勤")
             + "&key=" + Self.hb5("time_field_in") + "&base_object_str=" + Self.hb5("time.sign.in")
-        let preJS = fieldwork ? nil : """
+        let tabJS = fieldwork ? nil : """
         (function(){
           var els = Array.from(document.querySelectorAll('div,span,li,a,button'));
           var tab = els.find(function(el){ return el.children.length === 0 && (el.innerText || '').trim() === '打卡'; });
@@ -126,6 +126,14 @@ extension HCMDOMService {
           return 'notab';
         })()
         """
+        let combinedPre: String? = {
+            switch (preJS, tabJS) {
+            case let (p?, t?): return p + "\n" + t
+            case let (p?, nil): return p
+            case let (nil, t?): return t
+            default: return nil
+            }
+        }()
         let js = """
         (function(){
           var t = (document.body.innerText || '').split('\\n').map(function(s){return s.trim();}).filter(Boolean);
@@ -142,7 +150,7 @@ extension HCMDOMService {
           return JSON.stringify({addr:addr, banner:banner, can:can, head:t.slice(0,6).join(' | ')});
         })()
         """
-        var out = try await engine.extractDOM(url: url, waitTokens: ["市"], js: js, timeout: 18, preJS: preJS)
+        var out = try await engine.extractDOM(url: url, waitTokens: ["市"], js: js, timeout: 18, preJS: combinedPre)
         if let obj = try? JSONSerialization.jsonObject(with: Data(out.utf8)) as? [String: Any],
            (obj["addr"] as? String ?? "").isEmpty {
             try? await Task.sleep(nanoseconds: 4_000_000_000)
@@ -157,8 +165,12 @@ extension HCMDOMService {
         return st
     }
 
-    func submitPunch(fieldwork: Bool, reason: String) async throws -> String {
+    func submitPunch(fieldwork: Bool, reason: String, latitude: Double? = nil, longitude: Double? = nil) async throws -> String {
+        // Inject the chosen coordinates at document start so the site
+        // resolves and submits exactly that place.
+        await engine.setGeolocationOverride(latitude: latitude, longitude: longitude)
         _ = try? await punchState(fieldwork: fieldwork)
+        await engine.setGeolocationOverride(latitude: nil, longitude: nil)
         if fieldwork {
             let js = """
             (function(){
@@ -181,4 +193,113 @@ extension HCMDOMService {
         let out = try await engine.eval("(document.body.innerText || '').slice(0, 400)")
         return (out as? String) ?? ""
     }
+}
+
+extension HCMDOMService {
+    struct ApplyField: Identifiable {
+        let id: Int
+        let label: String
+        let placeholder: String
+        let tag: String
+    }
+
+    struct ApplyForm {
+        var fields: [ApplyField] = []
+        var submitText: String = "提交"
+        var title: String = ""
+    }
+
+    /// Open the site's apply form by clicking the day-detail link, then read
+    /// its fields so we can render a native form.
+    func openApply(kind: String) async throws -> ApplyForm {
+        let link = kind == "leave" ? "请假申请" : (kind == "trip" ? "出差申请" : "补签申请")
+        let js = """
+        (function(){
+          var items = Array.from(document.querySelectorAll('input,textarea,select'));
+          var fields = items.map(function(el, i){
+            var wrap = el.closest('.el-form-item') || el.parentElement;
+            var lab = wrap ? (wrap.querySelector('.el-form-item__label') || {}).innerText : '';
+            return { id: i, label: (lab || '').trim(), ph: el.placeholder || '', tag: el.tagName.toLowerCase() };
+          }).filter(function(f){ return f.tag !== 'hidden'; });
+          var btn = Array.from(document.querySelectorAll('button')).find(function(b){ return /提交|保存|确定/.test(b.innerText || ''); });
+          return JSON.stringify({ fields: fields, submit: btn ? (btn.innerText || '').trim() : '提交', title: document.title || '' });
+        })()
+        """
+        let out = try await engine.clickAndExtract(clickText: link, waitTokens: ["提交", "保存", "确定"], js: js)
+        guard let obj = try? JSONSerialization.jsonObject(with: Data(out.utf8)) as? [String: Any],
+              let raw = obj["fields"] as? [[String: Any]] else { throw HCMError.badResponse }
+        var form = ApplyForm()
+        form.submitText = obj["submit"] as? String ?? "提交"
+        form.title = obj["title"] as? String ?? ""
+        form.fields = raw.compactMap { f in
+            guard let id = f["id"] as? Int else { return nil }
+            return ApplyField(id: id, label: f["label"] as? String ?? "", placeholder: f["ph"] as? String ?? "", tag: f["tag"] as? String ?? "input")
+        }
+        return form
+    }
+
+    func submitApply(values: [String], submitText: String) async throws -> String {
+        let js = """
+        (function(){
+          var items = Array.from(document.querySelectorAll('input,textarea,select'));
+          var vals = \(HCMSession.jsStringPublic(values.joined(separator: "\\u{1}")));
+          var parts = vals.split('\\u{1}');
+          for (var i=0; i<items.length && i<parts.length; i++) {
+            var el = items[i];
+            if (el.type === 'hidden' || el.type === 'file') continue;
+            el.value = parts[i];
+            el.dispatchEvent(new Event('input', {bubbles:true}));
+            el.dispatchEvent(new Event('change', {bubbles:true}));
+          }
+          var btn = Array.from(document.querySelectorAll('button')).find(function(b){ return (b.innerText || '').trim() === \(HCMSession.jsStringPublic(submitText)); });
+          if (!btn) btn = Array.from(document.querySelectorAll('button')).find(function(b){ return /提交|保存|确定/.test(b.innerText || ''); });
+          if (!btn) return 'nobutton';
+          btn.click();
+          return 'clicked';
+        })()
+        """
+        _ = try await engine.eval(js)
+        try? await Task.sleep(nanoseconds: 4_000_000_000)
+        return ((try? await engine.eval("(document.body.innerText || '').slice(0, 300)")) as? String) ?? ""
+    }
+
+    /// Upload avatar through the site's own profile page file input.
+    func uploadAvatar(fileURL: URL) async throws -> String {
+        let b64 = (try? Data(contentsOf: fileURL))?.base64EncodedString() ?? ""
+        guard !b64.isEmpty else { throw HCMError.badResponse }
+        let url = HCMClient.host + "/hcm/v/#/common_model_nav/info?model=" + Self.hb5("Employee")
+            + "&nav_state=" + Self.hb5("vue") + "&c_model=" + Self.hb5("Employee")
+            + "&meta_state=" + Self.hb5("info_vue") + "&caption=" + Self.hb5("我的资料")
+        let preJS = """
+        (function(){
+          var b64 = \(Self.hb5JSString(b64));
+          var bin = atob(b64);
+          var arr = new Uint8Array(bin.length);
+          for (var i=0;i<bin.length;i++) arr[i] = bin.charCodeAt(i);
+          var file = new File([arr], 'avatar.jpg', {type:'image/jpeg'});
+          var f = document.querySelector('input[type=file]');
+          if (!f) {
+            var els = Array.from(document.querySelectorAll('div,span,img,button'));
+            var t = els.find(function(el){ return /头像|修改头像/.test((el.innerText || '').trim()) && el.children.length <= 2; });
+            if (t) t.click();
+            f = document.querySelector('input[type=file]');
+          }
+          if (!f) return 'noinput';
+          var dt = new DataTransfer();
+          dt.items.add(file);
+          f.files = dt.files;
+          f.dispatchEvent(new Event('change', {bubbles:true}));
+          return 'injected';
+        })()
+        """
+        _ = try await engine.extractDOM(url: url, waitTokens: ["保存", "提交", "我的资料"], js: "document.title || ''", timeout: 30, preJS: preJS)
+        try? await Task.sleep(nanoseconds: 3_000_000_000)
+        _ = try? await engine.eval("(function(){var b=Array.from(document.querySelectorAll('button')).find(function(x){return /保存|提交|确定/.test(x.innerText||'');});if(b){b.click();return 'saved';}return 'nobutton';})()")
+        try? await Task.sleep(nanoseconds: 3_000_000_000)
+        return ((try? await engine.eval("(document.body.innerText || '').slice(0, 200)")) as? String) ?? ""
+    }
+}
+
+extension HCMDOMService {
+    static func hb5JSString(_ s: String) -> String { HCMWebEngine.jsString(s) }
 }
