@@ -189,10 +189,8 @@ struct HCMCalendarView: View {
     private func load() async {
         isLoading = true
         error = nil
-        let comps = calendar.dateComponents([.year, .month], from: month)
-        let first = String(format: "%04d-%02d-01", comps.year!, comps.month!)
         do {
-            cal = try await HCMDOMService.shared.calendar(date: first)
+            cal = try await HCMDOMService.shared.calendar(date: todayKey)
         } catch {
             self.error = error.localizedDescription
         }

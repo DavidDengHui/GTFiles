@@ -53,7 +53,11 @@ final class HCMDOMService {
             for (var i=0; i<seg.length; i++) {
               var d = seg[i];
               if (d === '今') { days.push({d:'today', s:seg[i+1]||''}); i++; }
-              else if (/^\\d{1,2}$/.test(d)) { days.push({d:d, s:seg[i+1]||''}); i++; }
+              else if (/^\\d{1,2}$/.test(d)) {
+                var n = seg[i+1];
+                if (n && !/^\\d{1,2}$/.test(n) && n !== '今') { days.push({d:d, s:n}); i++; }
+                else { days.push({d:d, s:''}); }
+              }
             }
           }
           var punches = [];
@@ -77,7 +81,21 @@ final class HCMDOMService {
         })()
         """
         let out = try await engine.extractDOM(url: url, waitToken: "今日考勤", js: js)
-        guard let obj = try? JSONSerialization.jsonObject(with: Data(out.utf8)) as? [String: Any] else { throw HCMError.badResponse }
+        guard var obj = try? JSONSerialization.jsonObject(with: Data(out.utf8)) as? [String: Any] else { throw HCMError.badResponse }
+        // The panel's custom date drives both the today card and the month
+        // grid; fetch the month grid from the first-of-month page and merge.
+        let comps = Calendar.current.dateComponents([.year, .month], from: Date())
+        let first = String(format: "%04d-%02d-01", comps.year!, comps.month!)
+        if first != date {
+            let monthURL = HCMClient.host + "/hcm/v/#/common_model_panel?model=" + Self.hb5("AttendCalendarStatistics")
+                + "&meta_state=" + Self.hb5("daily_report")
+                + "&custom_params=" + Self.hb5("{\"date\":\"\(first)\"}")
+            if let mout = try? await engine.extractDOM(url: monthURL, waitToken: "今日考勤", js: js),
+               let mobj = try? JSONSerialization.jsonObject(with: Data(mout.utf8)) as? [String: Any],
+               let days = mobj["days"] as? [[String: Any]], !days.isEmpty {
+                obj["days"] = days
+            }
+        }
         return obj
     }
 }

@@ -93,6 +93,10 @@ final class GTGoUITests: XCTestCase {
     }
 
     func testAttendanceFeatureScreensOpen() throws {
+        let spring = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        if spring.buttons["使用App时允许"].waitForExistence(timeout: 3) {
+            spring.buttons["使用App时允许"].tap()
+        }
         launch(screen: "attendance")
         if !app.buttons["退出登录"].waitForExistence(timeout: 20) {
             guard let pwd = ProcessInfo.processInfo.environment["GT_PWD"], !pwd.isEmpty else {

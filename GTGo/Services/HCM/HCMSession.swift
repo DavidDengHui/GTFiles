@@ -105,6 +105,7 @@ final class HCMSession: ObservableObject {
                     let key = await engine.rsaPublicKey() ?? ""
                     let ok = try await HCMPasswordLogin.login(mobile: m, password: pw, publicKeyBase64: key)
                     HCMClient.dump("pwdlogin_result", ["ok": ok])
+                    if ok { _ = await restoreSession() }
                 } catch {
                     HCMClient.dump("pwdlogin_result", ["ok": false, "error": error.localizedDescription])
                 }
@@ -206,10 +207,12 @@ final class HCMSession: ObservableObject {
     }
 
     func prepareLogin() async {
+        guard phase != .ready else { return }
         phase = .login
         busy = true
         message = nil
         await engine.loadLogin()
+        guard phase != .ready else { busy = false; return }
         await loadCaptcha()
         busy = false
     }
