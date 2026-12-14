@@ -7,7 +7,7 @@ import UIKit
 /// SwiftUI and every data call goes through HCMClient/URLSession.
 /// The web view keeps its natural UA: overriding it makes the challenge fail.
 @MainActor
-final class HCMWebEngine: NSObject, WKNavigationDelegate {
+final class HCMWebEngine: NSObject, WKNavigationDelegate, WKUIDelegate {
     let webView: WKWebView
 
     override init() {
@@ -17,6 +17,7 @@ final class HCMWebEngine: NSObject, WKNavigationDelegate {
         webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 402, height: 874), configuration: cfg)
         super.init()
         webView.navigationDelegate = self
+        webView.uiDelegate = self
         webView.isOpaque = false
         webView.backgroundColor = .clear
         webView.scrollView.isScrollEnabled = false
@@ -270,6 +271,10 @@ final class HCMWebEngine: NSObject, WKNavigationDelegate {
     private let gate = APIGate()
     private var captureInstalled = false
 
+    func webView(_ webView: WKWebView, requestGeolocationPermissionFor origin: WKSecurityOrigin, initiatedBy frame: WKFrameInfo, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        decisionHandler(.grant)
+    }
+
     func installCapture() {
         guard !captureInstalled else { return }
         captureInstalled = true
@@ -295,12 +300,21 @@ final class HCMWebEngine: NSObject, WKNavigationDelegate {
 
     /// Load a real feature page and run an extraction script once rendered.
     func extractDOM(url: String, waitToken: String, js: String, timeout: TimeInterval = 40) async throws -> String {
+        try await extractDOM(url: url, waitTokens: [waitToken], js: js, timeout: timeout)
+    }
+
+    func extractDOM(url: String, waitTokens: [String], js: String, timeout: TimeInterval = 40, preJS: String? = nil) async throws -> String {
         installCapture()
         webView.load(URLRequest(url: URL(string: url)!))
+        if let preJS {
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            _ = try? await eval(preJS)
+        }
         let deadline = Date().addingTimeInterval(timeout)
+        let checks = waitTokens.map { "document.body.innerText.indexOf(\(Self.jsString($0))) >= 0" }.joined(separator: " || ")
         while Date() < deadline {
             try? await Task.sleep(nanoseconds: 700_000_000)
-            if let ready = try? await eval("document.body && document.body.innerText.indexOf(\(Self.jsString(waitToken))) >= 0") as? Bool, ready {
+            if let ready = try? await eval("document.body && (\(checks))") as? Bool, ready {
                 if let out = try await eval(js) as? String { return out }
             }
         }

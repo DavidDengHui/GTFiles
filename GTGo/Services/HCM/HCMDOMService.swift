@@ -32,7 +32,7 @@ final class HCMDOMService {
           }));
         })()
         """
-        let out = try await engine.extractDOM(url: listURL(model: model, metaState: metaState, advance: advance), waitToken: model, js: js)
+        let out = try await engine.extractDOM(url: listURL(model: model, metaState: metaState, advance: advance), waitTokens: ["查看流程", "暂无", "没有找到", "审批"], js: js)
         guard let rows = try? JSONSerialization.jsonObject(with: Data(out.utf8)) as? [[String]] else { throw HCMError.badResponse }
         return rows
     }
@@ -44,7 +44,12 @@ final class HCMDOMService {
         let js = """
         (function(){
           var t = (document.body.innerText || '').split('\\n').map(function(s){return s.trim();}).filter(Boolean);
-          function after(key, n){ var i = t.indexOf(key); return i < 0 ? [] : t.slice(i+1, i+1+n); }
+          function between(a, b){
+            var i = t.indexOf(a), j = b ? t.indexOf(b) : t.length;
+            if (i < 0) return [];
+            if (j < 0 || j <= i) j = t.length;
+            return t.slice(i+1, j).filter(function(s){ return s !== '没有找到相应的数据'; });
+          }
           var days = [];
           var start = t.indexOf('六');
           var end = t.indexOf('今日考勤');
@@ -71,12 +76,12 @@ final class HCMDOMService {
           return JSON.stringify({
             month: t[0] || '',
             days: days,
-            today: after('今日考勤', 2),
-            shift: after('今日排班', 2),
+            today: between('今日考勤', '今日排班'),
+            shift: between('今日排班', '打卡记录'),
             punches: punches,
-            leave: after('休假记录', 3).filter(function(s){return s !== '请假申请';}),
-            trip: after('出差记录', 3).filter(function(s){return s !== '出差申请';}),
-            overtime: after('加班记录', 2)
+            leave: between('休假记录', '出差记录').filter(function(s){return s !== '请假申请';}),
+            trip: between('出差记录', '加班记录').filter(function(s){return s !== '出差申请';}),
+            overtime: between('加班记录', '刷新')
           });
         })()
         """
@@ -97,5 +102,83 @@ final class HCMDOMService {
             }
         }
         return obj
+    }
+}
+
+extension HCMDOMService {
+    struct PunchState {
+        var address: String = ""
+        var banner: String = ""
+        var canSubmit: Bool = false
+        var raw: String = ""
+    }
+
+    func punchState(fieldwork: Bool) async throws -> PunchState {
+        let url = HCMClient.host + "/hcm/v/#/common_model_nav/info?model=" + Self.hb5("TimeSignIn")
+            + "&nav_state=" + Self.hb5("vue") + "&c_model=" + Self.hb5("TimeSignIn")
+            + "&meta_state=" + Self.hb5("fieldwork_vue") + "&caption=" + Self.hb5("外勤")
+            + "&key=" + Self.hb5("time_field_in") + "&base_object_str=" + Self.hb5("time.sign.in")
+        let preJS = fieldwork ? nil : """
+        (function(){
+          var els = Array.from(document.querySelectorAll('div,span,li,a,button'));
+          var tab = els.find(function(el){ return el.children.length === 0 && (el.innerText || '').trim() === '打卡'; });
+          if (tab) { tab.click(); return 'clicked'; }
+          return 'notab';
+        })()
+        """
+        let js = """
+        (function(){
+          var t = (document.body.innerText || '').split('\\n').map(function(s){return s.trim();}).filter(Boolean);
+          var addr = '';
+          for (var i=0;i<t.length;i++) {
+            if (/省|市|区|县|街道|路|号/.test(t[i]) && t[i].length > 6 && t[i].indexOf('邓晖') < 0) { addr = t[i]; break; }
+          }
+          var banner = '';
+          var al = document.querySelector('.el-alert__title, .el-alert, [class*=tips]');
+          if (al) banner = (al.innerText || '').trim();
+          var btn = document.querySelector('.punch-button') || document.querySelector('.el-button--primary');
+          var can = false;
+          if (btn) can = !/cannotsubmit|is-disabled/.test(btn.className || '');
+          return JSON.stringify({addr:addr, banner:banner, can:can, head:t.slice(0,6).join(' | ')});
+        })()
+        """
+        var out = try await engine.extractDOM(url: url, waitTokens: ["市"], js: js, timeout: 18, preJS: preJS)
+        if let obj = try? JSONSerialization.jsonObject(with: Data(out.utf8)) as? [String: Any],
+           (obj["addr"] as? String ?? "").isEmpty {
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            out = (try? await engine.eval(js)) as? String ?? out
+        }
+        guard let obj = try? JSONSerialization.jsonObject(with: Data(out.utf8)) as? [String: Any] else { throw HCMError.badResponse }
+        var st = PunchState()
+        st.address = obj["addr"] as? String ?? ""
+        st.banner = obj["banner"] as? String ?? ""
+        st.canSubmit = obj["can"] as? Bool ?? false
+        st.raw = obj["head"] as? String ?? ""
+        return st
+    }
+
+    func submitPunch(fieldwork: Bool, reason: String) async throws -> String {
+        _ = try? await punchState(fieldwork: fieldwork)
+        if fieldwork {
+            let js = """
+            (function(){
+              var ta = document.querySelector('textarea.el-textarea__inner');
+              if (ta) {
+                ta.value = \(HCMSession.jsStringPublic(reason));
+                ta.dispatchEvent(new Event('input', {bubbles:true}));
+              }
+              var btn = document.querySelector('.el-button--primary');
+              if (!btn) return 'nobutton';
+              btn.click();
+              return 'clicked';
+            })()
+            """
+            _ = try await engine.eval(js)
+        } else {
+            _ = try await engine.eval("(function(){var b=document.querySelector('.el-button--primary');if(!b)return 'nobutton';b.click();return 'clicked';})()")
+        }
+        try? await Task.sleep(nanoseconds: 4_000_000_000)
+        let out = try await engine.eval("(document.body.innerText || '').slice(0, 400)")
+        return (out as? String) ?? ""
     }
 }

@@ -306,8 +306,22 @@ final class HCMClient {
 
     // MARK: - Account
 
+    /// get_auth is reliably served to native clients; use URLSession so session
+    /// restore works before the hidden engine has loaded a page.
+    func getNative(_ path: String) async throws -> Any {
+        var req = URLRequest(url: URL(string: Self.host + "/hcm/api/" + path)!)
+        req.setValue("application/json, text/plain, */*", forHTTPHeaderField: "Accept")
+        req.setValue(Self.host + "/hcm/v/", forHTTPHeaderField: "Referer")
+        if let ua = userAgent { req.setValue(ua, forHTTPHeaderField: "User-Agent") }
+        let (data, response) = try await session.data(for: req)
+        persistCookies()
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 412 { throw HCMError.blocked }
+        return try unwrap(data: data, action: path)
+    }
+
     func fetchAuth() async throws -> [String: Any] {
-        let value = try await get("auth/get_auth?app_type=service&v=\(Int(Date().timeIntervalSince1970))")
+        let value = try await getNative("auth/get_auth?app_type=service&v=\(Int(Date().timeIntervalSince1970))")
         guard let dict = value as? [String: Any] else { throw HCMError.badResponse }
         return dict
     }

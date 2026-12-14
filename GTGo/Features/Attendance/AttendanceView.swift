@@ -42,6 +42,7 @@ struct AttendanceView: View {
         case "sign": HCMSignInView(fieldwork: false)
         case "fieldwork": HCMSignInView(fieldwork: true)
         case "password": HCMPasswordView()
+        case "account": HCMAccountView()
         default: HCMModelListView(feature: HCMFeature(rawValue: route) ?? .unusual)
         }
     }
@@ -49,7 +50,7 @@ struct AttendanceView: View {
     private func applyDebugRoute() {
         #if DEBUG
         guard let screen = ProcessInfo.processInfo.environment["GT_DEMO_SCREEN"] else { return }
-        let map = ["hcmCalendar": "calendar", "hcmSign": "sign", "hcmFieldwork": "fieldwork", "hcmPassword": "password", "hcmUnusual": "unusual", "hcmConfirm": "confirm"]
+        let map = ["hcmCalendar": "calendar", "hcmSign": "sign", "hcmFieldwork": "fieldwork", "hcmPassword": "password", "hcmUnusual": "unusual", "hcmConfirm": "confirm", "hcmLeave": "leave", "hcmTrip": "trip", "hcmAccount": "account"]
         if let route = map[screen] {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { debugPath = [route] }
         }

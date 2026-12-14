@@ -241,7 +241,7 @@ struct RootView: View {
                 model.shareLatestChat()
             case "latestChatImage":
                 model.previewLatestChatImage()
-            case "attendance", "hcmCalendar", "hcmSign", "hcmFieldwork", "hcmPassword", "hcmUnusual", "hcmConfirm":
+            case "attendance", "hcmCalendar", "hcmSign", "hcmFieldwork", "hcmPassword", "hcmUnusual", "hcmConfirm", "hcmLeave", "hcmTrip", "hcmAccount":
                 selectedTab = 1
             default:
                 break

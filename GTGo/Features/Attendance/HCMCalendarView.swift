@@ -7,6 +7,7 @@ struct HCMCalendarView: View {
     @State private var isLoading = true
     @State private var error: String?
     @State private var selectedDay: String?
+    @State private var dayCal: [String: Any] = [:]
 
     private let calendar = Calendar.current
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
@@ -100,7 +101,13 @@ struct HCMCalendarView: View {
     private func dayCell(_ day: String) -> some View {
         let status = statusByDay[day]
         let isToday = day == todayKey
-        return VStack(spacing: 2) {
+        let isSelected = day == (selectedDay ?? todayKey)
+        return Button {
+            guard !day.isEmpty else { return }
+            selectedDay = day
+            Task { await loadDay(day) }
+        } label: {
+            VStack(spacing: 2) {
             Text(day.isEmpty ? " " : String(day.suffix(2)))
                 .font(.footnote.monospacedDigit())
                 .foregroundStyle(day.isEmpty ? .clear : (isToday ? Theme.accent : .primary))
@@ -109,9 +116,12 @@ struct HCMCalendarView: View {
                 .foregroundStyle(color(status))
                 .lineLimit(1)
         }
-        .frame(maxWidth: .infinity)
-        .frame(height: 40)
-        .background(isToday ? Theme.accent.opacity(0.1) : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .frame(maxWidth: .infinity)
+            .frame(height: 40)
+            .background(isSelected ? Theme.accent.opacity(0.15) : (isToday ? Theme.accent.opacity(0.08) : Color.clear), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .disabled(day.isEmpty)
     }
 
     private func color(_ status: String?) -> Color {
@@ -124,10 +134,11 @@ struct HCMCalendarView: View {
     }
 
     private var shiftCard: some View {
-        let today = (cal["today"] as? [String]) ?? []
-        let shift = (cal["shift"] as? [String]) ?? []
+        let source = dayCal.isEmpty ? cal : dayCal
+        let today = (source["today"] as? [String]) ?? []
+        let shift = (source["shift"] as? [String]) ?? []
         return VStack(alignment: .leading, spacing: 6) {
-            Text("今日考勤 · \(todayKey)")
+            Text("考勤详情 · \(selectedDay ?? todayKey)")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
             LabeledContent("打卡时间段", value: today.first ?? "—").font(.footnote)
@@ -142,7 +153,8 @@ struct HCMCalendarView: View {
     }
 
     private var recordsSection: some View {
-        let punches = (cal["punches"] as? [[String: Any]]) ?? []
+        let source = dayCal.isEmpty ? cal : dayCal
+        let punches = (source["punches"] as? [[String: Any]]) ?? []
         return VStack(alignment: .leading, spacing: 8) {
             Text("打卡记录").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             if punches.isEmpty {
@@ -158,7 +170,7 @@ struct HCMCalendarView: View {
                 }
             }
             ForEach(["leave", "trip", "overtime"], id: \.self) { key in
-                let items = (cal[key] as? [String]) ?? []
+                let items = (source[key] as? [String]) ?? []
                 let title = key == "leave" ? "休假记录" : (key == "trip" ? "出差记录" : "加班记录")
                 Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 if items.isEmpty || items.first?.contains("没有找到") == true {
@@ -191,6 +203,18 @@ struct HCMCalendarView: View {
         error = nil
         do {
             cal = try await HCMDOMService.shared.calendar(date: todayKey)
+            dayCal = cal
+        } catch {
+            self.error = error.localizedDescription
+        }
+        isLoading = false
+    }
+
+    private func loadDay(_ day: String) async {
+        isLoading = true
+        error = nil
+        do {
+            dayCal = try await HCMDOMService.shared.calendar(date: day)
         } catch {
             self.error = error.localizedDescription
         }

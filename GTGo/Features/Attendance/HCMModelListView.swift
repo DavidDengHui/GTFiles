@@ -57,6 +57,12 @@ struct HCMModelListView: View {
                 advance = "{\"u_month\":\"\(f.string(from: Date()))\"}"
             }
             rows = try await HCMDOMService.shared.listRows(model: feature.model, metaState: feature.metaState ?? "personal", advance: advance)
+            if rows.isEmpty && feature.monthFilter {
+                let prev = Calendar.current.date(byAdding: .month, value: -1, to: Date()) ?? Date()
+                let f2 = DateFormatter()
+                f2.dateFormat = "yyyy-MM"
+                rows = try await HCMDOMService.shared.listRows(model: feature.model, metaState: feature.metaState ?? "personal", advance: "{\"u_month\":\"\(f2.string(from: prev))\"}")
+            }
         } catch {
             self.error = error.localizedDescription
         }

@@ -101,6 +101,8 @@ final class HCMSession: ObservableObject {
             }
             if let pl = obj["pwdlogin"] as? [String: String],
                let m = pl["mobile"], let pw = pl["password"] {
+                mobile = m
+                UserDefaults.standard.set(m, forKey: "hcm.mobile")
                 do {
                     let key = await engine.rsaPublicKey() ?? ""
                     let ok = try await HCMPasswordLogin.login(mobile: m, password: pw, publicKeyBase64: key)
@@ -388,4 +390,8 @@ final class HCMSession: ObservableObject {
     func call(_ action: String, _ params: [String: Any] = [:]) async throws -> Any {
         try await client.call(action, params)
     }
+}
+
+extension HCMSession {
+    static func jsStringPublic(_ s: String) -> String { HCMWebEngine.jsString(s) }
 }

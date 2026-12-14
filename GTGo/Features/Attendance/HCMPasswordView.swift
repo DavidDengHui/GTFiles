@@ -13,12 +13,13 @@ struct HCMPasswordView: View {
     @State private var confirmPwd = ""
     @State private var busy = false
     @State private var message: String?
+    @State private var statusText = "查询中…"
 
     var body: some View {
         List {
             Section {
                 LabeledContent("账户", value: session.mobile)
-                LabeledContent("二级密码", value: hasPassword.map { $0 ? "已设置" : "未设置" } ?? "查询中…")
+                LabeledContent("二级密码", value: hasPassword.map { $0 ? "已设置" : "未设置" } ?? statusText)
             }
             switch step {
             case .status:
@@ -76,7 +77,12 @@ struct HCMPasswordView: View {
     }
 
     private func loadStatus() async {
-        hasPassword = ((try? await HCMClient.shared.call("second.password.has.password", [:])) as? Bool)
+        do {
+            hasPassword = ((try await HCMClient.shared.call("second.password.has.password", [:])) as? Bool)
+            if hasPassword == nil { statusText = "接口未返回" }
+        } catch {
+            statusText = "查询失败（接口未开放）"
+        }
     }
 
     private func begin() async {
