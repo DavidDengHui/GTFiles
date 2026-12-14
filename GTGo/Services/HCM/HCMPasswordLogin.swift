@@ -18,12 +18,18 @@ enum HCMPasswordLogin {
             "env": "",
             "agreement": "agree",
         ]
-        let body = fields.map { "\($0.key)=\($0.value.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")" }
+        // form-urlencoded: '+' in base64 must be percent-escaped or the server
+        // reads it as a space and the RSA ciphertext is corrupted.
+        let formSafe = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+        let body = fields.map { "\($0.key)=\($0.value.addingPercentEncoding(withAllowedCharacters: formSafe) ?? "")" }
             .joined(separator: "&")
         // The RSA key pair is server-side, keyed by the hcm_login_key_id cookie
         // minted in the web engine; carry it into the native request.
         await client.syncCookies?()
         let response = try await client.postForm("/hcm/login?mode=PWD", body: body)
+        #if DEBUG
+        HCMClient.dump("pwd_response", ["body": String(data: response.prefix(1200), encoding: .utf8) ?? ""])
+        #endif
         if let html = String(data: response, encoding: .utf8), let tip = loginTip(from: html), !tip.isEmpty {
             throw HCMError.server(tip)
         }
