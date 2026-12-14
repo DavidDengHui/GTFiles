@@ -16,7 +16,13 @@ if [ -z "$VERSION" ] || [ -z "$BUILD" ]; then
   exit 1
 fi
 
-OUT="build/GTFiles-${VERSION}-${BUILD}.ipa"
+# 命名规则：GTFiles-标记-版本号-构建号.ipa（标记 beta / release）
+case "$VERSION" in
+  *-beta.*) MARKER="beta"; BASE="${VERSION%-beta.*}" ;;
+  *) MARKER="release"; BASE="$VERSION" ;;
+esac
+
+OUT="build/GTFiles-${MARKER}-${BASE}-${BUILD}.ipa"
 DERIVED="build/DerivedData"
 
 rm -rf "$DERIVED"
@@ -34,13 +40,12 @@ xattr -cr "$APP"
 STAGE="$(mktemp -d)"
 mkdir -p "$STAGE/Payload"
 cp -R "$APP" "$STAGE/Payload/"
-cp "$ROOT/GTFiles/Assets.xcassets/AppIcon.appiconset/AppIcon.png" "$STAGE/iTunesArtwork"
 
 mkdir -p build
 rm -f "$OUT"
 (
   cd "$STAGE"
-  COPYFILE_DISABLE=1 /usr/bin/zip -qry -X "$ROOT/$OUT" Payload iTunesArtwork
+  COPYFILE_DISABLE=1 /usr/bin/zip -qry -X "$ROOT/$OUT" Payload
 )
 rm -rf "$STAGE"
 
