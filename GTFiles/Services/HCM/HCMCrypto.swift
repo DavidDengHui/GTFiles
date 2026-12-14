@@ -8,7 +8,7 @@ enum HCMCrypto {
     static let key = Array("2e35f242a46d67eeb74aabc37d5e5d06".utf8)
     static let iv = Array("fedcba0987654321".utf8)
 
-    static func crypt(_ input: [UInt8], encrypt: Bool) -> [UInt8]? {
+    static func crypt(_ input: [UInt8], encrypt: Bool, key: [UInt8] = Self.key) -> [UInt8]? {
         let outCapacity = input.count + kCCBlockSizeAES128 * 2
         var out = [UInt8](repeating: 0, count: outCapacity)
         var moved = 0
@@ -26,22 +26,52 @@ enum HCMCrypto {
 
     static func encode(params: [String: Any]) throws -> [String: Any] {
         let json = try JSONSerialization.data(withJSONObject: params, options: [.sortedKeys])
-        let b64 = Array(json.base64EncodedString().utf8)
-        guard let cipher = crypt(b64, encrypt: true) else { throw HCMError.crypto }
+        let prefix = (0..<3).map { _ in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".randomElement()! }
         return [
-            "hcm_transfer_strategy": strategy,
-            "hcm_param": Data(cipher).base64EncodedString(),
+            "hcm_transfer_strategy": "base64",
+            "hcm_param": String(prefix) + json.base64EncodedString(),
         ]
     }
 
-    static func decode(body: [String: Any]) -> [String: Any]? {
-        guard let param = body["hcm_param"] as? String,
-              let cipher = Data(base64Encoded: param),
-              let plain = crypt([UInt8](cipher), encrypt: false),
-              let b64 = String(bytes: plain, encoding: .utf8),
-              let json = Data(base64Encoded: b64),
-              let obj = try? JSONSerialization.jsonObject(with: json) as? [String: Any]
-        else { return nil }
+    /// Server may answer with any transfer strategy; the base64 family carries
+    /// a 3-char random prefix, the "5" variants swap a/5 and a/! characters.
+    static func decode(body: [String: Any], dynamicKey: String? = nil) -> [String: Any]? {
+        guard let strategy = (body["hcm_transfer_strategy"] as? String)?.lowercased(),
+              var param = body["hcm_param"] as? String else { return nil }
+        var json: Data?
+        switch strategy {
+        case "ha", "aes", "ha4":
+            if let cipher = Data(base64Encoded: param),
+               let out = crypt([UInt8](cipher), encrypt: false),
+               let b64 = String(bytes: out, encoding: .utf8) {
+                json = Data(base64Encoded: b64)
+            }
+        case "ha5":
+            param = String(param.dropFirst(3))
+                .replacingOccurrences(of: "a", with: "5")
+                .replacingOccurrences(of: "!", with: "a")
+            if let cipher = Data(base64Encoded: param),
+               let out = crypt([UInt8](cipher), encrypt: false),
+               let b64 = String(bytes: out, encoding: .utf8) {
+                json = Data(base64Encoded: b64)
+            }
+        case "dynamic":
+            guard let key = dynamicKey,
+                  let cipher = Data(base64Encoded: String(param.dropFirst(3))
+                    .replacingOccurrences(of: "a", with: "5")
+                    .replacingOccurrences(of: "!", with: "a")),
+                  let out = crypt([UInt8](cipher), encrypt: false, key: Array(key.utf8)),
+                  let b64 = String(bytes: out, encoding: .utf8) else { return nil }
+            json = Data(base64Encoded: b64)
+        case "hb5":
+            let b64 = String(param.dropFirst(3))
+                .replacingOccurrences(of: "a", with: "5")
+                .replacingOccurrences(of: "!", with: "a")
+            json = Data(base64Encoded: b64)
+        default:
+            json = Data(base64Encoded: String(param.dropFirst(3)))
+        }
+        guard let json, let obj = try? JSONSerialization.jsonObject(with: json) as? [String: Any] else { return nil }
         return obj
     }
 }

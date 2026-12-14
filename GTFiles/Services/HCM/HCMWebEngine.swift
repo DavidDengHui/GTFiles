@@ -69,17 +69,42 @@ final class HCMWebEngine: NSObject, WKNavigationDelegate {
         attach()
         webView.load(URLRequest(url: URL(string: HCMClient.loginURL)!))
         _ = await wait(for: "!!document.getElementById('tel')", timeout: 30)
+        await syncUserAgent()
     }
 
-    /// Re-runs the challenge so a 412 from URLSession can be retried.
+    func syncUserAgent() async {
+        if let ua = try? await eval("navigator.userAgent") as? String, !ua.isEmpty {
+            HCMClient.shared.userAgent = ua
+            UserDefaults.standard.set(ua, forKey: "hcm.ua")
+        }
+    }
+
+    /// Re-runs the challenge so a 412 from URLSession can be retried. Cookies
+    /// are cleared first, otherwise no new challenge is issued and the stale
+    /// clearance would be copied again.
     func refreshClearance() async -> Bool {
         attach()
+        await withCheckedContinuation { cont in
+            webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
+                let group = DispatchGroup()
+                for cookie in cookies where cookie.domain.contains("hcmcloud.cn") && Self.isClearanceCookie(cookie.name) {
+                    group.enter()
+                    self.webView.configuration.websiteDataStore.httpCookieStore.delete(cookie) { group.leave() }
+                }
+                group.notify(queue: .main) { cont.resume() }
+            }
+        }
         webView.load(URLRequest(url: URL(string: HCMClient.loginURL)!))
-        _ = await wait(for: "document.readyState === 'complete'", timeout: 20)
-        try? await Task.sleep(nanoseconds: 3_000_000_000)
+        _ = await wait(for: "!!document.getElementById('tel')", timeout: 25)
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        await syncUserAgent()
         let cookies = await harvest()
         HCMClient.shared.adopt(cookies: cookies)
         return !cookies.isEmpty
+    }
+
+    static func isClearanceCookie(_ name: String) -> Bool {
+        name.hasPrefix("__jsl") || name.hasPrefix("enable_") || name.range(of: #"^[A-Za-z0-9]{10,14}[OP]$"#, options: .regularExpression) != nil
     }
 
     func harvest() async -> [HTTPCookie] {
@@ -189,6 +214,48 @@ final class HCMWebEngine: NSObject, WKNavigationDelegate {
             if let gone = try? await eval("!document.querySelector('.login-form') && !document.getElementById('auth_dialog')") as? Bool, gone {
                 return true
             }
+            try? await Task.sleep(nanoseconds: 400_000_000)
+        }
+        return false
+    }
+
+    /// The login page exposes the RSA public key as a window global.
+    func rsaPublicKey() async -> String? {
+        if let key = try? await eval("window.hcm_login_public_key || ''") as? String, !key.isEmpty {
+            return key
+        }
+        await loadLogin()
+        return try? await eval("window.hcm_login_public_key || ''") as? String
+    }
+
+    func loadReset(mobile: String) async {
+        attach()
+        let url = HCMClient.host + "/hcm/login_reset?mode=GETCODE&mobile=" + mobile
+        webView.load(URLRequest(url: URL(string: url)!))
+        _ = await wait(for: "!!document.getElementById('tel') || !!document.querySelector('input[name=valid_code]')", timeout: 30)
+        await syncUserAgent()
+    }
+
+    /// After the SMS step the reset page asks for a new password; fill every
+    /// password input and submit the form.
+    func fillPassword(_ password: String) async -> Bool {
+        let js = """
+        (function(){
+          var ps=document.querySelectorAll('input[type=password]');
+          if(!ps.length) return 'noinput';
+          for(var i=0;i<ps.length;i++){ ps[i].value=\(Self.jsString(password)); }
+          var f=ps[0].form||document.querySelector('form');
+          if(f){ f.submit(); return 'submitted'; }
+          return 'noform';
+        })()
+        """
+        guard let state = try? await eval(js) as? String, state == "submitted" else { return false }
+        let deadline = Date().addingTimeInterval(20)
+        while Date() < deadline {
+            if let tip = try? await eval("(function(){var t=document.querySelector('.login-tip');return t?(t.innerText||'').trim():'';})()") as? String, !tip.isEmpty {
+                return false
+            }
+            if let gone = try? await eval("!document.querySelector('input[type=password]')") as? Bool, gone { return true }
             try? await Task.sleep(nanoseconds: 400_000_000)
         }
         return false

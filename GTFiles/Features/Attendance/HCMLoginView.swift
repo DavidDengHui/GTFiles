@@ -54,6 +54,13 @@ struct HCMLoginView: View {
 
     private var credentialSection: some View {
         Section {
+            Picker("登录方式", selection: $session.loginMode) {
+                ForEach(HCMSession.LoginMode.allCases) { mode in
+                    Text(mode.rawValue).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .listRowBackground(Color.clear)
             HStack(spacing: 10) {
                 Image(systemName: "iphone")
                     .foregroundStyle(.secondary)
@@ -63,6 +70,25 @@ struct HCMLoginView: View {
                     .font(.body.monospacedDigit())
                     .accessibilityIdentifier("hcmMobile")
             }
+            if session.loginMode == .password {
+                HStack(spacing: 10) {
+                    Image(systemName: "key")
+                        .foregroundStyle(.secondary)
+                    SecureField("请输入密码", text: $session.password)
+                        .textContentType(.password)
+                }
+                Button {
+                    Task { await session.loginWithPassword() }
+                } label: {
+                    Text("登录")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("hcmPasswordLogin")
+                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+            } else {
             HStack(spacing: 10) {
                 Image(systemName: "checkmark.shield")
                     .foregroundStyle(.secondary)
@@ -86,6 +112,7 @@ struct HCMLoginView: View {
                     }
                 }
                 .buttonStyle(.plain)
+                .accessibilityElement(children: .contain)
                 .accessibilityLabel("刷新图形验证码")
             }
             Button {
@@ -99,6 +126,7 @@ struct HCMLoginView: View {
             .buttonStyle(.borderedProminent)
             .accessibilityIdentifier("hcmRequestCode")
             .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+            }
         } footer: {
             Text("登录状态会保存在本机，之后无需重复登录。")
         }

@@ -1,16 +1,22 @@
 import SwiftUI
 
-/// Native list backed by the HCM model API. Field labels come from the model
-/// meta so the screen stays native while following the server's schema.
+/// Native list over a HCM model: labels come from model meta, rows from
+/// hcm.model.list, detail from hcm.model.get, creation via a meta-driven form.
 struct HCMModelListView: View {
     let feature: HCMFeature
 
     @EnvironmentObject private var session: HCMSession
     @State private var rows: [[String: Any]] = []
-    @State private var labels: [String: String] = [:]
-    @State private var titleKey: String?
+    @State private var fields: [HCMField] = []
+    @State private var actions: [String] = []
     @State private var isLoading = true
     @State private var error: String?
+    @State private var detail: DetailItem?
+    @State private var showForm = false
+
+    private var labels: [String: String] {
+        Dictionary(uniqueKeysWithValues: fields.map { ($0.key, $0.label) })
+    }
 
     var body: some View {
         Group {
@@ -20,16 +26,22 @@ struct HCMModelListView: View {
             } else if let error {
                 ScrollView {
                     EmptyHint(symbol: "exclamationmark.triangle", title: "读取失败", message: error)
+                    Button("重试") { Task { await load() } }
+                        .font(.footnote)
                 }
-                .refreshable { await load() }
             } else if rows.isEmpty {
                 ScrollView {
-                    EmptyHint(symbol: "tray", title: "暂无数据")
+                    EmptyHint(symbol: "tray", title: "暂无数据", message: "该功能当前没有记录，或接口未开放。")
                 }
                 .refreshable { await load() }
             } else {
                 List(rows.indices, id: \.self) { index in
-                    row(rows[index])
+                    Button {
+                        Task { await openDetail(rows[index]) }
+                    } label: {
+                        row(rows[index])
+                    }
+                    .buttonStyle(.plain)
                 }
                 .listStyle(.insetGrouped)
                 .refreshable { await load() }
@@ -37,6 +49,19 @@ struct HCMModelListView: View {
         }
         .navigationTitle(feature.title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if actions.contains("create_data") {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showForm = true } label: { Image(systemName: "plus") }
+                }
+            }
+        }
+        .sheet(isPresented: $showForm) {
+            HCMModelFormView(model: feature.model, fields: fields) { Task { await load() } }
+        }
+        .sheet(item: $detail) { item in
+            detailSheet(item.row)
+        }
         .task { await load() }
     }
 
@@ -45,95 +70,87 @@ struct HCMModelListView: View {
             Text(primary(item))
                 .font(.body)
                 .lineLimit(2)
-            let details = secondary(item)
-            if !details.isEmpty {
-                Text(details)
+            let secondary = secondaryText(item)
+            if !secondary.isEmpty {
+                Text(secondary)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .lineLimit(3)
+                    .lineLimit(2)
             }
         }
         .padding(.vertical, 2)
     }
 
     private func primary(_ item: [String: Any]) -> String {
-        if let key = titleKey, let value = item[key] { return text(value) }
-        for key in ["name", "title", "caption", "bill_no", "code"] {
+        for key in ["name", "title", "caption", "date", "bill_no", "code"] {
             if let value = item[key], !text(value).isEmpty { return text(value) }
         }
-        return item.keys.sorted().first.map { text(item[$0]!) } ?? "记录"
+        return "记录 \(item["id"] ?? item["id_"] ?? "")"
     }
 
-    private func secondary(_ item: [String: Any]) -> String {
-        let skip: Set<String> = ["name", "title", "caption", "id", "id_"]
-        let parts = item.keys.sorted().prefix(6).compactMap { key -> String? in
-            guard !skip.contains(key) else { return nil }
-            let value = text(item[key]!)
-            guard !value.isEmpty, value.count < 60 else { return nil }
-            let label = labels[key] ?? key
-            return "\(label): \(value)"
+    private func secondaryText(_ item: [String: Any]) -> String {
+        let skip: Set<String> = ["name", "title", "caption", "id", "id_", "date"]
+        let parts = fields.prefix(8).compactMap { field -> String? in
+            guard !skip.contains(field.key), let value = item[field.key] else { return nil }
+            let t = text(value)
+            guard !t.isEmpty, t.count < 40 else { return nil }
+            return "\(field.label): \(t)"
         }
         return parts.joined(separator: " · ")
     }
 
-    private func text(_ value: Any) -> String {
+    private func text(_ value: Any?) -> String {
         if let s = value as? String { return s }
         if let n = value as? NSNumber { return n.stringValue }
-        if let dict = value as? [String: Any], let name = dict["name"] as? String { return name }
+        if let d = value as? [String: Any], let name = d["name"] as? String { return name }
         return ""
+    }
+
+    private func openDetail(_ item: [String: Any]) async {
+        if let id = item["id"] as? Int ?? item["id_"] as? Int {
+            let row = (try? await HCMModelService.shared.get(model: feature.model, id: id)) ?? item
+            detail = DetailItem(row: row)
+        } else {
+            detail = DetailItem(row: item)
+        }
+    }
+
+    private func detailSheet(_ item: [String: Any]) -> some View {
+        NavigationStack {
+            List {
+                ForEach(fields.filter { item[$0.key] != nil }, id: \.key) { field in
+                    LabeledContent(field.label, value: text(item[field.key]))
+                }
+            }
+            .navigationTitle(feature.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { detail = nil }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 
     private func load() async {
         isLoading = true
         error = nil
         do {
-            let meta = try await session.call("hcm.model.meta", ["model": feature.model, "meta_state": feature.metaState])
-            #if DEBUG
-            HCMClient.dump("meta_\(feature.rawValue)", meta)
-            #endif
-            readLabels(meta)
+            let meta = try await HCMModelService.shared.meta(model: feature.model, metaState: feature.metaState)
+            fields = meta.fields
+            actions = meta.actions
+            var filter: [String: Any] = [:]
+            if feature.needsEmployeeFilter { filter["employee_id"] = session.employeeID }
+            rows = try await HCMModelService.shared.list(model: feature.model, filter: filter)
         } catch {
-            // meta is optional; the list call below is authoritative
+            self.error = error.localizedDescription
         }
-        do {
-            let result = try await session.call("hcm.model.list", [
-                "model": feature.model,
-                "meta_state": feature.metaState,
-                "page": 1,
-                "page_size": 30,
-            ])
-            #if DEBUG
-            HCMClient.dump("list_\(feature.rawValue)", result)
-            #endif
-            rows = Self.extractRows(result)
-            isLoading = false
-        } catch let failure {
-            error = failure.localizedDescription
-            isLoading = false
-        }
+        isLoading = false
     }
+}
 
-    private func readLabels(_ meta: Any) {
-        guard let dict = meta as? [String: Any] else { return }
-        let fields = (dict["fields"] as? [[String: Any]])
-            ?? (dict["field_list"] as? [[String: Any]])
-            ?? ((dict["meta"] as? [String: Any])?["fields"] as? [[String: Any]])
-            ?? []
-        for field in fields {
-            guard let key = (field["key"] as? String) ?? (field["name"] as? String) else { continue }
-            if let label = (field["label"] as? String) ?? (field["caption"] as? String) {
-                labels[key] = label
-            }
-        }
-    }
-
-    private static func extractRows(_ value: Any) -> [[String: Any]] {
-        if let array = value as? [[String: Any]] { return array }
-        if let dict = value as? [String: Any] {
-            for key in ["rows", "list", "data", "items", "records"] {
-                if let array = dict[key] as? [[String: Any]] { return array }
-            }
-        }
-        return []
-    }
+private struct DetailItem: Identifiable {
+    let row: [String: Any]
+    let id = UUID()
 }

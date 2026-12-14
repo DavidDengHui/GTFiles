@@ -14,6 +14,12 @@ final class HCMClient {
     private let store = HTTPCookieStorage.shared
     private var refreshClearance: (() async -> Bool)?
 
+    /// Must match the web engine's UA: the anti-bot clearance cookie is bound
+    /// to the client that minted it.
+    var userAgent: String? = UserDefaults.standard.string(forKey: "hcm.ua")
+    var dynamicKey: String?
+    var syncCookies: (() async -> Void)?
+
     private static var cookieFile: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -32,6 +38,12 @@ final class HCMClient {
 
     func setClearanceRefresher(_ block: @escaping () async -> Bool) {
         refreshClearance = block
+    }
+
+    /// Whether a previous session left cookies behind; without them a 412 is
+    /// just the first-launch challenge and refreshing would waste a load.
+    var hasSessionCookies: Bool {
+        (store.cookies ?? []).contains { $0.domain.contains("hcmcloud.cn") }
     }
 
     // MARK: - Cookies
@@ -87,58 +99,106 @@ final class HCMClient {
 
     // MARK: - Requests
 
-    func call(_ action: String, _ params: [String: Any] = [:], retryOnBlock: Bool = true) async throws -> Any {
+    func call(_ action: String, _ params: [String: Any] = [:], method: String = "POST", retryOnBlock: Bool = true, allowRefresh: Bool = true) async throws -> Any {
         var merged = params
         merged["api_name"] = action
-        var url = Self.host + "/hcm/api/" + action
+        var url = Self.host + "/hcm/api/" + action + "?app_type=service"
         if let model = merged["model"] as? String, !model.isEmpty {
-            url += "?model=" + model
+            url += "&model=" + model
         }
         let body = try JSONSerialization.data(withJSONObject: HCMCrypto.encode(params: merged))
         var req = URLRequest(url: URL(string: url)!)
-        req.httpMethod = "POST"
+        req.httpMethod = method
         req.httpBody = body
         req.setValue("application/json;charset=UTF-8", forHTTPHeaderField: "Content-Type")
         req.setValue("application/json, text/plain, */*", forHTTPHeaderField: "Accept")
         req.setValue(Self.host + "/hcm/v/", forHTTPHeaderField: "Referer")
         req.setValue(Self.host, forHTTPHeaderField: "Origin")
+        if let ua = userAgent { req.setValue(ua, forHTTPHeaderField: "User-Agent") }
 
-        let (data, response) = try await session.data(for: req)
+        let (data, response): (Data, URLResponse)
+        do {
+            (data, response) = try await session.data(for: req)
+        } catch {
+            #if DEBUG
+            Self.dumpFailure(action: action, error: error)
+            #endif
+            throw error
+        }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status == 412 {
-            if retryOnBlock, let refresh = refreshClearance, await refresh() {
-                return try await call(action, params, retryOnBlock: false)
+            if retryOnBlock {
+                await syncCookies?()
+                return try await call(action, params, method: method, retryOnBlock: false, allowRefresh: allowRefresh)
+            }
+            if allowRefresh, let refresh = refreshClearance, await refresh() {
+                try? await Task.sleep(nanoseconds: 800_000_000)
+                return try await call(action, params, method: method, retryOnBlock: false, allowRefresh: false)
             }
             throw HCMError.blocked
         }
         persistCookies()
-        return try Self.unwrap(data: data, action: action)
+        #if DEBUG
+        dumpRaw(action: action, status: status, data: data, response: response)
+        #endif
+        return try unwrap(data: data, action: action)
     }
 
-    func get(_ path: String, retryOnBlock: Bool = true) async throws -> Any {
+    func get(_ path: String, retryOnBlock: Bool = true, allowRefresh: Bool = true) async throws -> Any {
         let url = Self.host + "/hcm/api/" + path
         var req = URLRequest(url: URL(string: url)!)
         req.setValue("application/json, text/plain, */*", forHTTPHeaderField: "Accept")
         req.setValue(Self.host + "/hcm/v/", forHTTPHeaderField: "Referer")
+        if let ua = userAgent { req.setValue(ua, forHTTPHeaderField: "User-Agent") }
         let (data, response) = try await session.data(for: req)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status == 412 {
-            if retryOnBlock, let refresh = refreshClearance, await refresh() {
-                return try await get(path, retryOnBlock: false)
+            if retryOnBlock {
+                await syncCookies?()
+                return try await get(path, retryOnBlock: false, allowRefresh: allowRefresh)
+            }
+            if allowRefresh, let refresh = refreshClearance, await refresh() {
+                try? await Task.sleep(nanoseconds: 800_000_000)
+                return try await get(path, retryOnBlock: false, allowRefresh: false)
             }
             throw HCMError.blocked
         }
         persistCookies()
-        return try Self.unwrap(data: data, action: path)
+        #if DEBUG
+        dumpRaw(action: path, status: status, data: data, response: response)
+        #endif
+        return try unwrap(data: data, action: path)
     }
 
-    private static func unwrap(data: Data, action: String) throws -> Any {
+    #if DEBUG
+    private static func dumpFailure(action: String, error: Error) {
+        let ns = error as NSError
+        var info: [String: Any] = ["domain": ns.domain, "code": ns.code, "desc": ns.localizedDescription]
+        for (k, v) in ns.userInfo {
+            info["ui_\(k)"] = String(describing: v)
+        }
+        Self.dump("fail_\(action.replacingOccurrences(of: "/", with: "_"))", info)
+    }
+
+    private func dumpRaw(action: String, status: Int, data: Data, response: URLResponse?) {
+        let name = action.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "?", with: "_")
+        var info: [String: Any] = ["status": status, "ua": userAgent ?? "", "body": String(data: data.prefix(1500), encoding: .utf8) ?? ""]
+        if let http = response as? HTTPURLResponse {
+            info["location"] = http.value(forHTTPHeaderField: "Location") ?? ""
+            info["url"] = http.url?.absoluteString ?? ""
+        }
+        Self.dump("raw_\(name)", info)
+    }
+    #endif
+
+    private func unwrap(data: Data, action: String) throws -> Any {
+        guard !data.isEmpty else { return [String: Any]() }
         guard let obj = try? JSONSerialization.jsonObject(with: data) else {
             throw HCMError.badResponse
         }
         var payload = obj
         if let dict = obj as? [String: Any], dict["hcm_param"] != nil {
-            guard let decoded = HCMCrypto.decode(body: dict) else { throw HCMError.crypto }
+            guard let decoded = HCMCrypto.decode(body: dict, dynamicKey: dynamicKey) else { throw HCMError.crypto }
             payload = decoded
         }
         if let dict = payload as? [String: Any] {
@@ -148,6 +208,46 @@ final class HCMClient {
             if let result = dict["result"] { return result }
         }
         return payload
+    }
+
+    /// Plain GET/POST for the server-rendered auth pages (no envelope).
+    func getRaw(_ path: String) async throws -> Data {
+        var req = URLRequest(url: URL(string: Self.host + path)!)
+        if let ua = userAgent { req.setValue(ua, forHTTPHeaderField: "User-Agent") }
+        let (data, response) = try await session.data(for: req)
+        persistCookies()
+        if let http = response as? HTTPURLResponse, http.statusCode == 412 {
+            await recoverClearance()
+            let (retry, _) = try await session.data(for: req)
+            persistCookies()
+            return retry
+        }
+        return data
+    }
+
+    func recoverClearance() async {
+        await syncCookies?()
+        if let refresh = refreshClearance { _ = await refresh() }
+    }
+
+    func postForm(_ path: String, body: String) async throws {
+        var req = URLRequest(url: URL(string: Self.host + path)!)
+        req.httpMethod = "POST"
+        req.httpBody = Data(body.utf8)
+        req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        req.setValue(Self.host + "/hcm/login?mode=PWD", forHTTPHeaderField: "Referer")
+        if let ua = userAgent { req.setValue(ua, forHTTPHeaderField: "User-Agent") }
+        let (_, response) = try await session.data(for: req)
+        persistCookies()
+        if let http = response as? HTTPURLResponse, http.statusCode == 412 {
+            await syncCookies?()
+            if let refresh = refreshClearance, await refresh() {
+                var retry = req
+                retry.httpBody = Data(body.utf8)
+                _ = try await session.data(for: retry)
+                persistCookies()
+            }
+        }
     }
 
     // MARK: - Account

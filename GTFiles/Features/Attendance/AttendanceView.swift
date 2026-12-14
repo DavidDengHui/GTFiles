@@ -6,6 +6,7 @@ struct AttendanceView: View {
     @State private var exportURL: URL?
     @State private var showExport = false
     @State private var exporting = false
+    @State private var debugPath: [String] = []
 
     var body: some View {
         Group {
@@ -24,6 +25,38 @@ struct AttendanceView: View {
     }
 
     private var home: some View {
+        NavigationStack(path: $debugPath) {
+            homeList
+                .navigationDestination(for: String.self) { route in
+                    destination(route)
+                        .environmentObject(session)
+                }
+        }
+        .onAppear { applyDebugRoute() }
+    }
+
+    @ViewBuilder
+    private func destination(_ route: String) -> some View {
+        switch route {
+        case "calendar": HCMCalendarView()
+        case "sign": HCMSignInView(fieldwork: false)
+        case "fieldwork": HCMSignInView(fieldwork: true)
+        case "password": HCMPasswordView()
+        default: HCMModelListView(feature: HCMFeature(rawValue: route) ?? .unusual)
+        }
+    }
+
+    private func applyDebugRoute() {
+        #if DEBUG
+        guard let screen = ProcessInfo.processInfo.environment["GT_DEMO_SCREEN"] else { return }
+        let map = ["hcmCalendar": "calendar", "hcmSign": "sign", "hcmFieldwork": "fieldwork", "hcmPassword": "password", "hcmUnusual": "unusual", "hcmConfirm": "confirm"]
+        if let route = map[screen] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { debugPath = [route] }
+        }
+        #endif
+    }
+
+    private var homeList: some View {
         List {
             Section {
                 HStack(spacing: 12) {
@@ -33,10 +66,13 @@ struct AttendanceView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(session.accountName)
                             .font(.headline)
-                        if !session.companyName.isEmpty {
-                            Text(session.companyName)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                        Text(session.companyName)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        if !session.employeeNumber.isEmpty {
+                            Text("工号 \(session.employeeNumber)")
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
                         }
                     }
                     Spacer()
@@ -44,18 +80,25 @@ struct AttendanceView: View {
                 .padding(.vertical, 4)
             }
 
-            Section("考勤功能") {
+            Section("打卡") {
+                NavigationLink { HCMCalendarView() } label: { Label("考勤日历", systemImage: "calendar") }
+                NavigationLink { HCMSignInView(fieldwork: false) } label: { Label("打卡签到", systemImage: "location.viewfinder") }
+                NavigationLink { HCMSignInView(fieldwork: true) } label: { Label("打卡外勤", systemImage: "airplane.departure") }
+            }
+
+            Section("申请与确认") {
                 ForEach(HCMFeature.allCases) { feature in
-                    NavigationLink {
-                        HCMModelListView(feature: feature)
-                    } label: {
+                    NavigationLink { HCMModelListView(feature: feature) } label: {
                         Label(feature.title, systemImage: feature.symbol)
                     }
                 }
+                NavigationLink { HCMWorkflowView() } label: { Label("我的申请", systemImage: "doc.text") }
+                NavigationLink { HCMMessageView() } label: { Label("消息", systemImage: "bell") }
             }
 
-            if devMode {
-                Section {
+            Section("账户") {
+                NavigationLink { HCMPasswordView() } label: { Label("修改密码", systemImage: "key") }
+                if devMode {
                     Button {
                         exporting = true
                         Task {
@@ -67,17 +110,8 @@ struct AttendanceView: View {
                         Label(exporting ? "正在导出…" : "导出接口契约", systemImage: "square.and.arrow.up.on.square")
                     }
                     .disabled(exporting)
-                } footer: {
-                    Text("导出当前登录态下的接口返回，供完善功能页使用。")
                 }
-            }
-
-            Section {
-                Button("退出登录", role: .destructive) {
-                    session.logout()
-                }
-            } footer: {
-                Text("登录凭据保存在本机，下次打开自动恢复。")
+                Button("退出登录", role: .destructive) { session.logout() }
             }
         }
         .listStyle(.insetGrouped)
@@ -92,41 +126,52 @@ struct AttendanceView: View {
 }
 
 enum HCMFeature: String, CaseIterable, Identifiable {
-    case calendar
-    case fieldwork
     case unusual
+    case confirm
+    case activity
+    case trip
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .calendar: return "考勤日历"
-        case .fieldwork: return "打卡外勤"
         case .unusual: return "补签申请"
+        case .confirm: return "考勤确认"
+        case .activity: return "活动申请"
+        case .trip: return "出差申请"
         }
     }
 
     var symbol: String {
         switch self {
-        case .calendar: return "calendar"
-        case .fieldwork: return "location.viewfinder"
         case .unusual: return "calendar.badge.exclamationmark"
+        case .confirm: return "checkmark.seal"
+        case .activity: return "figure.run"
+        case .trip: return "suitcase.rolling"
         }
     }
 
     var model: String {
         switch self {
-        case .calendar: return "AttendCalendarStatistics"
-        case .fieldwork: return "TimeSign"
         case .unusual: return "AttendData"
+        case .confirm: return "AttendConfirm"
+        case .activity, .trip: return "TimeSign"
         }
     }
 
-    var metaState: String {
+    var metaState: String? {
         switch self {
-        case .calendar: return "daily_report"
-        case .fieldwork: return "fieldwork_vue"
         case .unusual: return "myUnusualData_vue"
+        case .confirm: return nil
+        case .activity: return "activity_vue"
+        case .trip: return "trip_vue"
+        }
+    }
+
+    var needsEmployeeFilter: Bool {
+        switch self {
+        case .unusual, .confirm: return true
+        case .activity, .trip: return false
         }
     }
 }

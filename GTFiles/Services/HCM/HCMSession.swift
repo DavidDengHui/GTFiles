@@ -14,6 +14,14 @@ final class HCMSession: ObservableObject {
 
     @Published var phase: Phase = .checking
     @Published var mobile: String = UserDefaults.standard.string(forKey: "hcm.mobile") ?? ""
+    enum LoginMode: String, CaseIterable, Identifiable {
+        case sms = "短信验证码"
+        case password = "密码"
+        var id: String { rawValue }
+    }
+
+    @Published var loginMode: LoginMode = .sms
+    @Published var password: String = ""
     @Published var imageCode: String = ""
     @Published var smsCode: String = ""
     @Published var captcha: Data?
@@ -32,6 +40,14 @@ final class HCMSession: ObservableObject {
         return (auth["name"] as? String) ?? "已登录"
     }
 
+    var employeeID: Int {
+        (auth?["employee"] as? [String: Any])?["id"] as? Int ?? 0
+    }
+
+    var employeeNumber: String {
+        (auth?["employee"] as? [String: Any])?["number"] as? String ?? ""
+    }
+
     var companyName: String {
         guard let auth else { return "" }
         if let company = auth["company"] as? [String: Any], let name = company["name"] as? String { return name }
@@ -43,6 +59,10 @@ final class HCMSession: ObservableObject {
         didBootstrap = true
         engine.attach()
         client.setClearanceRefresher { [engine] in await engine.refreshClearance() }
+        client.syncCookies = { [engine] in
+            let cookies = await engine.harvest()
+            HCMClient.shared.adopt(cookies: cookies)
+        }
         #if DEBUG
         Task { await watchDebugInput() }
         #endif
@@ -70,14 +90,42 @@ final class HCMSession: ObservableObject {
                 smsCode = c
                 await submitCode()
             }
+            if let pl = obj["pwdlogin"] as? [String: String],
+               let m = pl["mobile"], let pw = pl["password"] {
+                do {
+                    let key = await engine.rsaPublicKey() ?? ""
+                    let ok = try await HCMPasswordLogin.login(mobile: m, password: pw, publicKeyBase64: key)
+                    HCMClient.dump("pwdlogin_result", ["ok": ok])
+                } catch {
+                    HCMClient.dump("pwdlogin_result", ["ok": false, "error": error.localizedDescription])
+                }
+            }
+            if let js = obj["eval"] as? String {
+                let value = try? await engine.eval(js)
+                HCMClient.dump("eval_result", ["value": String(describing: value)])
+            }
+            if let call = obj["call"] as? [String: Any], let action = call["action"] as? String {
+                let params = call["params"] as? [String: Any] ?? [:]
+                let method = call["method"] as? String ?? "POST"
+                do {
+                    let value = try await client.call(action, params, method: method)
+                    HCMClient.dump("call_\(action)", value)
+                } catch {
+                    HCMClient.dump("call_\(action)", ["error": error.localizedDescription])
+                }
+            }
         }
     }
 
     func captureContracts() async {
         for (index, probe) in Self.contractProbes.enumerated() {
-            if let value = try? await client.call(probe.0, probe.1) {
+            do {
+                let value = try await client.call(probe.0, probe.1)
                 HCMClient.dump("contract_\(index)_\(probe.0)", value)
+            } catch {
+                HCMClient.dump("contract_\(index)_\(probe.0)", ["error": error.localizedDescription])
             }
+            try? await Task.sleep(nanoseconds: 400_000_000)
         }
     }
     #endif
@@ -118,6 +166,7 @@ final class HCMSession: ObservableObject {
             let info = try await client.fetchAuth()
             if isLoggedIn(info) {
                 auth = info
+                client.dynamicKey = info["dk"] as? String
                 phase = .ready
                 #if DEBUG
                 HCMClient.dump("auth", info)
@@ -143,6 +192,37 @@ final class HCMSession: ObservableObject {
         message = nil
         await engine.loadLogin()
         await loadCaptcha()
+        busy = false
+    }
+
+    func loginWithPassword() async {
+        let phone = mobile.trimmingCharacters(in: .whitespaces)
+        guard phone.count == 11, phone.allSatisfy(\.isNumber) else {
+            message = "请输入 11 位手机号"
+            return
+        }
+        guard !password.isEmpty else {
+            message = "请输入密码"
+            return
+        }
+        busy = true
+        message = nil
+        UserDefaults.standard.set(phone, forKey: "hcm.mobile")
+        do {
+            guard let key = await engine.rsaPublicKey() else {
+                message = "登录密钥获取失败"
+                busy = false
+                return
+            }
+            if try await HCMPasswordLogin.login(mobile: phone, password: password, publicKeyBase64: key) {
+                password = ""
+                _ = await restoreSession()
+            } else {
+                message = "密码登录未生效，请检查账号密码"
+            }
+        } catch {
+            message = error.localizedDescription
+        }
         busy = false
     }
 
