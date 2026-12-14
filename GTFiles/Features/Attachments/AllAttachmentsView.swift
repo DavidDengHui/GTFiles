@@ -56,10 +56,24 @@ struct AllAttachmentsView: View {
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
-                Button(allSelected ? "全不选" : "全选") {
+                Menu {
+                    Button {
+                        selection = Set(visibleEntries.map(\.id)).subtracting(selection)
+                        UISelectionFeedbackGenerator().selectionChanged()
+                    } label: {
+                        Label("反选", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                    Button {
+                        selection = []
+                    } label: {
+                        Label("取消选择", systemImage: "xmark.circle")
+                    }
+                } label: {
+                    Text(allSelected ? "全不选" : "全选")
+                        .font(.footnote.weight(.semibold))
+                } primaryAction: {
                     selection = allSelected ? [] : Set(visibleEntries.map(\.id))
                 }
-                .font(.footnote.weight(.semibold))
                 .disabled(visibleEntries.isEmpty)
             }
         }
