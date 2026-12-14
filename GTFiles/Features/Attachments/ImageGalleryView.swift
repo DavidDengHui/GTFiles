@@ -27,6 +27,25 @@ struct ImageGalleryView: View {
         }
     }
 
+    private enum GallerySource: String, CaseIterable, Identifiable {
+        case all = "全部"
+        case chat = "聊天"
+        case process = "流程/邮件"
+        case download = "下载缓存"
+
+        var id: String { rawValue }
+
+        var symbol: String {
+            switch self {
+            case .all: return "square.grid.2x2"
+            case .chat: return "bubble.left.and.bubble.right"
+            case .process: return "doc.text"
+            case .download: return "arrow.down.circle"
+            }
+        }
+    }
+
+    @State private var sourceFilter: GallerySource = .all
     @State private var media: [FileEntry] = []
     @State private var truncated = false
     @State private var isLoading = true
@@ -47,11 +66,21 @@ struct ImageGalleryView: View {
     private let columns = [GridItem(.adaptive(minimum: 108), spacing: 8)]
 
     private var visibleMedia: [FileEntry] {
+        let byType: [FileEntry]
         switch filter {
-        case .all: return media
-        case .images: return media.filter { !AppModel.isVideo($0) }
-        case .videos: return media.filter { AppModel.isVideo($0) }
+        case .all: byType = media
+        case .images: byType = media.filter { !AppModel.isVideo($0) }
+        case .videos: byType = media.filter { AppModel.isVideo($0) }
         }
+        guard sourceFilter != .all else { return byType }
+        return byType.filter { sourceCategory($0) == sourceFilter }
+    }
+
+    private func sourceCategory(_ entry: FileEntry) -> GallerySource {
+        let path = entry.url.path
+        if path.contains("/wvim_ChatImages/") { return .chat }
+        if path.contains("/download/") { return .download }
+        return .process
     }
 
     private var selectionActive: Bool { selectionMode }
@@ -79,10 +108,13 @@ struct ImageGalleryView: View {
         .toolbar {
             SelectionToolbar(selectionMode: $selectionMode, selection: $selection) { visibleMedia.map(\.id) }
             ToolbarItem(placement: .topBarTrailing) {
+                sourceMenu
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 filterMenu
             }
             ToolbarItem(placement: .topBarTrailing) {
-                AccountScopeMenu(showsLabel: true)
+                AccountScopeMenu()
             }
         }
         .safeAreaInset(edge: .bottom) {
@@ -99,6 +131,29 @@ struct ImageGalleryView: View {
         case .images: return "暂无图片"
         case .videos: return "暂无视频"
         }
+    }
+
+    private var sourceMenu: some View {
+        Menu {
+            ForEach(GallerySource.allCases) { option in
+                Button {
+                    sourceFilter = option
+                } label: {
+                    HStack {
+                        Image(systemName: option.symbol)
+                        Text(option.rawValue)
+                        Spacer()
+                        if sourceFilter == option {
+                            Image(systemName: "checkmark")
+                        }
+                    }
+                }
+            }
+        } label: {
+            Text(sourceFilter == .all ? "来源" : sourceFilter.rawValue)
+                .font(.footnote.weight(.semibold))
+        }
+        .accessibilityLabel("来源：\(sourceFilter.rawValue)")
     }
 
     private var filterMenu: some View {
