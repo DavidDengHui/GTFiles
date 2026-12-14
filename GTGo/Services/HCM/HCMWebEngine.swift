@@ -293,6 +293,20 @@ final class HCMWebEngine: NSObject, WKNavigationDelegate {
         try? await Task.sleep(nanoseconds: 6_000_000_000)
     }
 
+    /// Load a real feature page and run an extraction script once rendered.
+    func extractDOM(url: String, waitToken: String, js: String, timeout: TimeInterval = 40) async throws -> String {
+        installCapture()
+        webView.load(URLRequest(url: URL(string: url)!))
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            if let ready = try? await eval("document.body && document.body.innerText.indexOf(\(Self.jsString(waitToken))) >= 0") as? Bool, ready {
+                if let out = try await eval(js) as? String { return out }
+            }
+        }
+        throw HCMError.badResponse
+    }
+
     func capturedRequests() async -> String {
         ((try? await eval("JSON.stringify(window.__cap || [])")) as? String) ?? "[]"
     }
