@@ -2,6 +2,10 @@ import SwiftUI
 
 struct AttendanceView: View {
     @StateObject private var session = HCMSession.shared
+    @AppStorage("hcm.devMode") private var devMode = false
+    @State private var exportURL: URL?
+    @State private var showExport = false
+    @State private var exporting = false
 
     var body: some View {
         Group {
@@ -50,6 +54,24 @@ struct AttendanceView: View {
                 }
             }
 
+            if devMode {
+                Section {
+                    Button {
+                        exporting = true
+                        Task {
+                            exportURL = await session.exportContracts()
+                            exporting = false
+                            showExport = exportURL != nil
+                        }
+                    } label: {
+                        Label(exporting ? "正在导出…" : "导出接口契约", systemImage: "square.and.arrow.up.on.square")
+                    }
+                    .disabled(exporting)
+                } footer: {
+                    Text("导出当前登录态下的接口返回，供完善功能页使用。")
+                }
+            }
+
             Section {
                 Button("退出登录", role: .destructive) {
                     session.logout()
@@ -61,6 +83,11 @@ struct AttendanceView: View {
         .listStyle(.insetGrouped)
         .navigationTitle("考勤")
         .navigationBarTitleDisplayMode(.large)
+        .sheet(isPresented: $showExport) {
+            if let url = exportURL {
+                ShareSheet(items: [url]) { showExport = false }
+            }
+        }
     }
 }
 

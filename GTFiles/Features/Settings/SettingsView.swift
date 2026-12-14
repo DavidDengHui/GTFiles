@@ -5,6 +5,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var confirmClearFavorites = false
+    @AppStorage("hcm.devMode") private var hcmDevMode = false
 
     var body: some View {
         NavigationStack {
@@ -41,6 +42,12 @@ struct SettingsView: View {
                         confirmClearFavorites = true
                     }
                     .disabled(model.favorites.items.isEmpty)
+                }
+
+                Section {
+                    Toggle("考勤接口诊断", isOn: $hcmDevMode)
+                } footer: {
+                    Text("开启后考勤页可导出接口契约文件，用于完善功能页。")
                 }
 
                 Section("关于") {

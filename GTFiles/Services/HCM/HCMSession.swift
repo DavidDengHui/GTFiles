@@ -43,9 +43,75 @@ final class HCMSession: ObservableObject {
         didBootstrap = true
         engine.attach()
         client.setClearanceRefresher { [engine] in await engine.refreshClearance() }
+        #if DEBUG
+        Task { await watchDebugInput() }
+        #endif
         if await restoreSession() { return }
         await prepareLogin()
     }
+
+    #if DEBUG
+    /// Test hook: drive the login form from a file in the app container so the
+    /// simulator session can be completed without manual typing.
+    private func watchDebugInput() async {
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        while true {
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            let input = dir.appendingPathComponent("hcm_input.json")
+            guard let data = try? Data(contentsOf: input),
+                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { continue }
+            try? FileManager.default.removeItem(at: input)
+            if let m = obj["mobile"] as? String { mobile = m }
+            if let c = obj["imageCode"] as? String {
+                imageCode = c
+                await requestCode()
+            }
+            if let c = obj["smsCode"] as? String {
+                smsCode = c
+                await submitCode()
+            }
+        }
+    }
+
+    func captureContracts() async {
+        for (index, probe) in Self.contractProbes.enumerated() {
+            if let value = try? await client.call(probe.0, probe.1) {
+                HCMClient.dump("contract_\(index)_\(probe.0)", value)
+            }
+        }
+    }
+    #endif
+
+    /// User-initiated export of the live API contracts so feature screens can
+    /// be built against the server's real schema.
+    func exportContracts() async -> URL? {
+        var out: [String: Any] = ["auth": auth ?? [:]]
+        for (index, probe) in Self.contractProbes.enumerated() {
+            if let value = try? await client.call(probe.0, probe.1) {
+                out["\(index)_\(probe.0)"] = value
+            }
+        }
+        guard JSONSerialization.isValidJSONObject(out),
+              let data = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) else { return nil }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("hcm_contracts.json")
+        do {
+            try data.write(to: url, options: .atomic)
+            return url
+        } catch {
+            return nil
+        }
+    }
+
+    private static let contractProbes: [(String, [String: Any])] = [
+        ("hcm.application.my.all", [:]),
+        ("hcm.home.widget.most.used.app.my.all", [:]),
+        ("hcm.model.meta", ["model": "AttendCalendarStatistics", "meta_state": "daily_report"]),
+        ("hcm.model.list", ["model": "AttendCalendarStatistics", "meta_state": "daily_report", "page": 1, "page_size": 10]),
+        ("hcm.model.meta", ["model": "TimeSign", "meta_state": "fieldwork_vue"]),
+        ("hcm.model.list", ["model": "TimeSign", "meta_state": "fieldwork_vue", "page": 1, "page_size": 10]),
+        ("hcm.model.meta", ["model": "AttendData", "meta_state": "myUnusualData_vue"]),
+        ("hcm.model.list", ["model": "AttendData", "meta_state": "myUnusualData_vue", "page": 1, "page_size": 10]),
+    ]
 
     private func restoreSession() async -> Bool {
         do {
@@ -55,6 +121,7 @@ final class HCMSession: ObservableObject {
                 phase = .ready
                 #if DEBUG
                 HCMClient.dump("auth", info)
+                Task { await captureContracts() }
                 #endif
                 return true
             }
@@ -82,6 +149,13 @@ final class HCMSession: ObservableObject {
     func loadCaptcha() async {
         captcha = try? await engine.captchaImage()
         if captcha == nil { message = "图形验证码加载失败，请重试" }
+        #if DEBUG
+        if let data = captcha {
+            let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("hcm_dump")
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try? data.write(to: dir.appendingPathComponent("captcha.png"))
+        }
+        #endif
     }
 
     func backToLogin() async {
