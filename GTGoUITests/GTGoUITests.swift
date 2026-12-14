@@ -94,8 +94,21 @@ final class GTGoUITests: XCTestCase {
 
     func testAttendanceFeatureScreensOpen() throws {
         launch(screen: "attendance")
-        guard app.buttons["退出登录"].waitForExistence(timeout: 25) else {
-            throw XCTSkip("no persisted session in a fresh test install")
+        if !app.buttons["退出登录"].waitForExistence(timeout: 20) {
+            guard let pwd = ProcessInfo.processInfo.environment["GT_PWD"], !pwd.isEmpty else {
+                throw XCTSkip("no persisted session and no GT_PWD provided")
+            }
+            app.buttons["密码"].tap()
+            let mobile = app.textFields["hcmMobile"]
+            XCTAssertTrue(mobile.waitForExistence(timeout: 10))
+            mobile.tap()
+            mobile.typeText("13107015844")
+            let pass = app.secureTextFields["hcmPassword"]
+            XCTAssertTrue(pass.waitForExistence(timeout: 10))
+            pass.tap()
+            pass.typeText(pwd)
+            app.buttons["hcmPasswordLogin"].tap()
+            XCTAssertTrue(app.buttons["退出登录"].waitForExistence(timeout: 40), "password login should succeed")
         }
         for title in ["考勤日历", "打卡签到", "补签申请", "修改密码"] {
             app.staticTexts[title].tap()

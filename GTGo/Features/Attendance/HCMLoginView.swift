@@ -76,6 +76,7 @@ struct HCMLoginView: View {
                         .foregroundStyle(.secondary)
                     SecureField("请输入密码", text: $session.password)
                         .textContentType(.password)
+                        .accessibilityIdentifier("hcmPassword")
                 }
                 Button {
                     Task { await session.loginWithPassword() }

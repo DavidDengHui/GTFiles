@@ -81,23 +81,23 @@ struct AttendanceView: View {
             }
 
             Section("打卡") {
-                NavigationLink { HCMCalendarView() } label: { Label("考勤日历", systemImage: "calendar") }
-                NavigationLink { HCMSignInView(fieldwork: false) } label: { Label("打卡签到", systemImage: "location.viewfinder") }
-                NavigationLink { HCMSignInView(fieldwork: true) } label: { Label("打卡外勤", systemImage: "airplane.departure") }
+                NavigationLink { HCMCalendarView().environmentObject(session) } label: { Label("考勤日历", systemImage: "calendar") }
+                NavigationLink { HCMSignInView(fieldwork: false).environmentObject(session) } label: { Label("打卡签到", systemImage: "location.viewfinder") }
+                NavigationLink { HCMSignInView(fieldwork: true).environmentObject(session) } label: { Label("打卡外勤", systemImage: "airplane.departure") }
             }
 
             Section("申请与确认") {
                 ForEach(HCMFeature.allCases) { feature in
-                    NavigationLink { HCMModelListView(feature: feature) } label: {
+                    NavigationLink { HCMModelListView(feature: feature).environmentObject(session) } label: {
                         Label(feature.title, systemImage: feature.symbol)
                     }
                 }
-                NavigationLink { HCMWorkflowView() } label: { Label("我的申请", systemImage: "doc.text") }
-                NavigationLink { HCMMessageView() } label: { Label("消息", systemImage: "bell") }
+                NavigationLink { HCMWorkflowView().environmentObject(session) } label: { Label("我的申请", systemImage: "doc.text") }
+                NavigationLink { HCMMessageView().environmentObject(session) } label: { Label("消息", systemImage: "bell") }
             }
 
             Section("账户") {
-                NavigationLink { HCMPasswordView() } label: { Label("修改密码", systemImage: "key") }
+                NavigationLink { HCMPasswordView().environmentObject(session) } label: { Label("修改密码", systemImage: "key") }
                 if devMode {
                     Button {
                         exporting = true
