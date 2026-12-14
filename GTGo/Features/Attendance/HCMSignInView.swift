@@ -39,21 +39,26 @@ final class SignLocation: NSObject, ObservableObject, CLLocationManagerDelegate 
     }
 }
 
-/// Sign-in / fieldwork driven by the real punch page in the hidden engine,
-/// so address, range check and submit behave exactly like the web client.
-struct HCMSignInView: View {
-    let fieldwork: Bool
-
+/// Single punch page: 签到 and 外勤 buttons each drive their own real
+/// interface on the site's vue punch page (hidden engine, no visible WebView).
+struct HCMPunchView: View {
     @EnvironmentObject private var session: HCMSession
     @StateObject private var location = SignLocation()
     @State private var punch = HCMDOMService.PunchState()
     @State private var addressText = ""
+    @State private var manualAddress = ""
+    @State private var places: [String] = []
     @State private var shift: [String] = []
     @State private var shiftLoaded = false
     @State private var reason = ""
     @State private var busy = false
     @State private var message: String?
     @State private var result: String?
+
+    private var address: String {
+        if !manualAddress.trimmingCharacters(in: .whitespaces).isEmpty { return manualAddress }
+        return addressText.isEmpty ? punch.address : addressText
+    }
 
     var body: some View {
         List {
@@ -68,7 +73,19 @@ struct HCMSignInView: View {
             }
             Section("位置") {
                 LabeledContent("坐标", value: location.status)
-                LabeledContent("地名", value: addressText.isEmpty ? (punch.address.isEmpty ? "解析中…" : punch.address) : addressText)
+                LabeledContent("地名", value: address.isEmpty ? "解析中…" : address)
+                HStack {
+                    TextField("手动输入地名（覆盖自动解析）", text: $manualAddress)
+                        .textInputAutocapitalization(.never)
+                    if !places.isEmpty {
+                        Menu("选择") {
+                            ForEach(places, id: \.self) { place in
+                                Button(place) { manualAddress = place }
+                            }
+                        }
+                        .font(.footnote)
+                    }
+                }
                 if !punch.banner.isEmpty {
                     Text(punch.banner)
                         .font(.footnote)
@@ -76,30 +93,31 @@ struct HCMSignInView: View {
                 }
                 Button("刷新定位与范围") { Task { await reload() } }
             }
-            if fieldwork {
-                Section("外勤说明") {
-                    TextField("外勤事由", text: $reason, axis: .vertical)
-                        .lineLimit(2...4)
-                }
+            Section("外勤事由") {
+                TextField("外勤时必填", text: $reason, axis: .vertical)
+                    .lineLimit(2...4)
             }
             Section {
                 Button {
-                    Task { await submit() }
+                    Task { await submit(fieldwork: false) }
                 } label: {
-                    Label(fieldwork ? "提交外勤打卡" : "签到", systemImage: "location.viewfinder")
+                    Label("签到", systemImage: "checkmark.circle")
+                        .frame(maxWidth: .infinity)
                 }
                 .disabled(busy || !punch.canSubmit)
-                if !punch.canSubmit {
-                    Text("范围外或定位未完成时不可直接签到，请走外勤或刷新定位。")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                Button {
+                    Task { await submit(fieldwork: true) }
+                } label: {
+                    Label("外勤", systemImage: "airplane.departure")
+                        .frame(maxWidth: .infinity)
                 }
+                .disabled(busy || address.isEmpty || reason.trimmingCharacters(in: .whitespaces).isEmpty)
             } footer: {
-                Text(result ?? message ?? "打卡与网页端同源：地址、范围校验、提交均走真实签到页。")
+                Text(result ?? message ?? "签到需在有效打卡范围内；范围外请填事由后走外勤。两者分别调用站点真实签到/外勤接口。")
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle(fieldwork ? "打卡外勤" : "打卡签到")
+        .navigationTitle("打卡")
         .navigationBarTitleDisplayMode(.inline)
         .disabled(busy)
         .overlay { if busy { ProgressView() } }
@@ -128,8 +146,9 @@ struct HCMSignInView: View {
         message = nil
         if let coord = location.coordinate {
             addressText = (try? await HCMModelService.shared.reverseGeocode(latitude: coord.latitude, longitude: coord.longitude)) ?? ""
+            places = (try? await HCMModelService.shared.nearbyPlaces(latitude: coord.latitude, longitude: coord.longitude)) ?? []
         }
-        punch = (try? await HCMDOMService.shared.punchState(fieldwork: fieldwork)) ?? HCMDOMService.PunchState()
+        punch = (try? await HCMDOMService.shared.punchState(fieldwork: false)) ?? HCMDOMService.PunchState()
         if let cal = try? await HCMDOMService.shared.calendar(date: today) {
             shift = (cal["shift"] as? [String]) ?? []
         }
@@ -137,13 +156,13 @@ struct HCMSignInView: View {
         busy = false
     }
 
-    private func submit() async {
+    private func submit(fieldwork: Bool) async {
         busy = true
         message = nil
         result = nil
         do {
             let text = try await HCMDOMService.shared.submitPunch(fieldwork: fieldwork, reason: reason)
-            result = text.isEmpty ? "已提交" : text
+            result = (fieldwork ? "外勤：" : "签到：") + (text.isEmpty ? "已提交" : text)
             punch = (try? await HCMDOMService.shared.punchState(fieldwork: fieldwork)) ?? punch
         } catch {
             message = error.localizedDescription

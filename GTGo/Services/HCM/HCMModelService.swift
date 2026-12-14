@@ -143,6 +143,27 @@ final class HCMModelService {
         return address
     }
 
+    /// Nearby POIs / address candidates from amap regeo (extensions=all).
+    func nearbyPlaces(latitude: Double, longitude: Double) async throws -> [String] {
+        let auth = try await client.fetchAuth()
+        let setting = (auth["company_setting"] as? [String: Any]) ?? [:]
+        let map = (setting["MAP_SERVICE_CONFIG"] as? [String: Any]) ?? [:]
+        let base = (map["base_setting"] as? [String: Any]) ?? [:]
+        guard let key = base["amap_key"] as? String, !key.isEmpty else { throw HCMError.badResponse }
+        let url = "https://restapi.amap.com/v3/geocode/regeo?location=\(longitude),\(latitude)&key=\(key)&extensions=all"
+        let (data, _) = try await URLSession.shared.data(from: URL(string: url)!)
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let regeo = obj["regeocode"] as? [String: Any] else { throw HCMError.badResponse }
+        var out: [String] = []
+        if let addr = regeo["formatted_address"] as? String, !addr.isEmpty { out.append(addr) }
+        if let pois = regeo["pois"] as? [[String: Any]] {
+            for poi in pois.prefix(8) {
+                if let name = poi["name"] as? String, !name.isEmpty { out.append(name) }
+            }
+        }
+        return out
+    }
+
     func shift(date: String, employeeID: Int) async throws -> [String: Any] {
         let value = try await client.call("time.schedule.get.employee.datetime.shift", [
             "date_time": date, "employee_id": employeeID,

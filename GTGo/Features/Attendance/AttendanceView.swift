@@ -39,8 +39,7 @@ struct AttendanceView: View {
     private func destination(_ route: String) -> some View {
         switch route {
         case "calendar": HCMCalendarView()
-        case "sign": HCMSignInView(fieldwork: false)
-        case "fieldwork": HCMSignInView(fieldwork: true)
+        case "sign", "fieldwork", "punch": HCMPunchView()
         case "password": HCMPasswordView()
         case "account": HCMAccountView()
         default: HCMModelListView(feature: HCMFeature(rawValue: route) ?? .unusual)
@@ -50,7 +49,7 @@ struct AttendanceView: View {
     private func applyDebugRoute() {
         #if DEBUG
         guard let screen = ProcessInfo.processInfo.environment["GT_DEMO_SCREEN"] else { return }
-        let map = ["hcmCalendar": "calendar", "hcmSign": "sign", "hcmFieldwork": "fieldwork", "hcmPassword": "password", "hcmUnusual": "unusual", "hcmConfirm": "confirm", "hcmLeave": "leave", "hcmTrip": "trip", "hcmAccount": "account"]
+        let map = ["hcmCalendar": "calendar", "hcmSign": "punch", "hcmFieldwork": "punch", "hcmPunch": "punch", "hcmPassword": "password", "hcmUnusual": "unusual", "hcmConfirm": "confirm", "hcmLeave": "leave", "hcmTrip": "trip", "hcmAccount": "account"]
         if let route = map[screen] {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { debugPath = [route] }
         }
@@ -83,8 +82,7 @@ struct AttendanceView: View {
 
             Section("打卡") {
                 NavigationLink { HCMCalendarView().environmentObject(session) } label: { Label("考勤日历", systemImage: "calendar") }
-                NavigationLink { HCMSignInView(fieldwork: false).environmentObject(session) } label: { Label("打卡签到", systemImage: "location.viewfinder") }
-                NavigationLink { HCMSignInView(fieldwork: true).environmentObject(session) } label: { Label("打卡外勤", systemImage: "airplane.departure") }
+                NavigationLink { HCMPunchView().environmentObject(session) } label: { Label("打卡", systemImage: "location.viewfinder") }
             }
 
             Section("申请与确认") {
