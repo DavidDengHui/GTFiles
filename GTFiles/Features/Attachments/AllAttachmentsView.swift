@@ -26,6 +26,7 @@ struct AllAttachmentsView: View {
     @State private var containerHeight: CGFloat = 0
     @StateObject private var scrollProxy = ScrollProxy()
     @StateObject private var edgeDriver = EdgeScrollDriver()
+    @StateObject private var readerBox = ReaderBox()
     @State private var dragStartRow: String?
     @State private var dragCurrentRow: String?
 
@@ -89,6 +90,7 @@ struct AllAttachmentsView: View {
 
     private var list: some View {
         ZStack {
+        ScrollViewReader { reader in
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 Text(isChat ? "\(model.accountScopeLabel) · \(visibleEntries.count) 个文件" : "\(visibleEntries.count) 个文件")
@@ -118,60 +120,59 @@ struct AllAttachmentsView: View {
             }
         )
         .refreshable { await load() }
+        .onAppear { readerBox.reader = reader }
+        }
         }
         .coordinateSpace(name: "attachList")
     }
 
-    /// Leading-column drag selection: only a drag starting in the check column
-    /// selects; drags on the filename area fall through to list scrolling.
-    private var dragSelectGesture: some Gesture {
-        DragGesture(minimumDistance: 10, coordinateSpace: .named("attachList"))
-            .onChanged { value in
-                guard selectionMode else { return }
-                if dragOrigin == nil {
-                    dragOrigin = value.startLocation
-                    dragActive = true
-                    dragStartRow = frameStore.frames.first { $0.value.contains(value.startLocation) }?.key
-                }
-                guard dragActive else { return }
-                if let hit = frameStore.frames.first(where: { $0.value.contains(value.location) })?.key {
-                    dragCurrentRow = hit
-                }
-                guard let start = dragStartRow, let current = dragCurrentRow else { return }
-                let order = visibleEntries.map(\.id)
-                guard let s = order.firstIndex(of: start), let e = order.firstIndex(of: current) else { return }
-                let target = Set(order[min(s, e)...max(s, e)])
-                for id in target.subtracting(dragCovered) {
-                    if selection.contains(id) {
-                        selection.remove(id)
-                    } else {
-                        selection.insert(id)
-                    }
-                }
-                dragCovered = target
-                lastDragPoint = value.location
-                edgeDriver.update(location: value.location, height: containerHeight, proxy: scrollProxy) {
-                    self.applyDragAtLastPoint()
-                }
-            }
-            .onEnded { _ in
-                dragOrigin = nil
-                dragActive = false
-                dragStartRow = nil
-                dragCurrentRow = nil
-                dragCovered = []
-                lastDragPoint = nil
-                edgeDriver.stop()
-                UISelectionFeedbackGenerator().selectionChanged()
-            }
-    }
-
     private var selectStrip: some View {
-        Color.clear
+        SelectStripPan(enabled: selectionMode, onChanged: { stripDragChanged($0) }, onEnded: { stripDragEnded() })
             .frame(width: 48)
             .frame(maxHeight: .infinity)
-            .contentShape(Rectangle())
-            .gesture(dragSelectGesture)
+    }
+
+    private func stripDragChanged(_ loc: CGPoint) {
+        guard selectionMode else { return }
+        if dragOrigin == nil {
+            dragOrigin = loc
+            dragStartRow = frameStore.frames.first { $0.value.contains(loc) }?.key
+        }
+        if let hit = frameStore.frames.first(where: { $0.value.contains(loc) })?.key {
+            dragCurrentRow = hit
+        }
+        guard let start = dragStartRow, let current = dragCurrentRow else { return }
+        let order = visibleEntries.map(\.id)
+        guard let s = order.firstIndex(of: start), let e = order.firstIndex(of: current) else { return }
+        let target = Set(order[min(s, e)...max(s, e)])
+        for id in target.subtracting(dragCovered).union(dragCovered.subtracting(target)) {
+            if selection.contains(id) {
+                selection.remove(id)
+            } else {
+                selection.insert(id)
+            }
+        }
+        dragCovered = target
+        lastDragPoint = loc
+        edgeDriver.update(location: loc, height: containerHeight, proxy: scrollProxy, onTick: {
+            self.applyDragAtLastPoint()
+        }, scrollStep: { dir in
+            let order = visibleEntries.map(\.id)
+            guard let c = dragCurrentRow ?? dragStartRow, let i = order.firstIndex(of: c) else { return }
+            let ni = min(max(i + Int(dir), 0), order.count - 1)
+            readerBox.reader?.scrollTo(order[ni], anchor: dir > 0 ? .top : .bottom)
+        })
+    }
+
+    private func stripDragEnded() {
+        dragOrigin = nil
+        dragActive = false
+        dragStartRow = nil
+        dragCurrentRow = nil
+        dragCovered = []
+        lastDragPoint = nil
+        edgeDriver.stop()
+        UISelectionFeedbackGenerator().selectionChanged()
     }
 
     private func applyDragAtLastPoint() {
@@ -182,7 +183,7 @@ struct AllAttachmentsView: View {
         let order = visibleEntries.map(\.id)
         guard let s = order.firstIndex(of: start), let e = order.firstIndex(of: current) else { return }
         let target = Set(order[min(s, e)...max(s, e)])
-        for id in target.subtracting(dragCovered) {
+        for id in target.subtracting(dragCovered).union(dragCovered.subtracting(target)) {
             if selection.contains(id) {
                 selection.remove(id)
             } else {

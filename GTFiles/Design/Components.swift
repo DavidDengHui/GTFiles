@@ -8,6 +8,11 @@ final class RowFrameStore: ObservableObject {
     var frames: [String: CGRect] = [:]
 }
 
+/// Holds a ScrollViewProxy for edge auto-scroll stepping.
+final class ReaderBox: ObservableObject {
+    var reader: ScrollViewProxy?
+}
+
 /// Captures the enclosing UIScrollView so drag-selection can auto-scroll at edges.
 final class ScrollProxy: ObservableObject {
     weak var scrollView: UIScrollView?
@@ -28,6 +33,15 @@ struct ScrollViewProbe: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UIView {
         let view = UIView()
+        capture(from: view)
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        capture(from: uiView)
+    }
+
+    private func capture(from view: UIView) {
         DispatchQueue.main.async {
             var cur: UIView? = view
             while let c = cur {
@@ -38,10 +52,106 @@ struct ScrollViewProbe: UIViewRepresentable {
                 cur = c.superview
             }
         }
+    }
+}
+
+/// UIKit pan that only begins for horizontal-dominant drags, so vertical
+/// scrolling stays native while horizontal drags drive selection.
+struct HorizontalSelectPan: UIViewRepresentable {
+    let proxy: ScrollProxy
+    var enabled: Bool
+    var onChanged: (CGPoint) -> Void
+    var onEnded: () -> Void
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        DispatchQueue.main.async {
+            var cur: UIView? = view
+            while let c = cur {
+                if let sv = c as? UIScrollView {
+                    proxy.scrollView = sv
+                    let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handle(_:)))
+                    pan.delegate = context.coordinator
+                    sv.addGestureRecognizer(pan)
+                    context.coordinator.pan = pan
+                    break
+                }
+                cur = c.superview
+            }
+        }
         return view
     }
 
-    func updateUIView(_ uiView: UIView, context: Context) {}
+    func updateUIView(_ uiView: UIView, context: Context) {
+        context.coordinator.parent = self
+        context.coordinator.pan?.isEnabled = enabled
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var parent: HorizontalSelectPan
+        weak var pan: UIPanGestureRecognizer?
+        init(_ parent: HorizontalSelectPan) { self.parent = parent }
+
+        @objc func handle(_ g: UIPanGestureRecognizer) {
+            guard let sv = g.view as? UIScrollView else { return }
+            let loc = g.location(in: sv)
+            switch g.state {
+            case .began, .changed: parent.onChanged(loc)
+            case .ended, .cancelled, .failed: parent.onEnded()
+            default: break
+            }
+        }
+
+        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+            true
+        }
+
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            true
+        }
+    }
+}
+
+/// Independent UIKit pan view for the leading check-column strip: dragging it
+/// selects rows while the rest of the list scrolls natively.
+struct SelectStripPan: UIViewRepresentable {
+    var enabled: Bool
+    var onChanged: (CGPoint) -> Void
+    var onEnded: () -> Void
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.backgroundColor = .clear
+        let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handle(_:)))
+        view.addGestureRecognizer(pan)
+        context.coordinator.pan = pan
+        pan.isEnabled = enabled
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        context.coordinator.parent = self
+        context.coordinator.pan?.isEnabled = enabled
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    final class Coordinator: NSObject {
+        var parent: SelectStripPan
+        weak var pan: UIPanGestureRecognizer?
+        init(_ parent: SelectStripPan) { self.parent = parent }
+
+        @objc func handle(_ g: UIPanGestureRecognizer) {
+            let loc = g.location(in: g.view)
+            switch g.state {
+            case .began, .changed: parent.onChanged(loc)
+            case .ended, .cancelled, .failed: parent.onEnded()
+            default: break
+            }
+        }
+    }
 }
 
 /// Drives smooth, finger-following edge auto-scroll while drag-selecting.
@@ -54,6 +164,7 @@ final class EdgeScrollDriver: ObservableObject {
     private var height: CGFloat = 0
     private weak var proxy: ScrollProxy?
     private var onTick: (() -> Void)?
+    private var scrollStep: ((CGFloat) -> Void)?
 
     private let zone: CGFloat = 80
 
@@ -64,17 +175,19 @@ final class EdgeScrollDriver: ObservableObject {
         return 0
     }
 
-    func update(location: CGPoint, height: CGFloat, proxy: ScrollProxy, onTick: @escaping () -> Void) {
+    func update(location: CGPoint, height: CGFloat, proxy: ScrollProxy, onTick: @escaping () -> Void, scrollStep: ((CGFloat) -> Void)? = nil) {
         self.location = location
         self.height = height
         self.proxy = proxy
         self.onTick = onTick
+        self.scrollStep = scrollStep
         if edgeDepth(location, height) == 0 {
             stop()
             return
         }
         guard task == nil else { return }
         task = Task { [weak self] in
+            var tick = 0
             while !Task.isCancelled {
                 guard let self else { return }
                 let depth = self.edgeDepth(self.location, self.height)
@@ -82,7 +195,12 @@ final class EdgeScrollDriver: ObservableObject {
                 let t = min(1, abs(depth) / self.zone)
                 let speed = 900 * t * t
                 let dir: CGFloat = depth > 0 ? 1 : -1
-                self.proxy?.scrollBy(dir * speed / 60)
+                if let step = self.scrollStep {
+                    tick += 1
+                    if tick % 6 == 0 { step(dir) }
+                } else {
+                    self.proxy?.scrollBy(dir * speed / 60)
+                }
                 self.onTick?()
                 try? await Task.sleep(nanoseconds: 16_000_000)
             }
@@ -114,17 +232,17 @@ struct SelectionToolbar: ToolbarContent {
     var body: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
             HStack(spacing: 10) {
-                Button {
-                    selectionMode = false
-                    selection = []
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.body)
-                        .foregroundStyle(.secondary)
+                if selectionMode {
+                    Button {
+                        selectionMode = false
+                        selection = []
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.body)
+                            .foregroundStyle(.secondary)
+                    }
+                    .accessibilityLabel("退出选择")
                 }
-                .opacity(selectionMode ? 1 : 0)
-                .disabled(!selectionMode)
-                .accessibilityLabel("退出选择")
 
                 if selectionMode {
                     Menu {
@@ -243,6 +361,7 @@ struct BusyOverlay: View {
 struct AccountScopeMenu: View {
     @EnvironmentObject private var model: AppModel
 
+    var showsLabel: Bool = false
     @State private var hashes: [String] = []
 
     var body: some View {
@@ -267,7 +386,13 @@ struct AccountScopeMenu: View {
                 }
             }
         } label: {
-            Image(systemName: model.accountScope == nil ? "person.crop.circle" : "line.3.horizontal.decrease.circle.fill")
+            HStack(spacing: 4) {
+                Image(systemName: model.accountScope == nil ? "person.crop.circle" : "line.3.horizontal.decrease.circle.fill")
+                if showsLabel {
+                    Text(model.accountScope == nil ? "来源" : AppModel.accountShortName(model.accountScope ?? ""))
+                        .font(.footnote.weight(.semibold))
+                }
+            }
         }
         .accessibilityLabel("账户：\(model.accountScopeLabel)")
         .task(id: model.isResolved) {

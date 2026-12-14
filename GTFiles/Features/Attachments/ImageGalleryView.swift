@@ -38,11 +38,11 @@ struct ImageGalleryView: View {
     @State private var dragCovered: Set<String> = []
     @State private var dragStartTile: String?
     @State private var dragCurrentTile: String?
-    @State private var dragIsSelecting: Bool?
     @State private var lastDragPoint: CGPoint?
     @State private var containerHeight: CGFloat = 0
     @StateObject private var scrollProxy = ScrollProxy()
     @StateObject private var edgeDriver = EdgeScrollDriver()
+    @StateObject private var readerBox = ReaderBox()
 
     private let columns = [GridItem(.adaptive(minimum: 108), spacing: 8)]
 
@@ -82,7 +82,7 @@ struct ImageGalleryView: View {
                 filterMenu
             }
             ToolbarItem(placement: .topBarTrailing) {
-                AccountScopeMenu()
+                AccountScopeMenu(showsLabel: true)
             }
         }
         .safeAreaInset(edge: .bottom) {
@@ -126,6 +126,7 @@ struct ImageGalleryView: View {
 
     private var grid: some View {
         ZStack {
+        ScrollViewReader { reader in
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 if truncated || model.accountScope != nil || selectionActive {
@@ -168,9 +169,10 @@ struct ImageGalleryView: View {
             }
             .padding(.top, 8)
             .padding(.bottom, 28)
+            .coordinateSpace(name: "galleryGrid")
             .onPreferenceChange(TileFramesKey.self) { tileFrames = $0 }
             .background(ScrollViewProbe(proxy: scrollProxy))
-            .simultaneousGesture(selectionMode ? AnyGesture(dragSelectGesture.map { _ in () }) : AnyGesture(DragGesture(minimumDistance: .greatestFiniteMagnitude).map { _ in () }))
+            .background(HorizontalSelectPan(proxy: scrollProxy, enabled: selectionMode, onChanged: { galleryDragChanged($0) }, onEnded: { galleryDragEnded() }))
         }
         .background(
             GeometryReader { proxy in
@@ -180,8 +182,9 @@ struct ImageGalleryView: View {
             }
         )
         .refreshable { await load() }
+        .onAppear { readerBox.reader = reader }
         }
-        .coordinateSpace(name: "galleryGrid")
+        }
     }
 
     private var gridCaption: String {
@@ -191,62 +194,49 @@ struct ImageGalleryView: View {
         return truncated ? "\(visibleMedia.count) 项 · 仅最新部分" : "\(visibleMedia.count) 项"
     }
 
-    /// In selection mode the initial drag direction decides: vertical start
-    /// scrolls the grid, horizontal start begins selecting; once selecting,
-    /// the drag freely covers the range between start and current tile.
-    private var dragSelectGesture: some Gesture {
-        DragGesture(minimumDistance: 10, coordinateSpace: .named("galleryGrid"))
-            .onChanged { value in
-                guard selectionMode else { return }
-                if dragIsSelecting == nil {
-                    dragIsSelecting = abs(value.translation.width) > abs(value.translation.height)
-                }
-                guard dragIsSelecting == true else { return }
-                if dragOrigin == nil {
-                    dragOrigin = value.startLocation
-                    dragStartTile = tileFrames.first { $0.value.contains(value.startLocation) }?.key
-                }
-                if let hit = tileFrames.first(where: { $0.value.contains(value.location) })?.key {
-                    dragCurrentTile = hit
-                }
-                guard let start = dragStartTile, let current = dragCurrentTile else { return }
-                let order = visibleMedia.map(\.id)
-                guard let s = order.firstIndex(of: start), let e = order.firstIndex(of: current) else { return }
-                let target = Set(order[min(s, e)...max(s, e)])
-                for id in target.subtracting(dragCovered) {
-                    if selection.contains(id) {
-                        selection.remove(id)
-                    } else {
-                        selection.insert(id)
-                    }
-                }
-                dragCovered = target
-                lastDragPoint = value.location
-                edgeDriver.update(location: value.location, height: containerHeight, proxy: scrollProxy) {
-                    self.applyDragAtLastPoint()
-                }
-            }
-            .onEnded { _ in
-                dragOrigin = nil
-                dragStartTile = nil
-                dragCurrentTile = nil
-                dragCovered = []
-                dragIsSelecting = nil
-                lastDragPoint = nil
-                edgeDriver.stop()
-                UISelectionFeedbackGenerator().selectionChanged()
-            }
+    /// Horizontal-dominant pan (UIKit) drives selection; vertical stays native scroll.
+    private func galleryDragChanged(_ loc: CGPoint) {
+        guard selectionMode else { return }
+        if dragOrigin == nil {
+            dragOrigin = loc
+            dragStartTile = tileFrames.first { $0.value.contains(loc) }?.key
+        }
+        guard let origin = dragOrigin else { return }
+        guard abs(loc.x - origin.x) > abs(loc.y - origin.y) else { return }
+        if let hit = tileFrames.first(where: { $0.value.contains(loc) })?.key {
+            dragCurrentTile = hit
+        }
+        applyDragRange()
+        lastDragPoint = loc
+        let sv = scrollProxy.scrollView
+        let screenY = loc.y - (sv?.contentOffset.y ?? 0)
+        let h = sv?.bounds.height ?? containerHeight
+        edgeDriver.update(location: CGPoint(x: loc.x, y: screenY), height: h, proxy: scrollProxy, onTick: {
+            self.applyDragAtLastPoint()
+        }, scrollStep: { dir in
+            let order = visibleMedia.map(\.id)
+            guard let c = dragCurrentTile ?? dragStartTile, let i = order.firstIndex(of: c) else { return }
+            let ni = min(max(i + Int(dir), 0), order.count - 1)
+            readerBox.reader?.scrollTo(order[ni], anchor: dir > 0 ? .top : .bottom)
+        })
     }
 
-    private func applyDragAtLastPoint() {
-        guard let point = lastDragPoint,
-              let hit = tileFrames.first(where: { $0.value.contains(point) })?.key else { return }
-        dragCurrentTile = hit
+    private func galleryDragEnded() {
+        dragOrigin = nil
+        dragStartTile = nil
+        dragCurrentTile = nil
+        dragCovered = []
+        lastDragPoint = nil
+        edgeDriver.stop()
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
+    private func applyDragRange() {
         guard let start = dragStartTile, let current = dragCurrentTile else { return }
         let order = visibleMedia.map(\.id)
         guard let s = order.firstIndex(of: start), let e = order.firstIndex(of: current) else { return }
         let target = Set(order[min(s, e)...max(s, e)])
-        for id in target.subtracting(dragCovered) {
+        for id in target.subtracting(dragCovered).union(dragCovered.subtracting(target)) {
             if selection.contains(id) {
                 selection.remove(id)
             } else {
@@ -254,6 +244,13 @@ struct ImageGalleryView: View {
             }
         }
         dragCovered = target
+    }
+
+    private func applyDragAtLastPoint() {
+        guard let point = lastDragPoint,
+              let hit = tileFrames.first(where: { $0.value.contains(point) })?.key else { return }
+        dragCurrentTile = hit
+        applyDragRange()
     }
 
     private var shareBar: some View {
