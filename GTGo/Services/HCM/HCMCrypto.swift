@@ -24,13 +24,18 @@ enum HCMCrypto {
         return Array(out.prefix(moved))
     }
 
-    static func encode(params: [String: Any]) throws -> [String: Any] {
+    static func encode(params: [String: Any], dynamicKey: String? = nil) throws -> [String: Any] {
         let json = try JSONSerialization.data(withJSONObject: params, options: [.sortedKeys])
-        let prefix = (0..<3).map { _ in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".randomElement()! }
-        return [
-            "hcm_transfer_strategy": "base64",
-            "hcm_param": String(prefix) + json.base64EncodedString(),
-        ]
+        let b64 = json.base64EncodedString()
+        let prefix = String((0..<3).map { _ in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".randomElement()! })
+        if let dynamicKey, !dynamicKey.isEmpty {
+            guard let cipher = crypt(Array(b64.utf8), encrypt: true, key: Array(dynamicKey.utf8)) else { throw HCMError.crypto }
+            let swapped = Data(cipher).base64EncodedString()
+                .replacingOccurrences(of: "a", with: "!")
+                .replacingOccurrences(of: "5", with: "a")
+            return ["hcm_transfer_strategy": "dynamic", "hcm_param": prefix + swapped]
+        }
+        return ["hcm_transfer_strategy": "base64", "hcm_param": prefix + b64]
     }
 
     /// Server may answer with any transfer strategy; the base64 family carries
@@ -56,6 +61,14 @@ enum HCMCrypto {
                 json = Data(base64Encoded: b64)
             }
         case "dynamic":
+            guard let key = dynamicKey,
+                  let cipher = Data(base64Encoded: String(param.dropFirst(3))
+                    .replacingOccurrences(of: "a", with: "5")
+                    .replacingOccurrences(of: "!", with: "a")),
+                  let out = crypt([UInt8](cipher), encrypt: false, key: Array(key.utf8)),
+                  let b64 = String(bytes: out, encoding: .utf8) else { return nil }
+            json = Data(base64Encoded: b64)
+        case "dynamic", "ha5":
             guard let key = dynamicKey,
                   let cipher = Data(base64Encoded: String(param.dropFirst(3))
                     .replacingOccurrences(of: "a", with: "5")

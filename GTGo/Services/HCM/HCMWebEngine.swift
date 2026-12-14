@@ -57,7 +57,7 @@ final class HCMWebEngine: NSObject, WKNavigationDelegate {
         return false
     }
 
-    private static func jsString(_ s: String) -> String {
+    nonisolated static func jsString(_ s: String) -> String {
         let data = try! JSONSerialization.data(withJSONObject: [s])
         let arr = String(data: data, encoding: .utf8)!
         return String(arr.dropFirst().dropLast())
@@ -261,6 +261,42 @@ final class HCMWebEngine: NSObject, WKNavigationDelegate {
         return false
     }
 
+    /// Issue an API request from the browser context: the anti-bot layer
+    /// trusts the web engine's TLS/UA/cookies, which URLSession lacks.
+    func fetchAPI(path: String, method: String, body: String?) async throws -> (Int, String) {
+        try await gate.perform(engine: self, path: path, method: method, body: body)
+    }
+
+    private let gate = APIGate()
+    private var captureInstalled = false
+
+    func installCapture() {
+        guard !captureInstalled else { return }
+        captureInstalled = true
+        let js = """
+        (function(){
+          window.__cap = [];
+          var of = window.fetch;
+          window.fetch = function(u, o){ try { window.__cap.push({ u: (typeof u === 'string' ? u : u.url), m: (o && o.method) || 'GET', b: (o && o.body) ? String(o.body).slice(0, 4000) : null }); } catch(e){} return of.apply(this, arguments); };
+          var ox = XMLHttpRequest.prototype.open, os = XMLHttpRequest.prototype.send;
+          XMLHttpRequest.prototype.open = function(m, u){ this.__m = m; this.__u = u; return ox.apply(this, arguments); };
+          XMLHttpRequest.prototype.send = function(b){ try { window.__cap.push({ u: this.__u, m: this.__m, b: b ? String(b).slice(0, 4000) : null }); } catch(e){} return os.apply(this, arguments); };
+        })();
+        """
+        webView.configuration.userContentController.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+    }
+
+    func navigateAndCapture(_ url: String) async {
+        installCapture()
+        webView.load(URLRequest(url: URL(string: url)!))
+        _ = await wait(for: "document.readyState === 'complete'", timeout: 30)
+        try? await Task.sleep(nanoseconds: 6_000_000_000)
+    }
+
+    func capturedRequests() async -> String {
+        ((try? await eval("JSON.stringify(window.__cap || [])")) as? String) ?? "[]"
+    }
+
     func currentTip() async -> String {
         ((try? await eval("(function(){var t=document.querySelector('.login-tip');return t?(t.innerText||'').trim():'';})()")) as? String) ?? ""
     }
@@ -273,4 +309,34 @@ final class HCMWebEngine: NSObject, WKNavigationDelegate {
         try? html.write(to: dir.appendingPathComponent(name + ".html"), atomically: true, encoding: .utf8)
     }
     #endif
+}
+
+/// Serializes browser-context API calls so window.__api is not raced.
+private actor APIGate {
+    func perform(engine: HCMWebEngine, path: String, method: String, body: String?) async throws -> (Int, String) {
+        let bodyJS = body == nil ? "undefined" : HCMWebEngine.jsString(body!)
+        // XHR (not fetch): the anti-bot layer hooks XHR to attach its
+        // per-request URL token, exactly like the site's axios client.
+        let js = """
+        (function(){ window.__api = null;
+          var x = new XMLHttpRequest();
+          x.open(\(HCMWebEngine.jsString(method)), \(HCMWebEngine.jsString(path)), true);
+          x.setRequestHeader('Content-Type', 'application/json;charset=UTF-8');
+          x.withCredentials = true;
+          x.onload = function(){ window.__api = JSON.stringify({ s: x.status, t: x.responseText }); };
+          x.onerror = function(){ window.__api = JSON.stringify({ s: 0, t: 'network error' }); };
+          x.send(\(bodyJS));
+          return true; })()
+        """
+        _ = try await engine.eval(js)
+        for _ in 0..<160 {
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            if let raw = try? await engine.eval("window.__api") as? String, !raw.isEmpty,
+               let obj = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any],
+               let status = obj["s"] as? Int, let text = obj["t"] as? String {
+                return (status, text)
+            }
+        }
+        throw HCMError.badResponse
+    }
 }

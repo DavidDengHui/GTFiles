@@ -250,11 +250,24 @@ struct HCMCalendarView: View {
         do {
             let meta = try? await HCMModelService.shared.meta(model: "AttendData")
             for field in meta?.fields ?? [] { labels[field.key] = field.label }
-            let list = try await HCMModelService.shared.list(
-                model: "AttendData",
-                filter: ["employee_id": session.employeeID, "date": ["gte": first, "lte": last]],
-                size: 200
-            )
+            var list: [[String: Any]] = []
+            for attempt in 0..<3 {
+                do {
+                    list = try await HCMModelService.shared.attendRecords(begin: first, end: last, employeeID: session.employeeID)
+                    if list.isEmpty {
+                        list = try await HCMModelService.shared.list(
+                            model: "AttendData",
+                            filter: ["employee_id": session.employeeID, "date": ["gte": first, "lte": last]],
+                            size: 200,
+                            metaState: "myUnusualData_vue"
+                        )
+                    }
+                    break
+                } catch {
+                    if attempt == 2 { throw error }
+                    try? await Task.sleep(nanoseconds: 1_500_000_000)
+                }
+            }
             var map: [String: [String: Any]] = [:]
             for row in list {
                 if let date = row["date"] as? String { map[date] = row }

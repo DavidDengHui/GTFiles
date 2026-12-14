@@ -144,7 +144,7 @@ struct HCMModelListView: View {
             actions = meta.actions
             var filter: [String: Any] = [:]
             if feature.needsEmployeeFilter { filter["employee_id"] = session.employeeID }
-            rows = try await HCMModelService.shared.list(model: feature.model, filter: filter)
+            rows = try await HCMModelService.shared.list(model: feature.model, filter: filter, metaState: feature.metaState)
         } catch {
             self.error = error.localizedDescription
         }

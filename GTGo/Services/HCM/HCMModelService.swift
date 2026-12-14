@@ -16,9 +16,12 @@ final class HCMModelService {
     private let client = HCMClient.shared
 
     func meta(model: String, metaState: String? = nil) async throws -> (fields: [HCMField], actions: [String], description: String) {
-        var params: [String: Any] = ["model": model]
-        if let metaState { params["meta_state"] = metaState }
-        let value = try await client.call("hcm.model.meta", params)
+        let value = try await client.call("hcm.model.meta", [
+            "biz_type": "base",
+            "model": model,
+            "state": metaState ?? "vue",
+            "state_params": stateParams(model: model, metaState: metaState),
+        ])
         guard let dict = value as? [String: Any] else { return ([], [], "") }
         let raw = (dict["fields"] as? [[String: Any]]) ?? []
         let fields = raw.compactMap { item -> HCMField? in
@@ -30,9 +33,18 @@ final class HCMModelService {
         return (fields, actions, (dict["description"] as? String) ?? (dict["property"] as? [String: Any])?["description"] as? String ?? "")
     }
 
-    func list(model: String, filter: [String: Any] = [:], page: Int = 1, size: Int = 50) async throws -> [[String: Any]] {
+    func stateParams(model: String, metaState: String?) -> [String: Any] {
+        var sp: [String: Any] = ["model": model, "meta_params": "{}"]
+        if let metaState { sp["meta_state"] = metaState }
+        return sp
+    }
+
+    func list(model: String, filter: [String: Any] = [:], page: Int = 1, size: Int = 50, metaState: String? = nil) async throws -> [[String: Any]] {
         let value = try await client.call("hcm.model.list", [
+            "biz_type": "base",
             "model": model,
+            "state": metaState ?? "vue",
+            "state_params": stateParams(model: model, metaState: metaState),
             "filter_dict": filter,
             "page_index": page,
             "page_size": size,
@@ -66,6 +78,67 @@ final class HCMModelService {
             "timestamp": ts, "hash": hash,
         ])
         return (value as? [String: Any]) ?? [:]
+    }
+
+    func signInMeta(state: String) async throws -> [String: Any] {
+        let value = try await client.call("time.sign.in.meta", ["biz_type": "info", "model": NSNull(), "state": state])
+        return (value as? [String: Any]) ?? [:]
+    }
+
+    func signInCreateInfo(state: String, caption: String, key: String) async throws -> [String: Any] {
+        let sp: [String: Any] = [
+            "model": "TimeSignIn", "nav_state": "vue", "c_model": "TimeSignIn",
+            "meta_state": state, "caption": caption, "key": key, "base_object_str": "time.sign.in",
+        ]
+        let value = try await client.call("time.sign.in.get.create.info", [
+            "model": NSNull(), "state": state, "context_param": ["state_params": sp],
+        ])
+        return (value as? [String: Any]) ?? [:]
+    }
+
+    func signInSubmit(info: [String: Any]) async throws -> Any {
+        var last: Error = HCMError.badResponse
+        for action in ["time.sign.in.create", "time.sign.in.submit", "attend.signin.create"] {
+            do {
+                return try await client.call(action, ["model": "TimeSignIn", "info": info])
+            } catch let error as HCMError {
+                last = error
+                if case .badResponse = error { continue }
+                if case .blocked = error { continue }
+                throw error
+            }
+        }
+        throw last
+    }
+
+    func attendRecords(begin: String, end: String, employeeID: Int) async throws -> [[String: Any]] {
+        let value = try await client.call("time.data.employee.list", [
+            "begin_date": begin, "end_date": end, "employee_id": employeeID,
+        ])
+        if let rows = value as? [[String: Any]] { return rows }
+        if let dict = value as? [String: Any], let rows = dict["list"] as? [[String: Any]] { return rows }
+        return []
+    }
+
+    /// Reverse geocode via the enterprise's amap web key (client-side, no WAF).
+    func reverseGeocode(latitude: Double, longitude: Double) async throws -> String {
+        if let value = try? await client.call("location.info.get", [
+            "longitude": longitude, "latitude": latitude, "extensions": false, "except": [20001, 300010],
+        ]), let dict = value as? [String: Any] {
+            if let address = dict["formatted_address"] as? String, !address.isEmpty { return address }
+            if let address = dict["address"] as? String, !address.isEmpty { return address }
+        }
+        let auth = try await client.fetchAuth()
+        let setting = (auth["company_setting"] as? [String: Any]) ?? [:]
+        let map = (setting["MAP_SERVICE_CONFIG"] as? [String: Any]) ?? [:]
+        let base = (map["base_setting"] as? [String: Any]) ?? [:]
+        guard let key = base["amap_key"] as? String, !key.isEmpty else { throw HCMError.badResponse }
+        let url = "https://restapi.amap.com/v3/geocode/regeo?location=\(longitude),\(latitude)&key=\(key)&extensions=base"
+        let (data, _) = try await URLSession.shared.data(from: URL(string: url)!)
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let regeo = obj["regeocode"] as? [String: Any],
+              let address = regeo["formatted_address"] as? String else { throw HCMError.badResponse }
+        return address
     }
 
     func shift(date: String, employeeID: Int) async throws -> [String: Any] {

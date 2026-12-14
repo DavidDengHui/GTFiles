@@ -19,6 +19,7 @@ final class HCMClient {
     var userAgent: String? = UserDefaults.standard.string(forKey: "hcm.ua")
     var dynamicKey: String?
     var syncCookies: (() async -> Void)?
+    var webFetch: ((String, String, String?) async throws -> (Int, String))?
 
     private static var cookieFile: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -106,7 +107,22 @@ final class HCMClient {
         if let model = merged["model"] as? String, !model.isEmpty {
             url += "&model=" + model
         }
-        let body = try JSONSerialization.data(withJSONObject: HCMCrypto.encode(params: merged))
+        let body = try JSONSerialization.data(withJSONObject: HCMCrypto.encode(params: merged, dynamicKey: dynamicKey))
+        if let webFetch {
+            let modelQuery = (merged["model"] as? String).map { "&model=\($0)" } ?? ""
+            let path = "/hcm/api/" + action + "?app_type=service" + modelQuery
+            let (status, text) = try await webFetch(path, method, String(data: body, encoding: .utf8))
+            log(action: action, status: status, text: text)
+            if status == 412 {
+                if retryOnBlock {
+                    await recoverClearance()
+                    return try await call(action, params, method: method, retryOnBlock: false, allowRefresh: allowRefresh)
+                }
+                throw HCMError.blocked
+            }
+            await syncCookies?()
+            return try unwrap(data: Data(text.utf8), action: action)
+        }
         var req = URLRequest(url: URL(string: url)!)
         req.httpMethod = method
         req.httpBody = body
@@ -145,6 +161,19 @@ final class HCMClient {
     }
 
     func get(_ path: String, retryOnBlock: Bool = true, allowRefresh: Bool = true) async throws -> Any {
+        if let webFetch {
+            let (status, text) = try await webFetch("/hcm/api/" + path, "GET", nil)
+            log(action: path, status: status, text: text)
+            if status == 412 {
+                if retryOnBlock {
+                    await recoverClearance()
+                    return try await get(path, retryOnBlock: false, allowRefresh: allowRefresh)
+                }
+                throw HCMError.blocked
+            }
+            await syncCookies?()
+            return try unwrap(data: Data(text.utf8), action: path)
+        }
         let url = Self.host + "/hcm/api/" + path
         var req = URLRequest(url: URL(string: url)!)
         req.setValue("application/json, text/plain, */*", forHTTPHeaderField: "Accept")
@@ -247,6 +276,30 @@ final class HCMClient {
             return retry
         }
         return data
+    }
+
+    func callRaw(_ action: String, _ params: [String: Any] = [:]) async throws -> (Int, String) {
+        var merged = params
+        merged["api_name"] = action
+        let body = try JSONSerialization.data(withJSONObject: HCMCrypto.encode(params: merged, dynamicKey: dynamicKey))
+        let modelQuery = (merged["model"] as? String).map { "&model=\($0)" } ?? ""
+        let path = "/hcm/api/" + action + "?app_type=service" + modelQuery
+        guard let webFetch else { throw HCMError.badResponse }
+        return try await webFetch(path, "POST", String(data: body, encoding: .utf8))
+    }
+
+    private func log(action: String, status: Int, text: String) {
+        guard UserDefaults.standard.bool(forKey: "hcm.devMode") else { return }
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let url = dir.appendingPathComponent("api_log.txt")
+        let line = "\(Date()) \(action) -> \(status) \(text.prefix(160).replacingOccurrences(of: "\n", with: " "))\n"
+        if let handle = try? FileHandle(forWritingTo: url) {
+            handle.seekToEndOfFile()
+            handle.write(Data(line.utf8))
+            try? handle.close()
+        } else {
+            try? line.write(to: url, atomically: true, encoding: .utf8)
+        }
     }
 
     // MARK: - Account

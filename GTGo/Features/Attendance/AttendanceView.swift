@@ -98,6 +98,7 @@ struct AttendanceView: View {
 
             Section("账户") {
                 NavigationLink { HCMPasswordView().environmentObject(session) } label: { Label("修改密码", systemImage: "key") }
+                NavigationLink { HCMAccountView().environmentObject(session) } label: { Label("账户信息修改", systemImage: "person.text.rectangle") }
                 if devMode {
                     Button {
                         exporting = true

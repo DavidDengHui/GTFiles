@@ -56,6 +56,11 @@ struct SettingsView: View {
                     } label: {
                         Label("上次崩溃日志", systemImage: "ladybug")
                     }
+                    NavigationLink {
+                        ApiLogView()
+                    } label: {
+                        Label("接口调用日志", systemImage: "doc.text.magnifyingglass")
+                    }
                 }
 
                 Section("关于") {

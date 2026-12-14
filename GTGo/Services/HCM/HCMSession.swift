@@ -63,6 +63,9 @@ final class HCMSession: ObservableObject {
             let cookies = await engine.harvest()
             HCMClient.shared.adopt(cookies: cookies)
         }
+        client.webFetch = { [engine] path, method, body in
+            try await engine.fetchAPI(path: path, method: method, body: body)
+        }
         #if DEBUG
         Task { await watchDebugInput() }
         #endif
@@ -105,6 +108,16 @@ final class HCMSession: ObservableObject {
                 } catch {
                     HCMClient.dump("pwdlogin_result", ["ok": false, "error": error.localizedDescription])
                 }
+            }
+            if let cr = obj["callraw"] as? [String: Any], let action = cr["action"] as? String {
+                let params = cr["params"] as? [String: Any] ?? [:]
+                if let (status, text) = try? await client.callRaw(action, params) {
+                    HCMClient.dump("raw_\(action)", ["status": status, "text": String(text.prefix(1500))])
+                }
+            }
+            if let nav = obj["nav"] as? String {
+                await engine.navigateAndCapture(nav)
+                HCMClient.dump("captured_requests", ["cap": await engine.capturedRequests()])
             }
             if let js = obj["eval"] as? String {
                 let value = try? await engine.eval(js)
@@ -325,6 +338,45 @@ final class HCMSession: ObservableObject {
         smsCode = ""
         imageCode = ""
         Task { await prepareLogin() }
+    }
+
+    /// Account maintenance channels; fall back to form-urlencoded when the
+    /// JSON envelope is not routed for these legacy endpoints.
+    func setMail(_ mail: String) async throws {
+        do {
+            _ = try await client.call("user.set.mail", ["mail_address": mail])
+        } catch {
+            _ = try await client.postForm("/hcm/api/user.set.mail", body: "mail_address=\(mail.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? mail)&app_type=service")
+        }
+    }
+
+    func sendRebindCode(mobile: String) async throws {
+        do {
+            _ = try await client.call("user.rebind.mobile", ["mobile": mobile, "send_code": true])
+        } catch {
+            _ = try await client.postForm("/hcm/api/user.rebind.mobile", body: "mobile=\(mobile)&send_code=true&app_type=service")
+        }
+    }
+
+    func submitRebind(mobile: String, code: String) async throws {
+        do {
+            _ = try await client.call("user.rebind.mobile", ["mobile": mobile, "valid_code": code])
+        } catch {
+            _ = try await client.postForm("/hcm/api/user.rebind.mobile", body: "mobile=\(mobile)&valid_code=\(code)&app_type=service")
+        }
+    }
+
+    func changePassword(old: String, new: String) async throws {
+        do {
+            _ = try await client.call("set_password", ["origin_password": old, "password": new])
+        } catch {
+            let formSafe = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+            let body = "origin_password=\(old.addingPercentEncoding(withAllowedCharacters: formSafe) ?? old)&password=\(new.addingPercentEncoding(withAllowedCharacters: formSafe) ?? new)&app_type=service"
+            let data = try await client.postForm("/hcm/api/set_password", body: body)
+            if let html = String(data: data, encoding: .utf8), let tip = HCMPasswordLogin.loginTip(from: html), !tip.isEmpty {
+                throw HCMError.server(tip)
+            }
+        }
     }
 
     func call(_ action: String, _ params: [String: Any] = [:]) async throws -> Any {

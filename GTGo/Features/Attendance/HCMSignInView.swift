@@ -52,6 +52,8 @@ struct HCMSignInView: View {
     @State private var locations: [[String: Any]] = []
     @State private var locationsError: String?
     @State private var matchedDistance: Double?
+    @State private var address = "解析中…"
+    @State private var signMeta: [String: Any] = [:]
 
     var body: some View {
         List {
@@ -63,7 +65,11 @@ struct HCMSignInView: View {
             }
             Section("位置") {
                 LabeledContent("坐标", value: location.status)
-                Button("重新定位") { location.request() }
+                LabeledContent("地名", value: address)
+                Button("重新定位") {
+                    location.request()
+                    Task { await resolveAddress() }
+                }
             }
             Section {
                 if locations.isEmpty && locationsError == nil {
@@ -114,6 +120,8 @@ struct HCMSignInView: View {
             location.request()
             await loadShift()
             await loadLocations()
+            await resolveAddress()
+            signMeta = (try? await HCMModelService.shared.signInMeta(state: fieldwork ? "fieldwork_vue" : "vue")) ?? [:]
         }
     }
 
@@ -146,6 +154,18 @@ struct HCMSignInView: View {
             }
         }
         .padding(.vertical, 2)
+    }
+
+    private func resolveAddress() async {
+        guard let coord = location.coordinate else {
+            address = "待定位"
+            return
+        }
+        do {
+            address = try await HCMModelService.shared.reverseGeocode(latitude: coord.latitude, longitude: coord.longitude)
+        } catch {
+            address = "地名解析失败"
+        }
     }
 
     private func loadLocations() async {
@@ -230,14 +250,16 @@ struct HCMSignInView: View {
         var info: [String: Any] = [
             "employee_id": session.employeeID,
             "date": today,
+            "sign_type": fieldwork ? "fieldwork" : "punchin",
         ]
         if let coord = location.coordinate {
             info["latitude"] = coord.latitude
             info["longitude"] = coord.longitude
+            info["geo_location"] = address
         }
         if fieldwork { info["remark"] = remark }
         do {
-            _ = try await HCMModelService.shared.create(model: "TimeSign", info: info)
+            _ = try await HCMModelService.shared.signInSubmit(info: info)
             checkResult = "打卡已提交"
             UINotificationFeedbackGenerator().notificationOccurred(.success)
         } catch {
