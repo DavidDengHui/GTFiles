@@ -15,7 +15,6 @@ struct HCMWebViewPage: View {
     @State private var isGuest = false
     @State private var showLoginChooser = false
     @State private var chooserShownForGuest = false
-    @State private var wechatHint: String?
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -67,18 +66,6 @@ struct HCMWebViewPage: View {
             showPunchSheet = true
         }
         .task { await Self.armEngine() }
-        .alert("打卡", isPresented: Binding(
-            get: { wechatHint != nil },
-            set: { if !$0 { wechatHint = nil } }
-        )) {
-            Button("应用内打卡") {
-                wechatHint = nil
-                showPunchSheet = true
-            }
-            Button("好", role: .cancel) { wechatHint = nil }
-        } message: {
-            Text(wechatHint ?? "")
-        }
         .onChange(of: isGuest) { _, guest in
             if guest {
                 if !chooserShownForGuest {
@@ -163,55 +150,11 @@ struct HCMWebViewPage: View {
             }
             Spacer()
             GlassCircleButton(symbol: "location.viewfinder", label: "打卡") {
-                openPunchInWeChat()
-            }
-            .contextMenu {
-                Button {
-                    showPunchSheet = true
-                } label: {
-                    Label("应用内打开打卡", systemImage: "rectangle.inset.filled.and.person.filled")
-                }
+                showPunchSheet = true
             }
         }
         .padding(.horizontal, 14)
         .padding(.top, 6)
-    }
-
-    /// 打卡跳微信：已配置服务号 __biz 时，经 mp.weixin.qq.com 通用链接直接打开
-    /// 「广小铁」服务号主页（在服务号菜单点「移动签到」进微信原生打卡）；
-    /// 未配置时复制打卡链接并唤起微信，提示粘贴打开；应用内抽屉始终兜底。
-    private func openPunchInWeChat() {
-        let target = HCMClient.host + Self.fieldworkPath
-        UIPasteboard.general.string = target
-        let biz = UserDefaults.standard.string(forKey: "hcm.wechatBiz") ?? ""
-        if !biz.isEmpty,
-           let profile = URL(string: "https://mp.weixin.qq.com/mp/profile_ext?action=home&__biz=\(biz)&scene=110&platform=ios#wechat_redirect") {
-            UIApplication.shared.open(profile, options: [:]) { ok in
-                DispatchQueue.main.async {
-                    if ok {
-                        wechatHint = "已打开微信「广小铁」服务号：点菜单里的「移动签到」即可打卡。打卡链接也已复制，可在微信粘贴打开。"
-                    } else {
-                        self.openWeChatFallback()
-                    }
-                }
-            }
-            return
-        }
-        openWeChatFallback()
-    }
-
-    private func openWeChatFallback() {
-        guard let wechat = URL(string: "weixin://"), UIApplication.shared.canOpenURL(wechat) else {
-            wechatHint = "未安装微信，打卡链接已复制，可在微信中粘贴打开；也可点下方按钮在应用内打卡。"
-            return
-        }
-        UIApplication.shared.open(wechat, options: [:]) { ok in
-            DispatchQueue.main.async {
-                wechatHint = ok
-                    ? "已打开微信，打卡链接已复制：发送到任意聊天（如文件传输助手）后点击即可打开。到设置→人资设置→微信服务号 粘贴一篇公众号文章链接，可启用一键直达「广小铁」服务号。"
-                    : "无法唤起微信，打卡链接已复制，可在微信中粘贴打开；也可点下方按钮在应用内打卡。"
-            }
-        }
     }
 }
 
@@ -308,6 +251,8 @@ private struct HCMPunchSheetPage: View {
     @State private var chooserShownForGuest = false
     @State private var punchStatus: String?
     @State private var confirmInterfacePunch = false
+    @State private var punchBusy = false
+    @State private var punchStage = ""
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -360,6 +305,19 @@ private struct HCMPunchSheetPage: View {
                 }
                 .transition(.opacity)
             }
+
+            if punchBusy {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text(punchStage)
+                        .font(.footnote)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .frame(maxHeight: .infinity, alignment: .bottom)
+                .padding(.bottom, 40)
+            }
         }
         .animation(.easeInOut(duration: 0.2), value: showLoginChooser)
         .toolbar(.hidden, for: .navigationBar)
@@ -400,40 +358,88 @@ private struct HCMPunchSheetPage: View {
     }
 
     private func runInterfacePunch(dry: Bool = false) {
+        guard !punchBusy else { return }
+        punchBusy = true
+        punchStage = "正在预热会话…"
         let wgs = WeChatJSBridge.fixedCoordinate
         let name = UserDefaults.standard.string(forKey: "fakeLocation.lastName") ?? "外勤"
-        punchStatus = "正在提交…"
         Task {
-            await HCMWebViewPage.armEngine()
-            #if DEBUG
-            let isDry = dry || ProcessInfo.processInfo.environment["GT_DRY_PUNCH"] != nil
-            #else
-            let isDry = false
-            #endif
-            do {
-                if isDry {
-                    let summary = try await HCMModelService.shared.dryGeoChain(
+            let message = await Self.boundedOutcome(seconds: 180) {
+                await HCMWebViewPage.armEngine()
+                if punchBusy { punchStage = "正在提交…" }
+                #if DEBUG
+                let isDry = dry || ProcessInfo.processInfo.environment["GT_DRY_PUNCH"] != nil
+                #else
+                let isDry = false
+                #endif
+                do {
+                    if isDry {
+                        let summary = try await HCMModelService.shared.dryGeoChain(
+                            latitude: wgs.latitude,
+                            longitude: wgs.longitude,
+                            accuracy: 60
+                        )
+                        return "校验链（干跑）成功：\n" + summary
+                    }
+                    let result = try await HCMModelService.shared.signInSubmit(
+                        fieldwork: true,
                         latitude: wgs.latitude,
                         longitude: wgs.longitude,
-                        accuracy: 60
+                        accuracy: 60,
+                        address: name,
+                        remark: "应用内外勤打卡"
                     )
-                    punchStatus = "校验链（干跑）成功：\n" + summary
-                    return
+                    let msg = (result["message"] as? String) ?? (result["msg"] as? String) ?? "已提交"
+                    return "外勤打卡：\(msg)"
+                } catch {
+                    // 原生接口通道失败（WAF 400 / 会话密钥失配）时改走页面通道：
+                    // 隐藏引擎自己打开外勤页、填原因、点提交，接口全部由页面
+                    // 自身上下文签名与加密，与微信里的行为一致。
+                    if punchBusy { punchStage = "接口通道未通过，改用页面通道…" }
+                    do {
+                        let out = try await HCMDOMService.shared.submitPunch(
+                            fieldwork: true, reason: "应用内外勤打卡",
+                            latitude: wgs.latitude, longitude: wgs.longitude
+                        )
+                        if out.contains("成功") || out.contains("已提交") {
+                            return "外勤打卡（页面通道）：已完成"
+                        }
+                        return "外勤打卡（页面通道）：\n" + String(out.prefix(180))
+                    } catch {
+                        return "打卡失败：\(error.localizedDescription)"
+                    }
                 }
-                let result = try await HCMModelService.shared.signInSubmit(
-                    fieldwork: true,
-                    latitude: wgs.latitude,
-                    longitude: wgs.longitude,
-                    accuracy: 60,
-                    address: name,
-                    remark: "应用内外勤打卡"
-                )
-                let message = (result["message"] as? String) ?? (result["msg"] as? String) ?? "已提交"
-                punchStatus = "外勤打卡：\(message)"
-            } catch {
-                punchStatus = "打卡失败：" + error.localizedDescription
+            }
+            punchBusy = false
+            punchStage = ""
+            punchStatus = message ?? "打卡超时：会话预热或接口响应过慢，请稍后重试"
+        }
+    }
+
+    /// 整体看门狗：同步 XHR 挂死时链路可能永远不返回，超时限返回 nil，
+    /// 让弹窗必定给出结果；超时后内部 Task 继续收尾但不再更新 UI。
+    private static func boundedOutcome(seconds: Double, _ op: @escaping @MainActor () async -> String) async -> String? {
+        let flag = PunchFlag()
+        return await withCheckedContinuation { (cont: CheckedContinuation<String?, Never>) in
+            Task { @MainActor in
+                let message = await op()
+                if flag.claim() { cont.resume(returning: message) }
+            }
+            Task {
+                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                if flag.claim() { cont.resume(returning: nil) }
             }
         }
+    }
+}
+
+@MainActor
+private final class PunchFlag {
+    private var done = false
+    func claim() -> Bool {
+        if done { return false }
+        done = true
+        return true
     }
 }
 
@@ -530,16 +536,15 @@ private struct HCMWebViewHost: UIViewRepresentable {
         ))
         controller.add(context.coordinator, name: WeChatJSBridge.handlerName)
         controller.add(context.coordinator, name: "gtAPI")
-        // 打卡接口诊断（人资设置开关）：捕获页面失败 XHR 并显示。
+        // 失败 XHR 捕获始终注入：会话 400 自愈依赖它；「打卡接口诊断」
+        // 开关只决定是否把明细展示到悬浮层。
         let diag = UserDefaults.standard.bool(forKey: "hcm.punchDiag")
         context.coordinator.diagEnabled = diag
-        if diag {
-            controller.addUserScript(WKUserScript(
-                source: WeChatJSBridge.xhrCaptureJS,
-                injectionTime: .atDocumentStart,
-                forMainFrameOnly: false
-            ))
-        }
+        controller.addUserScript(WKUserScript(
+            source: WeChatJSBridge.xhrCaptureJS,
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: false
+        ))
         cfg.userContentController = controller
 
         let webView = WKWebView(frame: .zero, configuration: cfg)
@@ -772,7 +777,7 @@ private struct HCMWebViewHost: UIViewRepresentable {
                 webView.evaluateJavaScript("window.__gtgoProxyOn = true")
             }
             probeGuestState(webView)
-            if diagEnabled { startDiagPolling(webView) }
+            startDiagPolling(webView)
             // SPA 渲染晚于 didFinish，稍后再探一次。
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self, weak webView] in
                 guard let self, let webView else { return }
@@ -925,6 +930,9 @@ private struct HCMWebViewHost: UIViewRepresentable {
         }
 
         /// 打卡接口诊断：定期拉取页面失败 XHR 列表并显示在错误浮层。
+        /// 同时兜底自愈：get_auth / meta 的 400 表示该页面持有的会话密钥
+        /// 已被其它页面实例的新 get_auth 顶掉（服务端只认最新密钥），
+        /// 经隐藏引擎重新清障拿新 Cookie 后刷新本页即可恢复。
         func startDiagPolling(_ webView: WKWebView) {
             diagToken += 1
             let token = diagToken
@@ -935,10 +943,28 @@ private struct HCMWebViewHost: UIViewRepresentable {
                     webView.evaluateJavaScript(js) { result, _ in
                         guard let text = result as? String, text.count > 4 else { return }
                         DispatchQueue.main.async {
-                            self.host.loadError = "XHR: " + text
+                            if self.diagEnabled { self.host.loadError = "XHR: " + text }
+                            self.recoverStaleSessionIfNeeded(text, webView: webView)
                         }
                     }
                 }
+            }
+        }
+
+        private var lastAutoRecover = Date.distantPast
+        private var autoRecoverCount = 0
+
+        private func recoverStaleSessionIfNeeded(_ text: String, webView: WKWebView) {
+            guard text.contains("400"), text.contains("get_auth") || text.contains(".meta") else { return }
+            guard autoRecoverCount < 3 else { return }
+            guard Date().timeIntervalSince(lastAutoRecover) > 90 else { return }
+            guard !webView.isLoading else { return }
+            lastAutoRecover = Date()
+            autoRecoverCount += 1
+            host.loadError = "会话密钥已失效，正在重新清障并刷新页面…"
+            Task { @MainActor in
+                _ = await HCMSession.shared.engine.refreshClearance()
+                webView.reload()
             }
         }
 

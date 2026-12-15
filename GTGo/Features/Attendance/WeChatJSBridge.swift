@@ -41,6 +41,7 @@ enum WeChatJSBridge {
       try {
         if (window.__gtgoXhrCapture) { return; }
         window.__gtgoXhrCapture = true;
+        try { localStorage.removeItem('__gtgoXhrFails'); } catch (e) {}
         var push = function (entry) {
           try {
             var key = '__gtgoXhrFails';
@@ -390,7 +391,7 @@ enum WeChatJSBridge {
           }
           var id = ++seqApi;
           pendingApi[id] = this;
-          var path = this._url.replace(/^https?:\\/\\/[^/]+/, '').replace(/\\?.*$/, '');
+          var path = __gtgoCleanApiPath(this._url);
           try {
             window.webkit.messageHandlers.gtAPI.postMessage({
               id: id,
@@ -442,6 +443,34 @@ enum WeChatJSBridge {
           this._emit('load');
           this._emit('loadend');
         };
+        // 代理路径清洗：去掉页面的瑞数 token 参数（HKPQZIqe 形如
+        // 8-14 位参数名 + 长 token 值），保留业务参数。页面 token 与页面
+        // 实例/时刻绑定，原样交给引擎重放会被 WAF 判重拒绝（400）；引擎
+        // 页面里的 JSL 钩子会为同一条 XHR 重新签名、附带自己的新 token。
+        function __gtgoCleanApiPath(u) {
+          try {
+            var s = String(u || '');
+            var m = s.match(/^(?:https?:\\/\\/[^\\/]+)?([^?#]*)(\\?[^#]*)?/);
+            var p = (m && m[1]) ? m[1] : s;
+            var q = (m && m[2]) ? m[2].slice(1) : '';
+            if (!q) { return p; }
+            var kept = [];
+            var parts = q.split('&');
+            for (var i = 0; i < parts.length; i++) {
+              var kv = parts[i];
+              if (!kv) { continue; }
+              var eq = kv.indexOf('=');
+              var k = eq >= 0 ? kv.slice(0, eq) : kv;
+              var v = eq >= 0 ? kv.slice(eq + 1) : '';
+              var tokenLike = /^[A-Za-z0-9]{8,14}$/.test(k) && v.length > 30 && /^[A-Za-z0-9_\\-]+$/.test(v);
+              if (k === 'HKPQZIqe' || tokenLike) { continue; }
+              kept.push(kv);
+            }
+            return kept.length ? p + '?' + kept.join('&') : p;
+          } catch (e) {
+            return String(u || '').replace(/^https?:\\/\\/[^\\/]+/, '');
+          }
+        }
         window.XMLHttpRequest = ProxyXHR;
         // fetch 适配：axios 的 fetch 适配器同样走引擎代理。
         if (window.fetch) {
@@ -468,7 +497,7 @@ enum WeChatJSBridge {
                   try {
                     window.webkit.messageHandlers.gtAPI.postMessage({
                       id: id,
-                      path: url.replace(/^https?:\\/\\/[^/]+/, '').replace(/\\?.*$/, ''),
+                      path: __gtgoCleanApiPath(url),
                       method: method,
                       body: body == null ? null : String(body)
                     });

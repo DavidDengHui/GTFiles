@@ -1,6 +1,6 @@
 {
-  "version": "3.3.0-beta.88",
-  "build": 88,
-  "url": "https://cdn.gh-proxy.org/https://github.com/DavidDengHui/GTGo/releases/download/v3.3.0-beta.88/GTGo-beta-3.3.0-88.ipa",
-  "note": "打卡抽屉新增「接口打卡」：直接经引擎提交外勤签到（坐标取位置页选中点），绕开网页表单的 WAF 限制"
+  "version": "3.3.1-beta.89",
+  "build": 89,
+  "url": "https://cdn.gh-proxy.org/https://github.com/DavidDengHui/GTGo/releases/download/v3.3.1-beta.89/GTGo-beta-3.3.1-89.ipa",
+  "note": "修复多页面实例互踢会话密钥导致的接口 400（自动清障恢复）；接口打卡增加总超时与页面通道兜底；打卡按钮直接打开打卡抽屉，移除跳转微信逻辑"
 }

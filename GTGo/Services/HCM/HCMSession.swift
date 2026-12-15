@@ -59,9 +59,11 @@ final class HCMSession: ObservableObject {
     }
 
     /// 确保隐藏引擎停靠在业务页：页面接口代理（proxyRaw → engine.fetchAPI）
-    /// 依赖业务路由上下文才有 JSL 签名。
+    /// 依赖业务路由上下文才有 JSL 签名。已停靠时不再重载——每次页面启动都会
+    /// 向服务端换一次会话密钥（get_auth），重载会把可见页面刚拿到的密钥打失效
+    /// （表现为 get_auth/meta 全量 400）。
     func ensureEngineParked() async {
-        await engine.loadBusinessPage(force: true)
+        await engine.loadBusinessPage()
     }
 
     func bootstrap() async {        guard !didBootstrap else { return }
@@ -70,7 +72,14 @@ final class HCMSession: ObservableObject {
         client.userAgent = HCMWebEngine.wechatUA
         UserDefaults.standard.set(HCMWebEngine.wechatUA, forKey: "hcm.ua")
         client.setClearanceRefresher { [engine] in await engine.refreshClearance() }
-        client.reloadPage = { [engine] in await engine.loadBusinessPage(force: true) }
+        client.reloadPage = { [engine] in
+            await engine.loadBusinessPage(force: true)
+            // 业务页重载会在服务端换一次会话密钥，原生信封随即失效；
+            // 重载后立即对位，保证后续原生调用仍是「最新密钥」。
+            if let info = try? await HCMClient.shared.fetchAuth() {
+                HCMClient.shared.dynamicKey = info["dk"] as? String
+            }
+        }
         client.syncCookies = { [engine] in
             let cookies = await engine.harvest()
             HCMClient.shared.adopt(cookies: cookies)

@@ -1,9 +1,9 @@
 # 知识卡导出索引文件
 schema_version: 1
 locale: zh-CN
-commit: 550a3108dc3e3ebbd96c89ccbaca628f061ccf2f
+commit: 0a3bda34d1147d4368791259d8341cfc0d9e7131
 branch: main
-exported_at: "2026-12-15T17:58:58Z"
+exported_at: "2026-12-15T18:23:04Z"
 modules:
     app_core:
         dir_name: 应用核心：入口路由、全局状态与共享模型

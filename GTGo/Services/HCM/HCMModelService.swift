@@ -224,11 +224,20 @@ final class HCMModelService {
         return (value as? [String: Any]) ?? [:]
     }
 
+    /// 会话密钥对位：服务端只认最近一次 get_auth 签发的密钥，页面实例
+    /// 启动/重载都会换掉它；原生信封必须用同一把密钥加密，否则整链 400。
+    private func alignSessionKey() async {
+        if let info = try? await client.fetchAuth() {
+            client.dynamicKey = info["dk"] as? String
+        }
+    }
+
     /// Submit a punch. Mirrors the real page: geo check first (the create
     /// payload must carry its check_result/hash), then time.sign.in.create
     /// with the full geo_location object. All calls go through the WebView
     /// XHR channel (client.call) because the WAF token is minted there.
     func signInSubmit(fieldwork: Bool, latitude: Double, longitude: Double, accuracy: Double, address: String, remark: String) async throws -> [String: Any] {
+        await alignSessionKey()
         // The WeChat shell arms the edge by fetching a JS-SDK signature right
         // before punching; without it the create endpoint treats the client
         // as a bot and the edge answers 403/5xx.
@@ -270,6 +279,7 @@ final class HCMModelService {
 
     /// 调试用：只执行定位校验链（geocheck + field.geo.check），不产生打卡记录。
     func dryGeoChain(latitude: Double, longitude: Double, accuracy: Double) async throws -> String {
+        await alignSessionKey()
         _ = try? await geoCheck(latitude: latitude, longitude: longitude, accuracy: accuracy)
         let root = try await fieldGeoCheck(
             fieldwork: true,

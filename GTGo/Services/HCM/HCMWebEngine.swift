@@ -92,7 +92,12 @@ final class HCMWebEngine: NSObject, WKNavigationDelegate, WKUIDelegate {
     /// are cleared first, otherwise no new challenge is issued and the stale
     /// clearance would be copied again. Finishes by parking the engine on the
     /// business SPA — the WAF only signs API XHRs from an in-app page.
+    /// 冷却 30s：清障本身约 30–60s，连续失败时反复清障会把调用链拖进分钟级，
+    /// 期间重复请求直接快速失败交由调用方处理。
+    private var lastClearanceAt = Date.distantPast
     func refreshClearance() async -> Bool {
+        if Date().timeIntervalSince(lastClearanceAt) < 30 { return false }
+        lastClearanceAt = Date()
         attach()
         await withCheckedContinuation { cont in
             webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
@@ -114,6 +119,10 @@ final class HCMWebEngine: NSObject, WKNavigationDelegate, WKUIDelegate {
         await loadBusinessPage()
         cookies = await harvest()
         HCMClient.shared.adopt(cookies: cookies)
+        // 清障后的业务页启动会换掉服务端会话密钥，原生通道立即重新对位。
+        if let info = try? await HCMClient.shared.fetchAuth() {
+            HCMClient.shared.dynamicKey = info["dk"] as? String
+        }
         return !cookies.isEmpty
     }
 
@@ -139,6 +148,18 @@ final class HCMWebEngine: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     static func isClearanceCookie(_ name: String) -> Bool {
         name.hasPrefix("__jsl") || name.hasPrefix("enable_") || name.range(of: #"^[A-Za-z0-9]{10,14}[OP]$"#, options: .regularExpression) != nil
+    }
+
+    private var stallRecovering = false
+    /// API 同步 XHR 评估超时后的清场：页面 JS 线程可能被僵尸请求占住，
+    /// 重载业务页会中断旧脚本并换一条干净连接；同一时刻只允许一次。
+    func recoverFromStall() {
+        guard !stallRecovering else { return }
+        stallRecovering = true
+        Task { @MainActor in
+            await loadBusinessPage(force: true)
+            stallRecovering = false
+        }
     }
 
     func harvest() async -> [HTTPCookie] {
@@ -543,7 +564,9 @@ final class HCMWebEngine: NSObject, WKNavigationDelegate, WKUIDelegate {
 /// Serializes browser-context API calls. Uses SYNCHRONOUS XHR: the anti-bot
 /// layer (加速乐 JSL) signs synchronous page-context XHRs correctly, while
 /// async ones issued from injected JS intermittently come back as 403/50x
-/// gateway noise. The engine thread block is a few hundred ms at most.
+/// gateway noise. The engine thread block is a few hundred ms at most — but a
+/// poisoned connection can hang the sync XHR for minutes, so each evaluation
+/// runs under a hard 25s deadline and stalls trigger an engine refresh.
 private actor APIGate {
     func perform(engine: HCMWebEngine, path: String, method: String, body: String?) async throws -> (Int, String) {
         let bodyJS = body == nil ? "undefined" : HCMWebEngine.jsString(body!)
@@ -561,11 +584,45 @@ private actor APIGate {
           }
         })()
         """
-        guard let raw = try await engine.eval(js) as? String,
+        let raw: String?
+        do {
+            raw = try await Self.runWithDeadline(seconds: 25) { try await engine.eval(js) as? String }
+        } catch {
+            await engine.recoverFromStall()
+            throw HCMError.badResponse
+        }
+        guard let raw,
               let obj = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any],
               let status = obj["s"] as? Int, let text = obj["t"] as? String else {
             throw HCMError.badResponse
         }
         return (status, text)
+    }
+
+    private static func runWithDeadline(seconds: Double, _ op: @escaping @Sendable () async throws -> String?) async throws -> String? {
+        let flag = DeadlineFlag()
+        return try await withCheckedThrowingContinuation { cont in
+            Task {
+                do {
+                    let value = try await op()
+                    if await flag.claimFirst() { cont.resume(returning: value) }
+                } catch {
+                    if await flag.claimFirst() { cont.resume(throwing: error) }
+                }
+            }
+            Task {
+                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                if await flag.claimFirst() { cont.resume(throwing: HCMError.badResponse) }
+            }
+        }
+    }
+}
+
+private actor DeadlineFlag {
+    private var done = false
+    func claimFirst() -> Bool {
+        if done { return false }
+        done = true
+        return true
     }
 }
