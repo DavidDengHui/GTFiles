@@ -4,6 +4,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
     case latestChat
     case latestProcess
     case latestChatImage
+    case latestMedia
     case search
     case favorites
     case browse
@@ -18,6 +19,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .latestChat: return "最新聊天文件"
         case .latestProcess: return "最新流程附件"
         case .latestChatImage: return "最新聊天图片"
+        case .latestMedia: return "最新图片媒体"
         case .search: return "广铁通搜索"
         case .favorites: return "我的收藏"
         case .browse: return "浏览目录"
@@ -32,6 +34,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .latestChat: return "bubble.left.and.bubble.right.fill"
         case .latestProcess: return "doc.text.fill"
         case .latestChatImage: return "bubble.left.and.bubble.right"
+        case .latestMedia: return "photo.stack"
         case .search: return "magnifyingglass"
         case .favorites: return "star.fill"
         case .browse: return "folder"
@@ -43,7 +46,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
 
     var requiredTab: AppTab? {
         switch self {
-        case .latestChat, .latestProcess, .latestChatImage, .browse: return .files
+        case .latestChat, .latestProcess, .latestChatImage, .latestMedia, .browse: return .files
         case .search, .favorites: return .files
         case .web, .punch: return .attendance
         case .location: return .location
@@ -64,6 +67,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .latestChat: return .latestChat
         case .latestProcess: return .latestProcess
         case .latestChatImage: return .latestChatImage
+        case .latestMedia: return .latestMedia
         case .search: return .search
         case .favorites: return .favorites
         case .browse: return .browse

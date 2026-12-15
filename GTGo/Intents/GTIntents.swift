@@ -33,6 +33,17 @@ struct PreviewLatestChatImageIntent: AppIntent {
     }
 }
 
+struct PreviewLatestMediaIntent: AppIntent {
+    static var title: LocalizedStringResource = "查看最新图片媒体"
+    static var description = IntentDescription("在整个相册（图片与视频）中定位最新媒体，并在应用内预览。")
+    static var openAppWhenRun: Bool = true
+
+    func perform() async throws -> some IntentResult {
+        await AppRouter.shared.enqueue(.latestMedia)
+        return .result()
+    }
+}
+
 struct OpenBrowserIntent: AppIntent {
     static var title: LocalizedStringResource = "浏览广铁通目录"
     static var description = IntentDescription("打开广铁通 2.0 的文件浏览器。")
@@ -142,6 +153,15 @@ struct GTGoShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "最新聊天图片",
             systemImageName: "bubble.left.and.bubble.right"
+        )
+        AppShortcut(
+            intent: PreviewLatestMediaIntent(),
+            phrases: [
+                "用\(.applicationName)获取最新图片媒体",
+                "让\(.applicationName)打开最新图片媒体",
+            ],
+            shortTitle: "最新图片媒体",
+            systemImageName: "photo.stack"
         )
         AppShortcut(
             intent: OpenBrowserIntent(),

@@ -230,6 +230,10 @@ struct RootView: View {
             switchToTab(.files)
             router.path = []
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { model.previewLatestChatImage() }
+        case .latestMedia:
+            switchToTab(.files)
+            router.path = []
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { model.previewLatestMedia() }
         case .search:
             switchToTab(.files)
             router.path = [.search]

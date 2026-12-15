@@ -57,11 +57,11 @@ struct HomeView: View {
                 }
 
                 Button {
-                    model.previewLatestImage()
+                    model.previewLatestMedia()
                 } label: {
                     ActionRowLabel(
                         title: "图片媒体",
-                        hint: "轻触预览最新 · 长按查看全部",
+                        hint: "轻触预览最新媒体（含视频） · 长按查看全部",
                         symbol: "photo.fill",
                         tint: Theme.purple
                     )

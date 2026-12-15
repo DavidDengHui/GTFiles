@@ -273,9 +273,10 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func previewLatestImage() {
+    /// 最新图片媒体：整个相册（含视频）中修改时间最新的媒体，图片走交互预览、视频走系统预览。
+    func previewLatestMedia() {
         guard isResolved else {
-            waitForResolution { [weak self] in self?.previewLatestImage() }
+            waitForResolution { [weak self] in self?.previewLatestMedia() }
             return
         }
         guard let access, let documentsURL else { showUnavailable(); return }
@@ -284,17 +285,17 @@ final class AppModel: ObservableObject {
         let accountURL = scope.flatMap(accountCacheURL)
         Task {
             do {
-                guard let image = try await perform("正在定位最新图片…", { () -> FileEntry? in
+                guard let media = try await perform("正在定位最新媒体…", { () -> FileEntry? in
                     if scope != nil {
                         guard let accountURL,
                               FileManager.default.fileExists(atPath: accountURL.path) else { return nil }
-                        return try service.latestImage(in: accountURL)
+                        return try service.latestMedia(in: accountURL)
                     }
-                    return try service.latestImage(in: documentsURL)
+                    return try service.latestMedia(in: documentsURL)
                 }) else {
                     throw GTError.noImage
                 }
-                preview(image)
+                preview(media)
             } catch {
                 presentError(error)
             }

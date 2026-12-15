@@ -21,6 +21,7 @@ enum PendingAction: Equatable {
     case latestChat
     case latestProcess
     case latestChatImage
+    case latestMedia
     case search
     case favorites
     case browse
