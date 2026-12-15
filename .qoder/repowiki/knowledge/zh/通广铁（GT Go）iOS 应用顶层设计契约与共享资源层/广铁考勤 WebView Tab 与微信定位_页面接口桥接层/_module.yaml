@@ -1,6 +1,6 @@
 schema_version: 1
 module_path: attendance_features
-title: 广铁考勤 WebView Tab 与微信定位桥接层
+title: 广铁考勤 WebView Tab 与微信定位/页面接口桥接层
 scope:
     - GTGo/Features/Attendance/
 source_files: []
@@ -11,16 +11,16 @@ kk_ordinal: 2
 kk_cards:
     architecture_design:
         id: 3772320a-1aa3-4d60-9fda-0c031c2ceea6
-        title: 广铁考勤 WebView Tab 与微信定位桥接层
+        title: 广铁考勤 WebView Tab 与微信定位/页面接口桥接层
     coding_conventions:
         id: 63962035-4742-4137-bb80-eb22a8023629
-        title: 广铁考勤 WebView Tab 与微信定位桥接层
+        title: 广铁考勤 WebView Tab 与微信定位/页面接口桥接层
     overview:
         id: 4953112d-e159-420f-9f2a-d38fcd347e2f
-        title: 广铁考勤 WebView Tab 与微信定位桥接层
+        title: 广铁考勤 WebView Tab 与微信定位/页面接口桥接层
     tech_stack:
         id: e3992e04-181b-4f60-930a-9745284710cf
-        title: 广铁考勤 WebView Tab 与微信定位桥接层
+        title: 广铁考勤 WebView Tab 与微信定位/页面接口桥接层
     unique_setup_and_commands:
         id: 15180554-2da5-4e52-b43e-0f43d9924987
-        title: 广铁考勤 WebView Tab 与微信定位桥接层
+        title: 广铁考勤 WebView Tab 与微信定位/页面接口桥接层

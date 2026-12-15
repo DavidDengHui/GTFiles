@@ -9,11 +9,9 @@ source_files: []
 depends_on: []
 related_to:
     - path: hcm_services
-      reason: AttendanceSettingsView 调用 HCMClient.setHostMode(mode) 切换考勤双域名模式，直接写入 hcm_services 的宿主配置。
-    - path: location_features
-      reason: SettingsDashboardView 注入并观察 BlinkModel（location_features 的 @ObservedObject）以在设置页展示与调整位置模拟状态。
+      reason: AttendanceSettingsView 调 HCMClient.setHostMode(mode) 切换考勤域名，并用 WKWebsiteDataStore 清除与人资 Tab 共享的登录 Cookie。
     - path: sandbox
-      reason: AccessSetupView 与 HotdogSupport 调用 SandboxEscape.shared().probeHotdogService/setHotdogCarrierURL/logText 做通道诊断与载体选择。
+      reason: AccessSetupView 调 SandboxEscape.shared()/HotdogSupport.setRoutePreference 后 retryBootstrap，StorageOverviewView 经 FileService 清理下载与临时缓存。
 kk_module_id: 4928fed5-f676-4715-b955-669bcf0b6736
 kk_ordinal: 2
 kk_cards:

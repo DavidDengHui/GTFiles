@@ -313,3 +313,4 @@ HCM 部署了**瑞数信息 (River Security) Botgate WAF**，三层防护：
 | 3.2.1-beta.85 | 85 | 2026-12-16 | 打卡页默认 UA 改回「微信内置」（真机截图确认浏览器 UA 下页面自身接口 501，页面本为微信环境设计；微信内置 + WeixinJSBridge 模拟桥 + 固定坐标组合）；微信桥兜底坐标与「位置」页选中模拟坐标联动（GCJ→WGS，默认广州铁路集团，每次 didFinish 推送 __gtgoSetFixedLocation）；WeixinJSBridge.invoke 支持字符串回调名；真机微信跳转路线弃用（长链接在微信内同样不可用） |
 | 3.2.2-beta.86 | 86 | 2026-12-16 | 人资设置新增「打卡接口诊断」：XHR/fetch 捕获失败请求（状态+URL+token），2.5s 轮询显示于页面浮层，定位到打卡页 meta 请求（hcm.model.meta / time.sign.in.meta）被网关 404/405/501 拒绝 |
 | 3.2.3-beta.87 | 87 | 2026-12-16 | 打卡页接口经隐藏引擎代理：gtAPI 消息 → HCMClient.proxyRaw（原加密 body 透传、412 清障、403/404/500-505 换连接重试、失败回退直连、fetch 适配器同样代理）；引擎在 HCMWebViewPage.task 臂化并广播 hcmProxyArmed；模拟器受本地网络持续 500/504 限制未完成端到端，需真机验证 |
+| 3.3.0-beta.88 | 88 | 2026-12-16 | 打卡抽屉新增「接口打卡」（发送图标）：跳过网页表单，直接调用签到接口链（wx_js_sign → geocheck → field.geo.check → time.sign.in.create），坐标取「位置」页选中模拟点（WGS-84），结果弹窗反馈；meta 救援：代理层用页面加密参数经引擎重取 meta 并回明文（页面解密密钥与原生不同步时仍会失败，页面定位受 WAF 环境限制待解）；新增 DEBUG GT_DRY_PUNCH 干跑校验链不生成记录 |

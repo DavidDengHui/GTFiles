@@ -7,7 +7,9 @@ scope:
     - GTGo/Services/FileService.swift
 source_files: []
 depends_on: []
-related_to: []
+related_to:
+    - path: build
+      reason: Config/GTGo.entitlements 声明 group.com.ddh.GTGo，SandboxEscape.m 用 containerURLForSecurityApplicationGroupIdentifier 读该组，打包脚本负责嵌入此权限。
 kk_module_id: c1127159-82de-4564-bfa6-c90fae47bf89
 kk_ordinal: 4
 kk_cards:

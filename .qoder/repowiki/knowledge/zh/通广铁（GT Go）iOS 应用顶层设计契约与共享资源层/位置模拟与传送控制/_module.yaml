@@ -7,9 +7,9 @@ source_files: []
 depends_on: []
 related_to:
     - path: vendor_idevice
-      reason: LocationEngine/PairingService/PairingStore 均 import idevice 并调用 idevice_set_global_timeout/idevice_error_free 等 C 接口下发坐标与建立远程配对。
+      reason: LocationEngine/PairingStore/PairingService 以 import idevice 调用 location_simulation_new/set/clear 与 rp_pairing_file_read 等 C ABI。
     - path: attendance_features
-      reason: WeChatJSBridge.fixedCoordinate 读取 UserDefaults 键 fakeLocation.lastCoordinate（由 Location 模块 BlinkModel 写入）作为打卡兜底坐标，并做 GCJ-02→WGS-84 转换。
+      reason: WeChatJSBridge 读取 location_features 写入的 UserDefaults 键 fakeLocation.lastCoordinate，并复用其 Coordinate/CoordinateTransform 作为打卡兜底坐标。
 kk_module_id: 6d488b33-ef43-481c-b4c5-104f2c7bd8c9
 kk_ordinal: 8
 kk_cards:

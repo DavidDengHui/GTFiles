@@ -231,6 +231,22 @@ final class HCMClient {
     /// 让页面级接口也享受与原生通道一致的 JSL 签名与连接环境。带 412 清障与
     /// 4xx/5xx 换连接重试（与 call() 相同的韧性逻辑）。
     func proxyRaw(path: String, method: String, body: String?) async -> (Int, String) {
+        // meta 救援：页面直连 meta 常被网关拒（404/405），但引擎按真实参数
+        // 可稳定 200。先用页面自己的加密参数解密后重取；响应回明文 JSON
+        // （页面加密层与原生 dynamicKey 不一致时解密会失败）。
+        if path.hasSuffix(".meta"), let bodyString = body,
+           let outer = (try? JSONSerialization.jsonObject(with: Data(bodyString.utf8))) as? [String: Any],
+           let params = HCMCrypto.decode(body: outer, dynamicKey: dynamicKey) {
+            let action = path.replacingOccurrences(of: "/hcm/api/", with: "")
+            if let value = try? await call(action, params),
+               let dict = value as? [String: Any],
+               let data = try? JSONSerialization.data(withJSONObject: dict),
+               let text = String(data: data, encoding: .utf8) {
+                log(action: path, status: 200, text: "meta-rescue-plain")
+                await syncCookies?()
+                return (200, text)
+            }
+        }
         if let webFetch {
             var didReload = false
             var last: (Int, String) = (0, "")

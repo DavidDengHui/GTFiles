@@ -268,6 +268,19 @@ final class HCMModelService {
         (0..<16).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
     }
 
+    /// 调试用：只执行定位校验链（geocheck + field.geo.check），不产生打卡记录。
+    func dryGeoChain(latitude: Double, longitude: Double, accuracy: Double) async throws -> String {
+        _ = try? await geoCheck(latitude: latitude, longitude: longitude, accuracy: accuracy)
+        let root = try await fieldGeoCheck(
+            fieldwork: true,
+            latitude: latitude,
+            longitude: longitude,
+            accuracy: accuracy,
+            address: ""
+        )
+        return String(String(describing: root).prefix(400))
+    }
+
     func attendRecords(begin: String, end: String, employeeID: Int) async throws -> [[String: Any]] {
         let value = try await client.call("time.data.employee.list", [
             "begin_date": begin, "end_date": end, "employee_id": employeeID,

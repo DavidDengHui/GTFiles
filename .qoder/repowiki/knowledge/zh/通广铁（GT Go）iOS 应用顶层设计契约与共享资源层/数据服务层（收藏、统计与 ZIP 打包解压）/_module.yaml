@@ -9,9 +9,9 @@ source_files: []
 depends_on: []
 related_to:
     - path: file_features/home_search_favorites
-      reason: FavoritesView 通过 @EnvironmentObject AppModel 读取 model.favorites（FavoritesStore.items 及 toggleFavorite/isFavorite），即 data_services 的收藏 JSON 持久化。
+      reason: HomeView 与 FavoritesView 直接读取、增删 model.favorites（FavoritesStore）并展示收藏列表与收藏计数。
     - path: sandbox
-      reason: FileService（sandbox）在压缩/解压时调用 ZipWriter.zip(directory:to:) 与 ZipReader.entries/extract，复用 data_services 的纯 Swift ZIP 实现。
+      reason: FileService.zip(directory:to:) 调 ZipWriter.zip，extractZip 调 ZipReader.entries/extract，把打包解压委托给 data_services。
 kk_module_id: 20d1cab7-2a97-461e-baca-e215bf489207
 kk_ordinal: 5
 kk_cards:

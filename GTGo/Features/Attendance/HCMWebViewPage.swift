@@ -306,6 +306,8 @@ private struct HCMPunchSheetPage: View {
     @State private var isGuest = false
     @State private var showLoginChooser = false
     @State private var chooserShownForGuest = false
+    @State private var punchStatus: String?
+    @State private var confirmInterfacePunch = false
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -323,6 +325,9 @@ private struct HCMPunchSheetPage: View {
             HStack {
                 GlassCircleButton(symbol: "xmark", label: "关闭") { dismiss() }
                 Spacer()
+                GlassCircleButton(symbol: "paperplane.fill", label: "接口打卡") {
+                    confirmInterfacePunch = true
+                }
                 GlassCircleButton(symbol: "arrow.clockwise", label: "刷新") {
                     NotificationCenter.default.post(name: .hcmPunchSheetReload, object: nil)
                 }
@@ -367,6 +372,66 @@ private struct HCMPunchSheetPage: View {
             } else {
                 chooserShownForGuest = false
                 showLoginChooser = false
+            }
+        }
+        .confirmationDialog("接口直接提交外勤打卡？", isPresented: $confirmInterfacePunch, titleVisibility: .visible) {
+            Button("外勤打卡（使用位置页坐标）") { runInterfacePunch() }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("跳过网页表单，直接调用 HCM 签到接口提交外勤记录。位置取「位置」页当前选中坐标。")
+        }
+        .alert("接口打卡", isPresented: Binding(
+            get: { punchStatus != nil },
+            set: { if !$0 { punchStatus = nil } }
+        )) {
+            Button("好", role: .cancel) { punchStatus = nil }
+        } message: {
+            Text(punchStatus ?? "")
+        }
+        #if DEBUG
+        .onAppear {
+            if ProcessInfo.processInfo.environment["GT_DRY_PUNCH"] != nil {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
+                    runInterfacePunch(dry: true)
+                }
+            }
+        }
+        #endif
+    }
+
+    private func runInterfacePunch(dry: Bool = false) {
+        let wgs = WeChatJSBridge.fixedCoordinate
+        let name = UserDefaults.standard.string(forKey: "fakeLocation.lastName") ?? "外勤"
+        punchStatus = "正在提交…"
+        Task {
+            await HCMWebViewPage.armEngine()
+            #if DEBUG
+            let isDry = dry || ProcessInfo.processInfo.environment["GT_DRY_PUNCH"] != nil
+            #else
+            let isDry = false
+            #endif
+            do {
+                if isDry {
+                    let summary = try await HCMModelService.shared.dryGeoChain(
+                        latitude: wgs.latitude,
+                        longitude: wgs.longitude,
+                        accuracy: 60
+                    )
+                    punchStatus = "校验链（干跑）成功：\n" + summary
+                    return
+                }
+                let result = try await HCMModelService.shared.signInSubmit(
+                    fieldwork: true,
+                    latitude: wgs.latitude,
+                    longitude: wgs.longitude,
+                    accuracy: 60,
+                    address: name,
+                    remark: "应用内外勤打卡"
+                )
+                let message = (result["message"] as? String) ?? (result["msg"] as? String) ?? "已提交"
+                punchStatus = "外勤打卡：\(message)"
+            } catch {
+                punchStatus = "打卡失败：" + error.localizedDescription
             }
         }
     }

@@ -9,15 +9,19 @@ source_files: []
 depends_on: []
 related_to:
     - path: support
-      reason: GTIntents 通过 AppRouter.shared.enqueue 投递 .latestChat/.browse/.searchQuery/.simulateLocation 等路由，由 app_core 的 AppRouter 与 GTGoApp 消费分发。
+      reason: GTIntents 的 AppIntent 统一调用 AppRouter.shared.enqueue(.latestChat/.search/.simulateLocation 等)，AppDelegate 启动时调用 CrashReporter.install()。
     - path: data_services
-      reason: AppModel 持有 let favorites = FavoritesStore() 并作为共享根对象向下传递，使各功能视图复用同一份收藏持久化实例。
+      reason: AppModel 初始化持有 FavoritesStore 并转发其 objectWillChange，收藏增删改查均经 AppModel 转发到 FavoritesStore。
+    - path: file_features/access_storage_settings
+      reason: RootView/AppDelegate 读 TabFeatureFlags 决定三功能 Tab 与固定设置 Tab，并调用 ShortcutMenuStore.apply() 与 SettingsDashboardView 装配设置入口。
     - path: location_features
-      reason: GTGoApp 处理 Route.simulateLocation 时先 switchToTab(.location)，再调用 blinkModel.select(coordinate,name:) 与 blinkModel.apply() 下发坐标。
+      reason: RootView 消费 PendingAction.simulateLocation 并调用 BlinkModel.select/apply，BlinkModel 又经 AppRouter.goToSettingsTab 回到设置 Tab。
     - path: sandbox
-      reason: AppModel 初始化与刷新访问状态时读取 SandboxEscape.shared() 的 statusDescription/route，生成 accessLabel 并通过 FileAccess.grantAccess(containerURL.path) 授权容器。
+      reason: AppModel.bootstrap() 调用 SandboxEscape.shared().findContainer 并以 FileAccess 包装逃逸容器，列表与写操作均经 FileService。
+    - path: file_features
+      reason: GTGoApp/RootView（app_core）实例化 HomeView/BrowserView/SearchView 等 file_features 视图并注册 Route 目标，Features 视图反向消费 AppModel/AppRouter。
     - path: build
-      reason: Config/Info.plist 声明 CFBundleURLSchemes（gtgo://），由 app_core 的 AppRouter/GTGoApp.onOpenURL 消费做深链分发，形成构建配置与运行时的契约。
+      reason: Config/Info.plist 声明 gtgo/blink URL scheme 与 weixin 查询白名单，GTGoApp.handleOpenURL 按 scheme 分发外部深链。
 kk_module_id: 04b2f4bc-374d-4d36-916a-b9c70a9c6ef3
 kk_cards:
     architecture_design:
