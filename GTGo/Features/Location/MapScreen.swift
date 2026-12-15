@@ -71,6 +71,11 @@ struct MapScreen: View {
             guard !didAppear else { return }
             didAppear = true
             camera = .region(Self.region(around: model.selected))
+            if !model.pairing.hasPairing {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                    model.showSettings = true
+                }
+            }
         }
         .onChange(of: model.appliedCoordinate) { _, new in
             guard let new else { return }

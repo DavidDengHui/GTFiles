@@ -82,7 +82,8 @@ final class BlinkModel: ObservableObject {
             .sink { [weak self] _ in self?.objectWillChange.send() }
             .store(in: &cancellables)
 
-        if !pairing.hasPairing { showSettings = true }
+        // 首次配对引导由 MapScreen 在真正可见时弹出：TabView 会预构建所有
+        // Tab，提前在后台弹 sheet 会把 SwiftUI 呈现链卡死（白屏）。
     }
 
     var isFavorite: Bool {
