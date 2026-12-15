@@ -7,19 +7,25 @@ import WebKit
 /// 上下文。
 struct HCMWebViewPage: View {
     @State private var loadError: String?
+    @State private var started = false
+    @State private var isLoading = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            ZStack(alignment: .top) {
-                HCMWebViewContainer(loadError: $loadError)
-                if let loadError {
-                    Text(loadError)
-                        .font(.footnote)
-                        .foregroundStyle(Theme.red)
-                        .padding(8)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                        .padding(8)
-                }
+        ZStack(alignment: .top) {
+            HCMWebViewContainer(loadError: $loadError, isLoading: $isLoading, started: started)
+            if isLoading {
+                ProgressView()
+                    .padding(10)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .padding(.top, 8)
+            }
+            if let loadError {
+                Text(loadError)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.red)
+                    .padding(8)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .padding(8)
             }
         }
         .navigationTitle("网页版考勤")
@@ -35,22 +41,26 @@ struct HCMWebViewPage: View {
             }
         }
         .onAppear {
-            // TabView prebuilds every tab; defer the site load until this tab
-            // is actually shown (once) so launch isn't racing the engine.
-            NotificationCenter.default.post(name: .hcmWebLoadOnce, object: nil)
+            // TabView prebuilds every tab; only start the site load once this
+            // tab is actually shown. State (not notification) so the order of
+            // onAppear vs makeUIView does not matter.
+            started = true
         }
     }
 }
 
 extension Notification.Name {
     static let hcmWebReload = Notification.Name("hcm.web.reload")
-    static let hcmWebLoadOnce = Notification.Name("hcm.web.load.once")
 }
 
 private struct HCMWebViewContainer: UIViewRepresentable {
     @Binding var loadError: String?
+    @Binding var isLoading: Bool
+    var started: Bool
 
-    func makeCoordinator() -> Coordinator { Coordinator(loadError: $loadError) }
+    private var initialURL: URL { URL(string: HCMClient.host + "/hcm/v/")! }
+
+    func makeCoordinator() -> Coordinator { Coordinator(container: self) }
 
     func makeUIView(context: Context) -> WKWebView {
         let cfg = WKWebViewConfiguration()
@@ -63,38 +73,50 @@ private struct HCMWebViewContainer: UIViewRepresentable {
         webView.navigationDelegate = context.coordinator
         webView.uiDelegate = context.coordinator
         webView.allowsBackForwardNavigationGestures = true
-        context.coordinator.webView = webView
-        NotificationCenter.default.addObserver(forName: .hcmWebLoadOnce, object: nil, queue: .main) { [weak webView] _ in
-            guard let webView, webView.url == nil else { return }
-            let url = URL(string: HCMClient.host + "/hcm/v/")!
-            webView.load(URLRequest(url: url))
-        }
         NotificationCenter.default.addObserver(forName: .hcmWebReload, object: nil, queue: .main) { [weak webView] _ in
-            webView?.reload()
+            guard let webView else { return }
+            if webView.url == nil {
+                webView.load(URLRequest(url: URL(string: HCMClient.host + "/hcm/v/")!))
+            } else {
+                webView.reload()
+            }
         }
         return webView
     }
 
-    func updateUIView(_ uiView: WKWebView, context: Context) {}
+    func updateUIView(_ uiView: WKWebView, context: Context) {
+        context.coordinator.container = self
+        if started, uiView.url == nil, !uiView.isLoading {
+            uiView.load(URLRequest(url: initialURL))
+        }
+    }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
-        @Binding var loadError: String?
-        weak var webView: WKWebView?
+        var container: HCMWebViewContainer
 
-        init(loadError: Binding<String?>) {
-            _loadError = loadError
+        init(container: HCMWebViewContainer) {
+            self.container = container
+        }
+
+        func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+            container.loadError = nil
+            container.isLoading = true
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-            loadError = nil
+            container.loadError = nil
+            container.isLoading = false
         }
 
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-            loadError = error.localizedDescription
+            container.loadError = error.localizedDescription
+            container.isLoading = false
         }
 
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-            loadError = error.localizedDescription
+            if (error as NSError).code == NSURLErrorCancelled { return }
+            container.loadError = error.localizedDescription
+            container.isLoading = false
         }
 
         func webView(_ webView: WKWebView, requestGeolocationPermissionFor origin: WKSecurityOrigin, initiatedBy frame: WKFrameInfo, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
