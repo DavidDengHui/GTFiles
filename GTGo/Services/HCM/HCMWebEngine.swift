@@ -122,6 +122,52 @@ final class HCMWebEngine: NSObject, WKNavigationDelegate, WKUIDelegate {
         get async { ((try? await eval("!!document.getElementById('tel')")) as? Bool) ?? false }
     }
 
+    /// Fill the password login form in the WebView and submit via the page's
+    /// own JS (which handles RSA encryption). This avoids the anti-bot WAF
+    /// that blocks URLSession form POSTs.
+    func submitPasswordLogin(mobile: String, password: String) async -> Bool {
+        let js = """
+        (function(){
+          var tel = document.getElementById('tel');
+          if (!tel) return 'noform';
+          tel.value = \(Self.jsString(mobile));
+          tel.dispatchEvent(new Event('input', {bubbles:true}));
+          // Switch to password mode if needed
+          var pwdTab = Array.from(document.querySelectorAll('div,span,li,a,button,label')).find(function(el){
+            return el.children.length === 0 && /密码/.test((el.innerText||'').trim()) && (el.innerText||'').trim().length < 8;
+          });
+          if (pwdTab) pwdTab.click();
+          // Find password input
+          var pwd = document.querySelector('input[type=password]') || document.getElementById('password');
+          if (!pwd) return 'nopwd';
+          pwd.value = \(Self.jsString(password));
+          pwd.dispatchEvent(new Event('input', {bubbles:true}));
+          // Check agreement
+          var ag = document.getElementById('protocol_agreement');
+          if (ag) ag.checked = true;
+          // Submit
+          var f = document.querySelector('.login-form') || pwd.form || document.querySelector('form');
+          if (f) { f.submit(); return 'submitted'; }
+          var btn = document.querySelector('.login-submit') || document.querySelector('button[type=submit]') || document.querySelector('.el-button--primary');
+          if (btn) { btn.click(); return 'clicked'; }
+          return 'nosubmit';
+        })()
+        """
+        guard let state = try? await eval(js) as? String, state == "submitted" || state == "clicked" else { return false }
+        let deadline = Date().addingTimeInterval(25)
+        while Date() < deadline {
+            if let href = try? await eval("location.href") as? String,
+               href.contains("#/index") || !href.contains("/hcm/login") {
+                return true
+            }
+            if let gone = try? await eval("!document.querySelector('.login-form') && !document.getElementById('tel')") as? Bool, gone {
+                return true
+            }
+            try? await Task.sleep(nanoseconds: 500_000_000)
+        }
+        return false
+    }
+
     func captchaImage() async throws -> Data {
         _ = try? await eval("var i=document.querySelector('.code-image'); if(i){ i.src='/hcm/img_valid_code?a='+Math.random(); }")
         let ready = await wait(for: "(function(){var i=document.querySelector('.code-image');return !!(i&&i.complete&&i.naturalWidth>0);})()", timeout: 15)

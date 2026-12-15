@@ -60,11 +60,15 @@
 
 `HCMModelService.signInSubmit()` 使用 `HCMClient.callNative()`（URLSession 直连），被服务器反爬 WAF 拦截返回 412。
 
-### 3.2 根因
+### 3.2 根因（Repo Wiki 14-HCM-WAF对抗 确认）
 
-- `callNative()` 走 URLSession，虽然携带了 Cookie，但缺少浏览器上下文的 TLS 指纹和反爬 JS challenge 令牌
-- `HCMClient.call()` 走 `webFetch`（WebView 内 XHR），由浏览器引擎发出请求，自动附带反爬 clearance cookie 和正确的 TLS 指纹
-- 服务器信任 WebView 发出的请求，不信任 URLSession 直连
+HCM 部署了**瑞数信息 (River Security) Botgate WAF**，三层防护：
+1. **$_ts 挑战**：页面加载时 JS 计算 challenge → 生成 clearance cookie
+2. **每请求 URL Token (HKPQZIqe)**：前端 JS hook XHR/fetch，为每个请求生成 token 附加到 URL query
+3. **Clearance Cookies**：必须同步到 URLSession
+
+`callNative()` 走 URLSession，虽然携带了 clearance cookie，但**缺少 HKPQZIqe 每请求 token**（此 token 由 WAF JS 在浏览器内动态生成）。
+`client.call()` 走 `webFetch`（WebView 内 XHR），WAF JS 自动 hook 并附加 HKPQZIqe token → 通过。
 
 ### 3.3 修复
 

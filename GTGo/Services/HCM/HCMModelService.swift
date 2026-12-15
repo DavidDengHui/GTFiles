@@ -106,7 +106,7 @@ final class HCMModelService {
         // Use client.call (WebView XHR channel) instead of callNative (URLSession)
         // so the anti-bot clearance cookies are attached by the browser context.
         var last: Error = HCMError.badResponse
-        for action in ["time.sign.in.create", "hcm.model.create", "time.sign.in.submit", "attend.signin.create"] {
+        for action in ["time.sign.in.create", "workflow.instance.create.and.start.v3", "hcm.model.create", "time.sign.in.submit", "attend.signin.create"] {
             do {
                 return try await client.call(action, ["model": "TimeSignIn", "info": info])
             } catch let error as HCMError {
