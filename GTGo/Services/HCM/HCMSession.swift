@@ -62,7 +62,10 @@ final class HCMSession: ObservableObject {
         guard !didBootstrap else { return }
         didBootstrap = true
         engine.attach()
+        client.userAgent = HCMWebEngine.wechatUA
+        UserDefaults.standard.set(HCMWebEngine.wechatUA, forKey: "hcm.ua")
         client.setClearanceRefresher { [engine] in await engine.refreshClearance() }
+        client.reloadPage = { [engine] in await engine.loadBusinessPage(force: true) }
         client.syncCookies = { [engine] in
             let cookies = await engine.harvest()
             HCMClient.shared.adopt(cookies: cookies)
@@ -106,15 +109,10 @@ final class HCMSession: ObservableObject {
             if let pl = obj["pwdlogin"] as? [String: String],
                let m = pl["mobile"], let pw = pl["password"] {
                 mobile = m
+                password = pw
                 UserDefaults.standard.set(m, forKey: "hcm.mobile")
-                do {
-                    let key = await engine.rsaPublicKey() ?? ""
-                    let ok = try await HCMPasswordLogin.login(mobile: m, password: pw, publicKeyBase64: key)
-                    HCMClient.dump("pwdlogin_result", ["ok": ok])
-                    if ok { _ = await restoreSession() }
-                } catch {
-                    HCMClient.dump("pwdlogin_result", ["ok": false, "error": error.localizedDescription])
-                }
+                await loginWithPassword()
+                HCMClient.dump("pwdlogin_result", ["ok": phase == .ready, "error": message ?? "", "phase": String(describing: phase)])
             }
             if let cr = obj["callraw"] as? [String: Any], let action = cr["action"] as? String {
                 let params = cr["params"] as? [String: Any] ?? [:]
@@ -143,6 +141,18 @@ final class HCMSession: ObservableObject {
                     HCMClient.dump("punch_result", ["ok": true, "text": "API submitted"])
                 } catch {
                     HCMClient.dump("punch_result", ["ok": false, "error": error.localizedDescription])
+                }
+            }
+            if let pu = obj["domsubmit"] as? [String: Any] {
+                let fw = pu["fieldwork"] as? Bool ?? true
+                let reason = pu["reason"] as? String ?? "打卡"
+                let lat = pu["lat"] as? Double ?? 28.147093
+                let lng = pu["lng"] as? Double ?? 113.065510
+                do {
+                    let text = try await HCMDOMService.shared.submitPunch(fieldwork: fw, reason: reason, latitude: lat, longitude: lng)
+                    HCMClient.dump("domsubmit_result", ["ok": true, "text": String(text.prefix(300))])
+                } catch {
+                    HCMClient.dump("domsubmit_result", ["ok": false, "error": error.localizedDescription])
                 }
             }
             if let nav = obj["nav"] as? String {
@@ -219,6 +229,14 @@ final class HCMSession: ObservableObject {
                     client.dynamicKey = info["dk"] as? String
                     phase = .ready
                     Task { await loadAvatar() }
+                    // Park the hidden engine on the business SPA and hand it
+                    // the session cookies: WKWebView keeps its own cookie jar,
+                    // and its pages must be logged in for the WAF to sign the
+                    // API XHRs issued from there.
+                    Task {
+                        await self.pushCookiesToEngine()
+                        await engine.loadBusinessPage()
+                    }
                     #if DEBUG
                     HCMClient.dump("auth", info)
                     Task { await captureContracts() }
@@ -268,6 +286,16 @@ final class HCMSession: ObservableObject {
         busy = true
         message = nil
         UserDefaults.standard.set(phone, forKey: "hcm.mobile")
+        // Log in through the engine's own form first: the WKWebView must own
+        // the session cookie itself, otherwise its pages stay logged out and
+        // the WAF refuses to sign their API calls (native posts only fill the
+        // separate URLSession jar).
+        if await loginViaEngineForm(phone: phone) {
+            password = ""
+            busy = false
+            return
+        }
+        // Fallback: native RSA form post (legacy path, may be WAF-blocked).
         do {
             guard let key = await engine.rsaPublicKey() else {
                 message = "登录密钥获取失败"
@@ -284,6 +312,27 @@ final class HCMSession: ObservableObject {
             message = error.localizedDescription
         }
         busy = false
+    }
+
+    /// Fallback: fill and submit the site's own login form inside the hidden
+    /// engine (its JS does the RSA work and the browser passes the WAF).
+    private func loginViaEngineForm(phone: String) async -> Bool {
+        if await engine.submitPasswordLogin(mobile: phone, password: password) {
+            let cookies = await engine.harvest()
+            client.adopt(cookies: cookies)
+            return await restoreSession()
+        }
+        return false
+    }
+
+    /// Copy the shared cookie jar into the WebView store so its pages carry
+    /// the same logged-in session as the native client.
+    private func pushCookiesToEngine() async {
+        let cookies = (HTTPCookieStorage.shared.cookies ?? []).filter { HCMClient.isHCMDomain($0.domain) }
+        #if DEBUG
+        HCMClient.dump("cookie_push", ["count": cookies.count, "names": cookies.map(\.name)])
+        #endif
+        await engine.applyCookies(cookies)
     }
 
     func loadAvatar() async {

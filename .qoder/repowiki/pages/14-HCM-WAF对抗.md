@@ -83,13 +83,27 @@ func syncUserAgent() {
 
 ## 已知问题
 
+### beta62 引擎通道修复（2026-12-15）
+
+- **引擎会话**：WKWebView Cookie 仓库独立于 URLSession。密码登录改为引擎表单优先（浏览器持有会话），并对老会话做 Cookie 回灌（pushCookiesToEngine）
+- **业务 URL 形态**：裸路径 `/hcm/api/<action>`，无 `app_type=service`、无 `api_name`；WAF JS 自动追加 HKPQZIqe（query+header）
+- **签名页面上下文**：引擎必须停在具体业务页（打卡页），裸 SPA 壳上 POST 405
+- **同步 XHR**：注入的异步 XHR 命中率低，改用同步 XHR（实测 200）
+- **微信 UA**：wx 域名业务接口偏好 MicroMessenger UA，引擎全程统一使用
+- **随机 4xx/5xx**：边缘对连续请求随机拦截（403/404/500/501/502/503/504/505）。缓解：短重试 2 次 + 整页重载换新 HTTP/2 连接再试一次
+
 ### 打卡 API 直连修复 (2026-12-15)
 
-**根因确认**: `signInSubmit` 使用 `callNative`（URLSession 直连），缺少瑞数 WAF 的每请求 URL Token (HKPQZIqe)。WebView 内的 XHR 被 WAF JS hook 自动附加此 token，所以 `client.call()`（走 webFetch）能通过。
+**根因确认**: `signInSubmit` 使用 `callNative`（URLSession 直连），缺少瑞数 WAF 的每请求 URL Token (HKPQZIqe)。
 
-**修复**: `signInSubmit` 从 `callNative` 改为 `client.call()`，并增加 `geoCheck` 前置校验。候选 action 链增加 `workflow.instance.create.and.start.v3`。
+**修复**: `signInSubmit` 从 `callNative` 改为 `client.call()`，并增加 `geoCheck` 前置校验。完整序列：geoCheck → fieldGeoCheck → create，check_result 回传。
 
-**打卡页 meta_state 修正**: 真实系统签到用 `punch_vue` / `time_punch_in`，外勤用 `fieldwork_vue` / `time_field_in`。旧代码统一用 `fieldwork_vue` 导致签到页 DOM 提取不匹配。
+**打卡页 meta_state 修正**: 真实系统签到用 `punch_vue` / `time_punch_in`，外勤用 `fieldwork_vue` / `time_field_in`。
+
+### 响应解密（beta60 修复）
+
+新版 dynamic 响应 = 双层 base64 + AES(固定 IV `fedcba0987654321`) + 直接 JSON。`HCMCrypto.decode` 已兼容新旧两种格式。
+
 
 ### 随机 4xx/5xx
 

@@ -59,6 +59,88 @@ final class HCMModelService {
         return []
     }
 
+    /// hcm.model.list shaped exactly like the site's Vue pages (extra_property
+    /// meta_state + sorts + biz_type list), used by the native list screens.
+    func modelList(model: String, metaState: String, filter: [String: Any] = [:], sorts: [[String: Any]] = [], pageSize: Int = 50) async throws -> [[String: Any]] {
+        let filterParams: [String: Any] = [
+            "model": model,
+            "meta_state": metaState,
+            "filter_dict": filter,
+            "page_index": 1,
+            "page_size": pageSize,
+            "show_fields_key": [],
+        ]
+        let params: [String: Any] = [
+            "model": model,
+            "filter_dict": filter,
+            "page_index": 1,
+            "page_size": pageSize,
+            "extra_property": [
+                "state": metaState,
+                "sorts": sorts,
+                "filter_params": filterParams,
+            ],
+            "biz_type": "list",
+        ]
+        let value = try await client.call("hcm.model.list", params)
+        if let dict = value as? [String: Any] {
+            if let rows = dict["list"] as? [[String: Any]] { return rows }
+            if let rows = dict["rows"] as? [[String: Any]] { return rows }
+        }
+        if let rows = value as? [[String: Any]] { return rows }
+        return []
+    }
+
+    /// Month attendance rows (AttendData: date / shift / result.desc).
+    func attendMonth(begin: String, end: String, employeeID: Int) async throws -> [[String: Any]] {
+        try await modelList(
+            model: "AttendData",
+            metaState: "emp_self_vue",
+            filter: ["employee_id": employeeID, "date": ["gte": begin, "lte": end]],
+            pageSize: 200
+        )
+    }
+
+    /// Day detail rows (AttendDataDetail: attend_i.name / begin_time / end_time).
+    func attendDayDetail(date: String, employeeID: Int) async throws -> [[String: Any]] {
+        try await modelList(
+            model: "AttendDataDetail",
+            metaState: "emp_self_vue",
+            filter: ["date": date, "employee_id": employeeID],
+            sorts: [["key": "begin_time", "type": "asc"]]
+        )
+    }
+
+    /// Punch rows for a day (PunchRecord: punch_time / punch_point / approve_state).
+    func punchDayList(date: String, employeeID: Int) async throws -> [[String: Any]] {
+        try await modelList(
+            model: "PunchRecord",
+            metaState: "emp_self_vue",
+            filter: [
+                "punch_time": ["gte": date + " 00:00:00", "lte": date + " 23:59:59"],
+                "date": date,
+                "employee_id": employeeID,
+                "approve_state": [1, 2],
+                "state": ["lt": 5],
+            ],
+            sorts: [["key": "punch_time", "type": "asc"]]
+        )
+    }
+
+    /// Generic application list for the model screens (补签/休假/出差/考勤确认).
+    func applyList(model: String, metaState: String, month: String? = nil) async throws -> [[String: Any]] {
+        var filter: [String: Any] = [:]
+        if model == "U_Attendance_summary_sheet", let month {
+            filter["u_month"] = month
+        }
+        return try await modelList(
+            model: model,
+            metaState: metaState,
+            filter: filter,
+            sorts: [["key": model == "U_Attendance_summary_sheet" ? "u_month" : "create_time", "type": "desc"]]
+        )
+    }
+
     func get(model: String, id: Int) async throws -> [String: Any] {
         let value = try await client.call("hcm.model.get", ["model": model, "id_": id])
         return (value as? [String: Any]) ?? [:]

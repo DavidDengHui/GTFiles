@@ -58,6 +58,10 @@ final class HCMClient {
     var dynamicKey: String?
     var syncCookies: (() async -> Void)?
     var webFetch: ((String, String, String?) async throws -> (Int, String))?
+    /// Reloads the engine's business page; a fresh navigation gets a clean
+    /// HTTP/2 connection because the edge poisons the whole connection after
+    /// it starts answering 4xx/5xx to signed API streams.
+    var reloadPage: (() async -> Void)?
     private let gate = RequestGate()
 
     private static var cookieFile: URL {
@@ -139,40 +143,45 @@ final class HCMClient {
 
     // MARK: - Requests
 
-    func call(_ action: String, _ params: [String: Any] = [:], method: String = "POST", retryOnBlock: Bool = true, allowRefresh: Bool = true, failoverRetried: Bool = false) async throws -> Any {
-        var merged = params
-        merged["api_name"] = action
-        var url = Self.host + "/hcm/api/" + action + "?app_type=service"
-        if let model = merged["model"] as? String, !model.isEmpty {
-            url += "&model=" + model
-        }
-        let body = try JSONSerialization.data(withJSONObject: HCMCrypto.encode(params: merged, dynamicKey: dynamicKey))
+    func call(_ action: String, _ params: [String: Any] = [:], method: String = "POST", retryOnBlock: Bool = true, allowRefresh: Bool = true, failoverRetried: Bool = false, reloadRetried: Bool = false) async throws -> Any {
+        // Business actions are served on the bare /hcm/api/<action> route; the
+        // WAF JS signs (and appends its HKPQZIqe token to) whatever URL the
+        // page requests. ?app_type=service, ?model= and api_name in the body
+        // are service-gateway shapes the web page never sends — the gateway
+        // answers 405/403/501 for business actions reached that way.
+        let body = try JSONSerialization.data(withJSONObject: HCMCrypto.encode(params: params, dynamicKey: dynamicKey))
         if let webFetch {
-            let modelQuery = (merged["model"] as? String).map { "&model=\($0)" } ?? ""
-            let path = "/hcm/api/" + action + "?app_type=service" + modelQuery
+            let path = "/hcm/api/" + action
             let bodyString = String(data: body, encoding: .utf8)
             let (status, text) = try await gate.run { try await webFetch(path, method, bodyString) }
             log(action: action, status: status, text: text)
             if status == 412 {
                 if retryOnBlock {
                     await recoverClearance()
-                    return try await call(action, params, method: method, retryOnBlock: false, allowRefresh: allowRefresh, failoverRetried: failoverRetried)
+                    return try await call(action, params, method: method, retryOnBlock: false, allowRefresh: allowRefresh, failoverRetried: failoverRetried, reloadRetried: reloadRetried)
                 }
                 throw HCMError.blocked
+            }
+            // Edge flakiness: after the first 4xx/5xx the whole HTTP/2
+            // connection tends to keep failing. Reload the business page to
+            // get a fresh connection, then try once more.
+            if !reloadRetried, [403, 404, 500, 501, 502, 503, 504, 505].contains(status), let reloadPage {
+                await reloadPage()
+                return try await call(action, params, method: method, retryOnBlock: false, allowRefresh: false, failoverRetried: failoverRetried, reloadRetried: true)
             }
             if status == 0 && !failoverRetried && Self.failoverHost() {
                 // Network-level failure (engine XHR error): try the mirror host
                 // once, minting clearance for it through the engine reload.
                 await recoverClearance()
-                return try await call(action, params, method: method, retryOnBlock: false, allowRefresh: false, failoverRetried: true)
+                return try await call(action, params, method: method, retryOnBlock: false, allowRefresh: false, failoverRetried: true, reloadRetried: reloadRetried)
             }
             await syncCookies?()
             return try unwrap(data: Data(text.utf8), action: action)
         }
-        var req = URLRequest(url: URL(string: url)!)
+        var req = URLRequest(url: URL(string: Self.host + "/hcm/api/" + action)!)
         req.httpMethod = method
         req.httpBody = body
-        req.setValue("application/json;charset=UTF-8", forHTTPHeaderField: "Content-Type")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("application/json, text/plain, */*", forHTTPHeaderField: "Accept")
         req.setValue(Self.host + "/hcm/v/", forHTTPHeaderField: "Referer")
         req.setValue(Self.host, forHTTPHeaderField: "Origin")
@@ -358,11 +367,11 @@ final class HCMClient {
     }
 
     func callRaw(_ action: String, _ params: [String: Any] = [:]) async throws -> (Int, String) {
-        var merged = params
-        merged["api_name"] = action
-        let body = try JSONSerialization.data(withJSONObject: HCMCrypto.encode(params: merged, dynamicKey: dynamicKey))
-        let modelQuery = (merged["model"] as? String).map { "&model=\($0)" } ?? ""
-        let path = "/hcm/api/" + action + "?app_type=service" + modelQuery
+        // Same shape as `call`'s business route so debug replays match the
+        // real page requests exactly.
+        let body = try JSONSerialization.data(withJSONObject: HCMCrypto.encode(params: params, dynamicKey: dynamicKey))
+        let modelQuery = (params["model"] as? String).map { "?model=\($0)" } ?? ""
+        let path = "/hcm/api/" + action + modelQuery
         guard let webFetch else { throw HCMError.badResponse }
         return try await webFetch(path, "POST", String(data: body, encoding: .utf8))
     }
@@ -426,7 +435,7 @@ private actor RequestGate {
             last = Date()
             let (status, text) = try await work()
             let transient = status >= 400 || (status == 200 && text.isEmpty)
-            if !transient || attempt >= 4 { return (status, text) }
+            if !transient || attempt >= 2 { return (status, text) }
             attempt += 1
             try? await Task.sleep(nanoseconds: UInt64(0.4 * pow(2.0, Double(attempt)) * 1_000_000_000))
         }

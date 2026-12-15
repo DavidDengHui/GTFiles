@@ -1,0 +1,232 @@
+schemaVersion: 1
+
+repowiki:
+  template: architecture
+  notes:
+    - text: |
+        GT Go（通广铁）是广铁通 2.0 的 iOS 辅助应用，提供文件快捷访问与 HCM 考勤两大功能模块。
+        项目使用 SwiftUI + 原生组件，iOS 16+，Swift/Objective-C 混合。
+        Bundle ID: com.ddh.GTGo，App Group: group.com.ddh.GTGo，URL Scheme: gtgo://。
+        考勤模块通过隐藏 WKWebView 引擎与 HCM 云端（hcmcloud.cn）交互，包含瑞数 WAF 对抗、
+        AES 加密传输、DOM 桥接等复杂技术栈。
+    - text: |
+        文件访问使用 worse_query 沙箱逃逸技术（非越狱），直接读取广铁通 2.0 的数据容器。
+        分享/预览前复制到应用缓存，文件夹分享自动压缩为 ZIP。
+    - text: |
+        HCM 加密体系：dynamic(ha5) 策略 AES-256-CBC，key=auth.dk，iv=fedcba0987654321，
+        3随机字符前缀 + base64（a→!、5→a 互换）。URL 参数 _HB5_ 使用相同互换。
+        响应解码支持 dynamic/ha5、ha/aes/ha4、hb5、hb4（纯 base64）。
+    - text: |
+        HCM 瑞数 WAF：$_ts 挑战，每请求 URL token HKPQZIqe，原生 URLSession 缺少 token 导致 412。
+        clearance cookies 必须从 WKWebView 同步到 URLSession。
+        RequestGate actor 控制 0.35s 间隔 + 5次指数退避重试。
+    - text: |
+        版本号规范：大范围重构→主版本+1；新增小功能→次版本+1；修复/UI→修订号+1。
+        构建号始终+1。未指定正式版保留 -beta.构建号 标记。
+        IPA 命名：GTGo-标记-版本号-构建号.ipa。
+        分发：GitHub 预发布 + gh-proxy 代理链接。
+    - text: |
+        考勤设置独立在考勤页面右上角齿轮按钮中，不与文件页设置混用。
+        API 日志有清空按钮。登录默认密码模式（持久化），密码模式不加载验证码。
+        覆盖安装保留登录态（restoreSession 重试 + clearance 刷新）。
+    - text: |
+        日历每日数据实时加载：点击日期切换加载当日真实考勤数据（排班/打卡/休假/出差/加班），
+        每日详情含补签/休假/外出申请按钮。打卡页合并签到+外勤为单页双按钮，
+        位置支持高德 POI 搜索（长沙南站等）+ 手动覆盖，不显示配置范围。
+    - text: |
+        所有 API 调用通过 HCMClient（URLSession + cookie 持久化），
+        DOM 桥接通过 HCMDOMService（WKWebView 隐藏引擎 extractDOM/clickAndExtract），
+        模型操作通过 HCMModelService（meta/list/create）。
+        signInSubmit 尝试多个候选 action 名（time.sign.in.create 等）。
+        提交/取消可能走 WebSocket（/hcm/web_socket/），HTTP 代理无法捕获 WS 帧。
+
+  documents:
+    - title: "项目总览"
+      goal: "GT Go 应用概述、功能列表、技术栈、构建与分发流程"
+      parent: ""
+
+    - title: "应用架构"
+      goal: "App 入口（GTGoApp/AppDelegate）、AppRouter 路由、AppModel 全局状态、双 TabView 结构"
+      parent: ""
+      hints:
+        - "GTGoApp.swift: SwiftUI App 入口，scenePhase，debug 路由"
+        - "AppRouter.swift: PendingAction 枚举，gtgo:// URL 处理"
+        - "AppModel.swift: 全局 ObservableObject，imageThumbnail NSCache"
+        - "AppDelegate.swift: CrashReporter.install，UIApplicationShortcutItem"
+
+    - title: "设计系统"
+      goal: "Theme 颜色体系、Components 可复用组件、DESIGN.md 设计规范"
+      parent: "应用架构"
+      hints:
+        - "Theme.swift: accent/teal/indigo/amber/green/red/brown/purple 主题色"
+        - "Components.swift: 通用 SwiftUI 组件"
+        - "DESIGN.md: 极简原则、原生优先、性能优先、文案克制"
+
+    - title: "文件管理模块"
+      goal: "文件页完整功能：主页、浏览器、搜索、收藏、存储、预览、附件列表、相册"
+      parent: ""
+      hints:
+        - "HomeView.swift: 最新分组（聊天文件/流程附件/图片媒体）、工具入口、收藏卡片"
+        - "BrowserView.swift: 文件浏览器，列表/网格，排序，搜索，新建/重命名/删除"
+        - "SearchView.swift: 递归搜索，类型/来源筛选，选择态多选分享"
+        - "FavoritesView.swift: 收藏管理，文件夹 ZIP 打包分享"
+        - "StorageOverviewView.swift: 存储统计，清理缓存，导出 CSV，按账户查看"
+        - "PreviewViews.swift + InteractivePreviewView.swift: 图片预览（缩回退出/简介/缩放），QuickLook"
+        - "AllAttachmentsView.swift + ImageGalleryView.swift: 附件列表与相册"
+        - "FileInfoView.swift: 文件详情（路径/种类/大小/时间/所有者/权限/Inode）"
+
+    - title: "考勤模块总览"
+      goal: "HCM 考勤功能全景：登录、日历、打卡、申请、账户、消息、设置"
+      parent: ""
+      hints:
+        - "AttendanceView.swift: 考勤主页，姓名卡片（头像+账户入口）、打卡/日历/申请/确认/我的申请/消息"
+        - "HCMLoginView.swift: 登录页，密码/验证码双模式，默认密码"
+        - "HCMCalendarView.swift: 考勤日历，月视图+日详情，每日申请按钮"
+        - "HCMSignInView.swift: 打卡签到/外勤合并页，位置选择（高德 POI），双按钮提交"
+        - "HCMAccountView.swift: 账户信息修改（头像/邮箱/手机/密码）"
+        - "HCMModelListView.swift + HCMModelFormView.swift: 通用模型列表/表单（补签/休假/外出/确认）"
+        - "HCMExtraViews.swift: 我的申请、消息等辅助页面"
+        - "HCMSettingsView.swift: 考勤独立设置（devMode/API日志/崩溃日志）"
+        - "HCMSmsPasswordReset.swift: 短信验证码改密流程"
+
+    - title: "HCM 会话管理"
+      goal: "HCMSession 生命周期：登录态恢复、密码/验证码登录、会话持久化、DEBUG 钩子"
+      parent: "考勤模块总览"
+      hints:
+        - "HCMSession.swift: @MainActor ObservableObject，phases(checking/login/code/ready)"
+        - "loginMode 持久化默认 .password，bootstrap/restoreSession/prepareLogin"
+        - "loginWithPassword/setMail/sendRebindCode/submitRebind/changePassword/loadAvatar"
+        - "DEBUG 钩子: pwdlogin/callnative/punch/nav/eval/logout/captureContracts/exportContracts"
+
+    - title: "HCM 加密与传输"
+      goal: "HCMCrypto 加密体系：dynamic/ha5/ha/hb4/hb5 编解码，AES-256-CBC，URL token"
+      parent: "考勤模块总览"
+      hints:
+        - "HCMCrypto.swift: encode(params:dynamicKey:) 生成 hcm_transfer_strategy + hcm_param"
+        - "decode(body:dynamicKey:) 多策略解码"
+        - "crypt(_:encrypt:key:) CommonCrypto AES-256-CBC PKCS7"
+        - "BASE_AES_KEY=2e35f242a46d67eeb74aabc37d5e5d06，iv=fedcba0987654321"
+        - "3随机字符前缀 + base64（a↔5、!↔a 互换）"
+
+    - title: "HCM 网络客户端"
+      goal: "HCMClient：URLSession + cookie 持久化、RequestGate 限流重试、WAF clearance 同步"
+      parent: "考勤模块总览"
+      hints:
+        - "HCMClient.swift: call/get/getNative/callNative/callRaw/postForm/getRaw"
+        - "cookie 持久化到 Application Support/hcm_cookies.json（NSDate→epoch 防崩溃）"
+        - "RequestGate actor: 0.35s 间隔，5次指数退避重试（>=400 或空200）"
+        - "recover()/recoverClearance(): syncCookies + webview reload"
+        - "webFetch/refreshClearance/syncCookies 闭包桥接 WKWebView"
+        - "log() 写入 Documents/api_log.txt（devMode 开启时）"
+
+    - title: "HCM WebView 引擎"
+      goal: "HCMWebEngine：隐藏 WKWebView，用户脚本注入，DOM 提取，地理定位覆盖"
+      parent: "考勤模块总览"
+      hints:
+        - "HCMWebEngine.swift: 隐藏 WKWebView，WKNavigationDelegate + WKUIDelegate"
+        - "installCapture(): __navSeq 计数器，__cap fetch/XHR 捕获，__geoOverride localStorage"
+        - "extractDOM(url:waitTokens:js:timeout:preJS:): 等待 __navSeq 增加 + token"
+        - "clickAndExtract(clickText:...): 点击后提取 DOM"
+        - "loadLogin/loadReset/captchaImage/requestCode/submitCode/fillPassword"
+        - "fetchAPI(XHR)/eval/wait/harvest/syncUserAgent/setGeolocationOverride"
+
+    - title: "HCM DOM 服务"
+      goal: "HCMDOMService：DOM 桥接操作——日历解析、打卡状态、申请提交、头像上传"
+      parent: "考勤模块总览"
+      hints:
+        - "HCMDOMService.swift: hb5()/listURL/listRows/calendar(date:)"
+        - "punchState(fieldwork:preJS:)/submitPunch(fieldwork:reason:latitude:longitude:)"
+        - "openApply(kind:)/submitApply(values:submitText:)"
+        - "uploadAvatar(fileURL:): DataTransfer File 注入 input[type=file]"
+        - "日历解析：月网格 + 今日卡片，sections 按标记分割（今日考勤/排班/打卡/休假/出差/加班）"
+
+    - title: "HCM 模型服务"
+      goal: "HCMModelService：meta/list 查询、考勤记录、打卡提交、地点搜索"
+      parent: "考勤模块总览"
+      hints:
+        - "HCMModelService.swift: meta/list with biz_type/state/state_params"
+        - "attendRecords/shift/signInSubmit(info:)"
+        - "signInSubmit 候选 actions: time.sign.in.create/workflow.instance.create.and.start.v3/hcm.model.create/time.sign.in.submit/attend.signin.create"
+        - "nearbyPlaces/searchPlaces/reverseGeocode: 高德 REST API"
+        - "amap_key 从 auth.company_setting.MAP_SERVICE_CONFIG.base_setting.amap_key 获取"
+
+    - title: "HCM 密码登录"
+      goal: "HCMPasswordLogin：密码登录表单提交、base64 编码、URL 编码陷阱"
+      parent: "考勤模块总览"
+      hints:
+        - "HCMPasswordLogin.swift: 密码登录流程"
+        - "base64 '+' 在 .urlQueryAllowed 中未转义 → 使用严格 unreserved CharacterSet"
+
+    - title: "沙箱逃逸与文件访问"
+      goal: "worse_query 沙箱逃逸原理、FileAccess 容器定位、FileService 文件操作"
+      parent: ""
+      hints:
+        - "SandboxEscape.m/h: Objective-C 沙箱逃逸实现"
+        - "GTGo-Bridging-Header.h: Swift-ObjC 桥接"
+        - "FileAccess.swift: 容器定位（TrollStore/越狱直达 vs App Group 符号链接）"
+        - "FileService.swift: 文件操作（复制/删除/重命名/新建文件夹）"
+        - "AccessSetupView.swift: 访问状态与授权引导"
+
+    - title: "数据服务"
+      goal: "DirectoryStatsStore 存储统计、FavoritesStore 收藏持久化、ZipWriter 压缩"
+      parent: "沙箱逃逸与文件访问"
+      hints:
+        - "DirectoryStatsStore.swift: 按类别统计占用（聊天图片/文件/附件/缓存）"
+        - "FavoritesStore.swift: 收藏持久化（App Group UserDefaults）"
+        - "ZipWriter.swift: UTF-8 ZIP 压缩（文件夹分享）"
+
+    - title: "数据模型"
+      goal: "FileEntry 文件条目、Payloads 快捷指令载荷"
+      parent: ""
+      hints:
+        - "FileEntry.swift: 文件/文件夹模型，路径/大小/时间/种类"
+        - "Payloads.swift: App Intents 快捷指令参数"
+
+    - title: "App Intents 与快捷指令"
+      goal: "GTIntents：Siri/快捷指令集成，桌面长按快捷项，URL Scheme"
+      parent: "应用架构"
+      hints:
+        - "GTIntents.swift: 最新聊天文件/流程附件/聊天图片/浏览目录/搜索/收藏"
+        - "URL Scheme: gtgo://latestChat/latestProcess/latestChatImage/search/favorites/browse/attendance"
+        - "UIApplicationShortcutItem: 4个桌面快捷项"
+
+    - title: "崩溃报告与日志"
+      goal: "CrashReporter 信号/异常捕获、ApiLogView API 日志、CrashLogView 崩溃日志"
+      parent: ""
+      hints:
+        - "CrashReporter.swift: NSSetUncaughtExceptionHandler + signal handlers → Documents/last_crash.txt"
+        - "ApiLogView.swift: 分享 + 清空 toolbar"
+        - "CrashLogView.swift: 崩溃日志查看"
+        - "HCMClient.log(): Documents/api_log.txt（devMode）"
+
+    - title: "工具与格式化"
+      goal: "Formatters 格式化工具、GTError 错误类型"
+      parent: ""
+      hints:
+        - "Formatters.swift: 文件大小/日期/路径格式化"
+        - "GTError.swift: 应用错误枚举"
+
+    - title: "构建与发布"
+      goal: "build_unsigned_ipa.sh 构建脚本、版本号管理、GitHub 预发布流程"
+      parent: ""
+      hints:
+        - "scripts/build_unsigned_ipa.sh: Release/iphoneos，关闭签名，ad-hoc entitlements"
+        - "GTGo.xcodeproj: MARKETING_VERSION/CURRENT_PROJECT_VERSION"
+        - "GitHub REST API: prerelease=true, make_latest=false, uploads.github.com"
+        - "gh-proxy 代理链接交付"
+
+knowledgecard:
+  notes:
+    - text: |
+        模块边界：App Core（入口/路由/模型）、Design（主题/组件）、File Features（主页/浏览器/搜索/收藏/存储/预览/附件/相册）、
+        Attendance Features（考勤主页/登录/日历/打卡/账户/申请/设置）、HCM Services（会话/加密/客户端/引擎/DOM/模型/密码登录）、
+        Sandbox（逃逸/文件访问/文件服务）、Data Services（统计/收藏/压缩）、Models（FileEntry/Payloads）、
+        Intents（快捷指令）、Support（崩溃/格式化/错误）、Build（脚本/发布）。
+    - text: |
+        HCM 考勤模块是最复杂的部分，涉及：瑞数 WAF 对抗（$_ts 挑战 + HKPQZIqe token + clearance cookies）、
+        多层加密（dynamic/ha5/ha/hb4/hb5）、隐藏 WKWebView 引擎（DOM 桥接 + 地理定位覆盖）、
+        高德地图 POI 搜索、WebSocket 提交（/hcm/web_socket/）、RequestGate 限流重试。
+    - text: |
+        文件访问核心是 worse_query 沙箱逃逸：通过 App Group 符号链接 + containermanagerd 获取
+        广铁通 2.0（com.weaver.emobile10）容器读写权限。TrollStore/越狱环境直达。
+        所有文件操作在本地完成，不上传服务器。

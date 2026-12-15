@@ -10,12 +10,20 @@ import UIKit
 final class HCMWebEngine: NSObject, WKNavigationDelegate, WKUIDelegate {
     let webView: WKWebView
 
+    /// The wx-prefixed public entry serves the WeChat H5 shell and its edge
+    /// treats WeChat environments leniently; business actions (打卡 create /
+    /// geocheck) are rejected for plain Safari UAs. Everything — clearance
+    /// minting, page loads and API XHRs — uses this one UA so the clearance
+    /// stays bound to a consistent client.
+    static let wechatUA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MicroMessenger/8.0.81(0x1800512c) NetType/WIFI Language/zh_CN"
+
     override init() {
         let cfg = WKWebViewConfiguration()
         cfg.websiteDataStore = .default()
         cfg.defaultWebpagePreferences.preferredContentMode = .mobile
         webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 402, height: 874), configuration: cfg)
         super.init()
+        webView.customUserAgent = Self.wechatUA
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.isOpaque = false
@@ -82,7 +90,8 @@ final class HCMWebEngine: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     /// Re-runs the challenge so a 412 from URLSession can be retried. Cookies
     /// are cleared first, otherwise no new challenge is issued and the stale
-    /// clearance would be copied again.
+    /// clearance would be copied again. Finishes by parking the engine on the
+    /// business SPA — the WAF only signs API XHRs from an in-app page.
     func refreshClearance() async -> Bool {
         attach()
         await withCheckedContinuation { cont in
@@ -99,9 +108,33 @@ final class HCMWebEngine: NSObject, WKNavigationDelegate, WKUIDelegate {
         _ = await wait(for: "!!document.getElementById('tel')", timeout: 25)
         try? await Task.sleep(nanoseconds: 1_500_000_000)
         await syncUserAgent()
-        let cookies = await harvest()
+        var cookies = await harvest()
+        HCMClient.shared.adopt(cookies: cookies)
+        // Park on the business SPA so API calls carry a signed page context.
+        await loadBusinessPage()
+        cookies = await harvest()
         HCMClient.shared.adopt(cookies: cookies)
         return !cookies.isEmpty
+    }
+
+    /// Loads the punch page unless the engine is already on a signed business
+    /// page. The anti-bot layer signs POSTs only from a fully initialized
+    /// business route (the bare SPA shell still 405s), so this page doubles as
+    /// the signing context for every native API call.
+    func loadBusinessPage(force: Bool = false) async {
+        attach()
+        let current = (try? await eval("location.href")) as? String ?? ""
+        if !force && current.contains("common_model_nav") {
+            return
+        }
+        let url = HCMClient.host + "/hcm/v/#/common_model_nav/info?model=" + HCMDOMService.hb5("TimeSignIn")
+            + "&nav_state=" + HCMDOMService.hb5("vue") + "&c_model=" + HCMDOMService.hb5("TimeSignIn")
+            + "&meta_state=" + HCMDOMService.hb5("punch_vue") + "&caption=" + HCMDOMService.hb5("打卡")
+            + "&key=" + HCMDOMService.hb5("time_punch_in") + "&base_object_str=" + HCMDOMService.hb5("time.sign.in")
+        webView.load(URLRequest(url: URL(string: url)!))
+        _ = await wait(for: "document.readyState === 'complete'", timeout: 25)
+        try? await Task.sleep(nanoseconds: 4_000_000_000)
+        await syncUserAgent()
     }
 
     static func isClearanceCookie(_ name: String) -> Bool {
@@ -113,6 +146,22 @@ final class HCMWebEngine: NSObject, WKNavigationDelegate, WKUIDelegate {
             webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
                 cont.resume(returning: cookies.filter { HCMClient.isHCMDomain($0.domain) })
             }
+        }
+    }
+
+    /// Push cookies minted outside the WebView (native password login writes
+    /// the session into URLSession's jar) into the WKWebView store. Without
+    /// this the engine's pages stay logged out and the WAF refuses to sign
+    /// their API calls.
+    func applyCookies(_ cookies: [HTTPCookie]) async {
+        guard !cookies.isEmpty else { return }
+        await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+            let group = DispatchGroup()
+            for cookie in cookies where HCMClient.isHCMDomain(cookie.domain) {
+                group.enter()
+                webView.configuration.websiteDataStore.httpCookieStore.setCookie(cookie) { group.leave() }
+            }
+            group.notify(queue: .main) { cont.resume() }
         }
     }
 
@@ -486,32 +535,32 @@ final class HCMWebEngine: NSObject, WKNavigationDelegate, WKUIDelegate {
     #endif
 }
 
-/// Serializes browser-context API calls so window.__api is not raced.
+/// Serializes browser-context API calls. Uses SYNCHRONOUS XHR: the anti-bot
+/// layer (加速乐 JSL) signs synchronous page-context XHRs correctly, while
+/// async ones issued from injected JS intermittently come back as 403/50x
+/// gateway noise. The engine thread block is a few hundred ms at most.
 private actor APIGate {
     func perform(engine: HCMWebEngine, path: String, method: String, body: String?) async throws -> (Int, String) {
         let bodyJS = body == nil ? "undefined" : HCMWebEngine.jsString(body!)
-        // XHR (not fetch): the anti-bot layer hooks XHR to attach its
-        // per-request URL token, exactly like the site's axios client.
         let js = """
-        (function(){ window.__api = null;
-          var x = new XMLHttpRequest();
-          x.open(\(HCMWebEngine.jsString(method)), \(HCMWebEngine.jsString(path)), true);
-          x.setRequestHeader('Content-Type', 'application/json;charset=UTF-8');
-          x.withCredentials = true;
-          x.onload = function(){ window.__api = JSON.stringify({ s: x.status, t: x.responseText }); };
-          x.onerror = function(){ window.__api = JSON.stringify({ s: 0, t: 'network error' }); };
-          x.send(\(bodyJS));
-          return true; })()
+        (function(){
+          try {
+            var x = new XMLHttpRequest();
+            x.open(\(HCMWebEngine.jsString(method)), \(HCMWebEngine.jsString(path)), false);
+            x.setRequestHeader('Content-Type', 'application/json');
+            x.setRequestHeader('Accept', 'application/json, text/plain, */*');
+            x.send(\(bodyJS));
+            return JSON.stringify({ s: x.status, t: x.responseText || '' });
+          } catch (e) {
+            return JSON.stringify({ s: 0, t: 'xhr error: ' + e });
+          }
+        })()
         """
-        _ = try await engine.eval(js)
-        for _ in 0..<160 {
-            try? await Task.sleep(nanoseconds: 250_000_000)
-            if let raw = try? await engine.eval("window.__api") as? String, !raw.isEmpty,
-               let obj = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any],
-               let status = obj["s"] as? Int, let text = obj["t"] as? String {
-                return (status, text)
-            }
+        guard let raw = try await engine.eval(js) as? String,
+              let obj = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any],
+              let status = obj["s"] as? Int, let text = obj["t"] as? String else {
+            throw HCMError.badResponse
         }
-        throw HCMError.badResponse
+        return (status, text)
     }
 }

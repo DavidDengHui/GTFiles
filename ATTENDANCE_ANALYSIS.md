@@ -1,8 +1,58 @@
 # 考勤模块分析与 API 直连改造记录
 
-> 最后更新：2026-12-15（含完整打卡 API 逆向结果）
+> 最后更新：2026-12-15 晚（beta62：全原生 UI + 引擎会话修复 + 双域名）
 
-## 0. 完整打卡 API（已解密验证）
+## 0.5 beta62 关键修复（本日最终结论）
+
+### 0.5.1 引擎会话缺失（beta61 打卡失败真因之一）
+
+- 密码登录发生在 URLSession（`HTTPCookieStorage`），但 **WKWebView 有独立的 Cookie 仓库** — 隐藏引擎中的页面一直是未登录状态，被重定向到登录页
+- 后果：页面内 DOM 透传打卡无法完成（页面停在登录页/地址解析卡住），业务 API 全部 4xx/5xx
+- 修复：
+  1. **引擎表单登录优先**：`loginWithPassword` 先在 WebView 内填表提交（浏览器持有完整会话），失败才回退原生 RSA POST
+  2. **Cookie 回灌**：`pushCookiesToEngine()` 把共享 jar 的会话 Cookie 写入 WKWebView store（兼容已登录老用户升级）
+
+### 0.5.2 业务 API 的 URL 形态（geocheck 405 真因）
+
+- 旧代码：`/hcm/api/<action>?app_type=service` + body 带 `api_name` → 服务网关路由，业务 action 一律 405/403/501
+- 浏览器真实形态：**裸路径** `/hcm/api/<action>`，body 仅是加密信封，WAF JS 自动追加 `HKPQZIqe`（query + header）
+- 修复：`HCMClient.call` 全部改裸路径、去 `api_name`、Content-Type 改 `application/json`
+
+### 0.5.3 引擎通道三要素（缺一不可）
+
+1. **已登录**的 WebView（见 0.5.1）
+2. 停在**具体业务页**（打卡页 `common_model_nav`）——裸 SPA 壳上 POST 会 405；JSL 只给已初始化的业务路由签名
+3. **同步 XHR**（`open(..., false)`）——注入的异步 XHR 命中率极低；同步 XHR 实测 200
+
+### 0.5.4 微信 UA
+
+- wx 域名是微信 H5 入口，页面请求 UA 为 `MicroMessenger/8.0.81`
+- 引擎统一使用该 UA（clearance、页面、API 全程一致）
+
+### 0.5.5 残余问题：边缘 WAF 随机拦截
+
+- 同一接口同一页面，连续请求随机返回 403/404/400/500/501/502/503/504/505（本机网络经大量探测后尤其明显）
+- 缓解：RequestGate 短重试(2次) + **整页重载换新 HTTP/2 连接后重试一次**（`reloadPage`）
+- 用户真机网络环境不同，命中率预计显著更高
+
+### 0.5.6 打卡降级链（beta62）
+
+```
+signInSubmit（原生三连，经引擎同步 XHR）
+  ↓ 失败
+submitPunch（DOM 透传：引擎已登录，页面自己完成全部签名与提交）
+  ↓ 失败
+显示错误
+```
+
+## 0.6 全原生 UI（beta62）
+
+- **考勤日历**：`AttendData` 月列表 + `AttendDataDetail` 日详情 + `PunchRecord` 日打卡记录，全部原生渲染
+- **申请列表**（补签/休假/出差/考勤确认）：`hcm.model.list` 原生列表
+- **申请表单**：`hcm.model.meta` 驱动原生表单 + `hcm.model.create` 提交（DOM 表单仅兜底）
+- **隐藏 WAF 底图要求**：WebView 仅作为 WAF 签名/会话载体，不再展示任何页面
+
+## 0.7 完整打卡 API（已解密验证）
 
 ### 0.1 真实打卡序列（从 Proxyman 抓包解密，2026-12-15）
 
