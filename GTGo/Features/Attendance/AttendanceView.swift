@@ -6,6 +6,7 @@ struct AttendanceView: View {
     @State private var exportURL: URL?
     @State private var showExport = false
     @State private var exporting = false
+    @State private var showSettings = false
     @State private var debugPath: [String] = []
 
     var body: some View {
@@ -129,6 +130,19 @@ struct AttendanceView: View {
         .listStyle(.insetGrouped)
         .navigationTitle("考勤")
         .navigationBarTitleDisplayMode(.large)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    showSettings = true
+                } label: {
+                    Image(systemName: "gearshape")
+                }
+                .accessibilityLabel("考勤设置")
+            }
+        }
+        .sheet(isPresented: $showSettings) {
+            HCMSettingsView()
+        }
         .sheet(isPresented: $showExport) {
             if let url = exportURL {
                 ShareSheet(items: [url]) { showExport = false }
