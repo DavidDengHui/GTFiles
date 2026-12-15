@@ -9,15 +9,15 @@ source_files: []
 depends_on: []
 related_to:
     - path: support
-      reason: GTIntents.swift 中所有 Siri 快捷指令均调用 AppRouter.shared.enqueue()，将 Intent Extension 进程内的用户请求传递到主应用的路由队列
+      reason: GTIntents 通过 AppRouter.shared.enqueue 投递 .latestChat/.browse/.searchQuery/.simulateLocation 等路由，由 app_core 的 AppRouter 与 GTGoApp 消费分发。
     - path: data_services
-      reason: AppModel（app_core）init 时创建并持有 FavoritesStore 实例，收藏的读写与 entries 均经该 data_services 存储层完成
+      reason: AppModel 持有 let favorites = FavoritesStore() 并作为共享根对象向下传递，使各功能视图复用同一份收藏持久化实例。
     - path: location_features
-      reason: GTGoApp.consumePending 处理 .simulateLocation 时切换到位置 Tab 并调用 location_features 的 BlinkModel.select/apply 下发坐标，完成快捷指令→位置模拟的串联
-    - path: file_features/home_search_favorites
-      reason: HomeView/SearchView/FavoritesView 消费 app_core 的 AppRouter.Route（.search/.favorites/.browser）与 pendingSearchQuery，通过 router.path.append 驱动跳转与跨页搜索词交接
+      reason: GTGoApp 处理 Route.simulateLocation 时先 switchToTab(.location)，再调用 blinkModel.select(coordinate,name:) 与 blinkModel.apply() 下发坐标。
     - path: sandbox
-      reason: AppModel（app_core）bootstrap 直接调用 SandboxEscape.shared()、GuangtieAccess.findDirectContainer 与 escape.findContainer 获取容器访问权，并通过 FileAccess 封装沙箱逃逸路径
+      reason: AppModel 初始化与刷新访问状态时读取 SandboxEscape.shared() 的 statusDescription/route，生成 accessLabel 并通过 FileAccess.grantAccess(containerURL.path) 授权容器。
+    - path: build
+      reason: Config/Info.plist 声明 CFBundleURLSchemes（gtgo://），由 app_core 的 AppRouter/GTGoApp.onOpenURL 消费做深链分发，形成构建配置与运行时的契约。
 kk_module_id: 04b2f4bc-374d-4d36-916a-b9c70a9c6ef3
 kk_cards:
     architecture_design:

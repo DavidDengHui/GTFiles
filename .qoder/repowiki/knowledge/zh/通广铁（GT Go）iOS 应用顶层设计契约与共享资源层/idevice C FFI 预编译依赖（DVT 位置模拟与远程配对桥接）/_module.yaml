@@ -7,7 +7,7 @@ source_files: []
 depends_on: []
 related_to:
     - path: build
-      reason: GTGo.xcodeproj/project.pbxproj 为 build 模块，将 Vendor/idevice 加入 HEADER/LIBRARY/SWIFT_INCLUDE_PATH 并链接 -lidevice_ffi，使 vendor_idevice 静态库参与构建
+      reason: project.pbxproj 将 HEADER/LIBRARY/SWIFT_INCLUDE_PATHS 指向 Vendor/idevice 并以 -lidevice_ffi 链接，构建层直接消费 vendor_idevice 的 C ABI 静态库。
 kk_module_id: 7b181650-2dce-4db5-9e98-377eabed2fdc
 kk_ordinal: 9
 kk_cards:

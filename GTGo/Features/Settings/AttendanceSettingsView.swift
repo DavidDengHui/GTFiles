@@ -6,6 +6,7 @@ struct AttendanceSettingsView: View {
     @AppStorage("hcm.hostMode") private var hostMode = "auto"
     @AppStorage("hcm.webUA") private var webUA = "browser"
     @AppStorage("hcm.wechatBiz") private var wechatBiz = ""
+    @AppStorage("hcm.punchDiag") private var punchDiag = false
     @State private var confirmClearWeb = false
     @State private var clearDone = false
     @State private var bizInput = ""
@@ -107,6 +108,14 @@ struct AttendanceSettingsView: View {
                 Text("微信服务号")
             } footer: {
                 Text("设置后打卡按钮直接跳转微信服务号主页（微信通用链接机制）；在服务号菜单里点「移动签到」即进入微信原生环境打卡。获取方式：微信打开该服务号任意文章 → 右上角 … → 复制链接 → 回到这里点「从剪贴板解析」。")
+            }
+
+            Section {
+                Toggle("打卡接口诊断", isOn: $punchDiag)
+            } header: {
+                Text("诊断")
+            } footer: {
+                Text("开启后打卡页会红字显示失败的接口请求（状态码+URL）。定位卡住时打开此开关，进入打卡页等 10 秒截图发给开发者即可定位问题；平时请关闭。")
             }
 
             Section {

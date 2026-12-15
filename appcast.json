@@ -1,6 +1,6 @@
 {
-  "version": "3.2.1-beta.85",
-  "build": 85,
-  "url": "https://cdn.gh-proxy.org/https://github.com/DavidDengHui/GTGo/releases/download/v3.2.1-beta.85/GTGo-beta-3.2.1-85.ipa",
-  "note": "打卡页默认微信内置 UA（接口 501 修复）；兜底定位与位置页选中坐标联动；微信桥支持字符串回调"
+  "version": "3.2.3-beta.87",
+  "build": 87,
+  "url": "https://cdn.gh-proxy.org/https://github.com/DavidDengHui/GTGo/releases/download/v3.2.3-beta.87/GTGo-beta-3.2.3-87.ipa",
+  "note": "打卡页接口经隐藏引擎代理（含 412 清障/换连接重试/直连回退/fetch 适配），修复 meta 404 导致的表单与定位卡死"
 }

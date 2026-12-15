@@ -224,8 +224,48 @@ final class HCMClient {
         return try unwrap(data: data, action: action)
     }
 
-    func get(_ path: String, retryOnBlock: Bool = true, allowRefresh: Bool = true) async throws -> Any {
+    /// 引擎通道是否已就绪（webFetch 在 HCMSession.bootstrap 后可用）。
+    var isEngineArmed: Bool { webFetch != nil }
+
+    /// 可见页面 XHR 代理：body 为页面已加密的信封原文，原样经引擎通道发出，
+    /// 让页面级接口也享受与原生通道一致的 JSL 签名与连接环境。带 412 清障与
+    /// 4xx/5xx 换连接重试（与 call() 相同的韧性逻辑）。
+    func proxyRaw(path: String, method: String, body: String?) async -> (Int, String) {
         if let webFetch {
+            var didReload = false
+            var last: (Int, String) = (0, "")
+            for _ in 0..<3 {
+                let result = (try? await gate.run { try await webFetch(path, method, body) }) ?? (0, "")
+                last = result
+                log(action: path, status: result.0, text: result.1)
+                if result.0 == 412 {
+                    await recoverClearance()
+                    continue
+                }
+                if [403, 404, 500, 501, 502, 503, 504, 505].contains(result.0), !didReload, let reloadPage {
+                    didReload = true
+                    await reloadPage()
+                    continue
+                }
+                await syncCookies?()
+                return result
+            }
+            await syncCookies?()
+            return last
+        }
+        var req = URLRequest(url: URL(string: Self.host + path)!)
+        req.httpMethod = method
+        if let body { req.httpBody = Data(body.utf8) }
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("application/json, text/plain, */*", forHTTPHeaderField: "Accept")
+        req.setValue(Self.host + "/hcm/v/", forHTTPHeaderField: "Referer")
+        req.setValue(Self.host, forHTTPHeaderField: "Origin")
+        if let ua = userAgent { req.setValue(ua, forHTTPHeaderField: "User-Agent") }
+        guard let (data, response) = try? await session.data(for: req) else { return (0, "") }
+        return ((response as? HTTPURLResponse)?.statusCode ?? 0, String(data: data, encoding: .utf8) ?? "")
+    }
+
+    func get(_ path: String, retryOnBlock: Bool = true, allowRefresh: Bool = true) async throws -> Any {        if let webFetch {
             let (status, text) = try await gate.run { try await webFetch("/hcm/api/" + path, "GET", nil) }
             log(action: path, status: status, text: text)
             if status == 412 {

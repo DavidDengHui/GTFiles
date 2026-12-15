@@ -7,7 +7,7 @@ source_files: []
 depends_on: []
 related_to:
     - path: attendance_features
-      reason: 考勤 HCMWebViewHost 与隐藏引擎 HCMWebEngine 共享 WKWebsiteDataStore.default()，引擎完成瑞数挑战的 Cookie 被可见 WebView 继承；页面引用 HCMClient.host 与 HCMWebEngine.wechatUA
+      reason: HCMWebViewPage 调用 HCMSession.shared.bootstrap/ensureEngineParked 与 HCMClient.shared.proxyRaw/adopt(cookies:)，依赖该通信栈完成会话恢复与接口代理。
 kk_module_id: 5e348e06-363e-430d-82dd-d33a02249164
 kk_ordinal: 3
 kk_cards:

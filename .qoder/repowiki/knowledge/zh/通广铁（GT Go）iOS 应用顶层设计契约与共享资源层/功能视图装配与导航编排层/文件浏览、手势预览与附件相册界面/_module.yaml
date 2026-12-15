@@ -9,10 +9,12 @@ source_files: []
 depends_on: []
 related_to:
     - path: data_services
-      reason: BrowserView 直接实例化 DirectoryStatsStore() 做目录统计；解压 ZIP 经 AppModel.extractZip → FileService.extractZip 委托 ZipReader 完成
+      reason: BrowserView 在目录浏览中直接创建 DirectoryStatsStore 并调用 model.directoryStats(for:) 懒加载统计，依赖 data_services 的统计缓存。
+    - path: sandbox
+      reason: BrowserView 调用 model.listEntries/extractZip/createFolder/duplicate，最终经 FileService + ZipReader 访问广铁通容器文件。
 similar_to:
     - path: file_features/home_search_favorites
-      reason: 两者均为 file_features 下的 SwiftUI 视图组，同用 @EnvironmentObject AppModel/AppRouter 注入、List 列表导航、searchable 搜索，但业务域不同：前者做目录浏览/附件/相册，后者做主页入口/搜索/收藏
+      reason: 两者都是 FileEntry 列表 + AppModel.share/toggleFavorite/目录导航的 SwiftUI 叶级视图组，结构平行，但一个负责容器目录浏览与预览，另一个负责主页搜索筛选与收藏管理。
 kk_module_id: 1f8441c0-21c5-4f51-b965-b7dea38d908b
 kk_cards:
     architecture_design:

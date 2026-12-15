@@ -66,6 +66,7 @@ struct HCMWebViewPage: View {
         .onReceive(NotificationCenter.default.publisher(for: .hcmOpenPunchSheet)) { _ in
             showPunchSheet = true
         }
+        .task { await Self.armEngine() }
         .alert("打卡", isPresented: Binding(
             get: { wechatHint != nil },
             set: { if !$0 { wechatHint = nil } }
@@ -120,6 +121,22 @@ struct HCMWebViewPage: View {
             }
         }
         #endif
+    }
+
+    /// 预热隐藏引擎会话：把可见 WebView 的登录 Cookie 灌入原生题库，
+    /// 恢复会话后 HCMClient.webFetch 可用（页面接口代理依赖它）。
+    static func armEngine() async {
+        let cookies: [HTTPCookie] = await withCheckedContinuation { continuation in
+            WKWebsiteDataStore.default().httpCookieStore.getAllCookies { list in
+                continuation.resume(returning: list)
+            }
+        }
+        await MainActor.run {
+            HCMClient.shared.adopt(cookies: cookies)
+        }
+        await HCMSession.shared.bootstrap()
+        await HCMSession.shared.ensureEngineParked()
+        NotificationCenter.default.post(name: .hcmProxyArmed, object: nil)
     }
 
     /// HCM 统一登录页（用户实测格式）：
@@ -380,6 +397,7 @@ extension Notification.Name {
     static let hcmPunchSheetReload = Notification.Name("hcm.web.punch.reload")
     static let hcmOpenPunchSheet = Notification.Name("hcm.openPunchSheet")
     static let hcmWebNavigate = Notification.Name("hcm.web.navigate")
+    static let hcmProxyArmed = Notification.Name("hcm.proxy.armed")
 }
 
 /// 通用可见 WebView：状态驱动加载（与 Tab 生命周期顺序无关），共享登录
@@ -446,6 +464,17 @@ private struct HCMWebViewHost: UIViewRepresentable {
             forMainFrameOnly: true
         ))
         controller.add(context.coordinator, name: WeChatJSBridge.handlerName)
+        controller.add(context.coordinator, name: "gtAPI")
+        // 打卡接口诊断（人资设置开关）：捕获页面失败 XHR 并显示。
+        let diag = UserDefaults.standard.bool(forKey: "hcm.punchDiag")
+        context.coordinator.diagEnabled = diag
+        if diag {
+            controller.addUserScript(WKUserScript(
+                source: WeChatJSBridge.xhrCaptureJS,
+                injectionTime: .atDocumentStart,
+                forMainFrameOnly: false
+            ))
+        }
         cfg.userContentController = controller
 
         let webView = WKWebView(frame: .zero, configuration: cfg)
@@ -485,11 +514,15 @@ private struct HCMWebViewHost: UIViewRepresentable {
                   let url = URL(string: string) else { return }
             webView.load(URLRequest(url: url))
         }
+        NotificationCenter.default.addObserver(forName: .hcmProxyArmed, object: nil, queue: .main) { [weak webView] _ in
+            webView?.evaluateJavaScript("window.__gtgoProxyOn = true")
+        }
         return webView
     }
 
     static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: WeChatJSBridge.handlerName)
+        uiView.configuration.userContentController.removeScriptMessageHandler(forName: "gtAPI")
     }
 
     func updateUIView(_ uiView: WKWebView, context: Context) {
@@ -521,6 +554,8 @@ private struct HCMWebViewHost: UIViewRepresentable {
 
         private var lastDark: Bool?
         var lastUA: String = "browser"
+        var diagEnabled = false
+        private var diagToken = 0
 
         func applyColorScheme(dark: Bool, force: Bool = false) {
             guard force || lastDark != dark else { return }
@@ -536,6 +571,10 @@ private struct HCMWebViewHost: UIViewRepresentable {
         // MARK: - 微信桥：geolocation
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+            if message.name == "gtAPI" {
+                handleProxyRequest(message)
+                return
+            }
             guard message.name == WeChatJSBridge.handlerName,
                   let body = message.body as? [String: Any],
                   let id = body["id"] as? Int else { return }
@@ -551,6 +590,24 @@ private struct HCMWebViewHost: UIViewRepresentable {
         }
 
         private var pendingLocationTypes: [Int: String] = [:]
+
+        /// 页面 /hcm/api/ 请求经隐藏引擎转发（同步 XHR + JSL 签名环境）。
+        private func handleProxyRequest(_ message: WKScriptMessage) {
+            guard let body = message.body as? [String: Any],
+                  let id = body["id"] as? Int,
+                  let path = body["path"] as? String else { return }
+            let method = (body["method"] as? String) ?? "GET"
+            let reqBody = body["body"] as? String
+            Task { [weak self] in
+                let (status, text) = await HCMClient.shared.proxyRaw(path: path, method: method, body: reqBody)
+                let payload: [String: Any] = ["status": status, "body": text]
+                guard let data = try? JSONSerialization.data(withJSONObject: payload),
+                      let json = String(data: data, encoding: .utf8) else { return }
+                await MainActor.run {
+                    self?.webView?.evaluateJavaScript("window.__gtgoApi && window.__gtgoApi.deliver(\(id), \(json))")
+                }
+            }
+        }
 
         private func startLocationFix(id: Int, type: String) {
             guard locationManager.authorizationStatus == .authorizedWhenInUse
@@ -646,7 +703,11 @@ private struct HCMWebViewHost: UIViewRepresentable {
             // 同步「位置」页当前选中的模拟坐标为兜底定位（每次页面加载时推送）。
             let fixed = WeChatJSBridge.fixedCoordinate
             webView.evaluateJavaScript("window.__gtgoSetFixedLocation && window.__gtgoSetFixedLocation(\(fixed.latitude),\(fixed.longitude),60)")
+            if HCMClient.shared.isEngineArmed {
+                webView.evaluateJavaScript("window.__gtgoProxyOn = true")
+            }
             probeGuestState(webView)
+            if diagEnabled { startDiagPolling(webView) }
             // SPA 渲染晚于 didFinish，稍后再探一次。
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self, weak webView] in
                 guard let self, let webView else { return }
@@ -736,7 +797,9 @@ private struct HCMWebViewHost: UIViewRepresentable {
                 for step in [4.0, 9.0, 15.0, 22.0] {
                     DispatchQueue.main.asyncAfter(deadline: .now() + step) { [weak self, weak webView] in
                         guard let self, let webView else { return }
-                        let dump = "JSON.stringify({url:location.href.slice(0,110),ready:document.readyState,wx:typeof window.wx,iframes:document.querySelectorAll('iframe').length,logs:JSON.parse(localStorage.getItem('__gtgoLogsShared')||'[]').slice(-10)})"
+                        let dump = """
+                        JSON.stringify({url:location.href.slice(0,110),ready:document.readyState,wx:typeof window.wx,bridge:typeof window.WeixinJSBridge,amap:typeof window.AMap,iframes:document.querySelectorAll('iframe').length,logs:JSON.parse(localStorage.getItem('__gtgoLogsShared')||'[]').slice(-10),xhr:JSON.parse(localStorage.getItem('__gtgoXhrFails')||'[]').slice(-6),banner:(function(){try{var el=[].slice.call(document.querySelectorAll('div,span')).find(function(n){return /获取地理信息|定位中/.test(n.innerText||'')&&n.getClientRects().length;});return el?(el.innerText||'').slice(0,60):'';}catch(e){return '';}})()})
+                        """
                         webView.evaluateJavaScript(dump) { result, _ in
                             DispatchQueue.main.async {
                                 self.host.loadError = "LOG:" + (result as? String ?? "nil")
@@ -794,6 +857,24 @@ private struct HCMWebViewHost: UIViewRepresentable {
             if (error as NSError).code == NSURLErrorCancelled { return }
             host.loadError = error.localizedDescription
             host.isLoading = false
+        }
+
+        /// 打卡接口诊断：定期拉取页面失败 XHR 列表并显示在错误浮层。
+        func startDiagPolling(_ webView: WKWebView) {
+            diagToken += 1
+            let token = diagToken
+            for step in stride(from: 2.5, through: 25.0, by: 2.5) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + step) { [weak self, weak webView] in
+                    guard let self, let webView, self.diagToken == token else { return }
+                    let js = "JSON.stringify(JSON.parse(localStorage.getItem('__gtgoXhrFails')||'[]').slice(-6))"
+                    webView.evaluateJavaScript(js) { result, _ in
+                        guard let text = result as? String, text.count > 4 else { return }
+                        DispatchQueue.main.async {
+                            self.host.loadError = "XHR: " + text
+                        }
+                    }
+                }
+            }
         }
 
         /// 未登录检测：落在 /login 或页面出现密码框即视为游客，弹出原生登录方式选择。

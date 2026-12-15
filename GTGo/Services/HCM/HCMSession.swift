@@ -58,8 +58,13 @@ final class HCMSession: ObservableObject {
         return (auth["company_name"] as? String) ?? ""
     }
 
-    func bootstrap() async {
-        guard !didBootstrap else { return }
+    /// 确保隐藏引擎停靠在业务页：页面接口代理（proxyRaw → engine.fetchAPI）
+    /// 依赖业务路由上下文才有 JSL 签名。
+    func ensureEngineParked() async {
+        await engine.loadBusinessPage(force: true)
+    }
+
+    func bootstrap() async {        guard !didBootstrap else { return }
         didBootstrap = true
         engine.attach()
         client.userAgent = HCMWebEngine.wechatUA

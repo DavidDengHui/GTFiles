@@ -34,6 +34,69 @@ enum WeChatJSBridge {
             .replacingOccurrences(of: "$FIXED_LNG", with: String(format: "%.6f", fixed.longitude))
     }
 
+    /// 打卡接口诊断：捕获页面自身 XHR/fetch 的失败请求（状态码 + 方法 + URL），
+    /// 写入 localStorage['__gtgoXhrFails']，由原生每 2.5s 拉取显示。
+    static let xhrCaptureJS = """
+    (function () {
+      try {
+        if (window.__gtgoXhrCapture) { return; }
+        window.__gtgoXhrCapture = true;
+        var push = function (entry) {
+          try {
+            var key = '__gtgoXhrFails';
+            var arr = JSON.parse(localStorage.getItem(key) || '[]');
+            arr.push(entry);
+            if (arr.length > 12) { arr = arr.slice(-12); }
+            localStorage.setItem(key, JSON.stringify(arr));
+          } catch (e) {}
+        };
+        var OrigXHR = window.XMLHttpRequest;
+        var origOpen = OrigXHR.prototype.open;
+        var origSend = OrigXHR.prototype.send;
+        OrigXHR.prototype.open = function (method, url) {
+          try { this.__gtgoMeta = { method: method, url: String(url || '') }; } catch (e) {}
+          return origOpen.apply(this, arguments);
+        };
+        OrigXHR.prototype.send = function (body) {
+          var xhr = this;
+          try {
+            var payload = body == null ? '' : String(body);
+            xhr.__gtgoBody = payload.slice(0, 100);
+          } catch (e) {}
+          try {
+            xhr.addEventListener('loadend', function () {
+              try {
+                var meta = xhr.__gtgoMeta || {};
+                var url = meta.url || '';
+                var status = xhr.status;
+                var geoish = /geo|location|sign[._-]?in|time\\.sign/i.test(url);
+                if (status >= 400 || (status !== 200 && geoish)) {
+                  push(status + ' ' + (meta.method || '?') + ' ' + url.slice(0, 220));
+                }
+              } catch (e) {}
+            });
+          } catch (e) {}
+          return origSend.apply(this, arguments);
+        };
+        if (window.fetch) {
+          var origFetch = window.fetch;
+          window.fetch = function (input, init) {
+            var url = typeof input === 'string' ? input : (input && input.url) || '';
+            var method = (init && init.method) || (input && input.method) || 'GET';
+            return origFetch.apply(this, arguments).then(function (res) {
+              try {
+                if (res.status >= 400) {
+                  push(res.status + ' ' + method + ' ' + String(url).split('?')[0].slice(0, 150));
+                }
+              } catch (e) {}
+              return res;
+            });
+          };
+        }
+      } catch (e) {}
+    })();
+    """
+
     private static let shimTemplate = """
     (function () {
       if (window.WeixinJSBridge && window.WeixinJSBridge.__gtgo) { return; }
@@ -43,6 +106,10 @@ enum WeChatJSBridge {
       };
       var pending = {};
       var seq = 0;
+      try {
+        localStorage.removeItem('__gtgoXhrFails');
+        localStorage.removeItem('__gtgoLogsShared');
+      } catch (e) {}
       window.__gtgoLogs = window.__gtgoLogs || [];
       function log(message) {
         try {
@@ -151,6 +218,17 @@ enum WeChatJSBridge {
       };
       window.WeixinJSBridge = Bridge;
       window.__wxjs_is_wkwebview = true;
+      try {
+        window.addEventListener('error', function (e) {
+          try { log('err:' + String((e && e.message) || '').slice(0, 90)); } catch (_) {}
+        });
+        window.addEventListener('unhandledrejection', function (e) {
+          try {
+            var r = e && e.reason;
+            log('rej:' + String((r && (r.message || r.msg)) || r || '').slice(0, 90));
+          } catch (_) {}
+        });
+      } catch (e) {}
 
       // navigator.geolocation 包装：浏览器 UA 模式下页面走这条分支，
       // 真实定位失败/超时同样回固定坐标，保证「位置定位中」不再出现。
@@ -224,6 +302,185 @@ enum WeChatJSBridge {
       } catch (e) {}
       try {
         if (typeof window.onWeixinJSBridgeReady === 'function') { window.onWeixinJSBridgeReady(); }
+      } catch (e) {}
+
+      // 页面接口代理：/hcm/api/ 请求经原生隐藏引擎（同步 XHR + JSL 签名）发出，
+      // 规避 WebView 内页面直连时的 404/405/501 网关拒绝。
+      try {
+        var pendingApi = {};
+        var seqApi = 0;
+        window.__gtgoApi = {
+          deliver: function (id, payload) {
+            var xhr = pendingApi[id];
+            if (!xhr) { return; }
+            delete pendingApi[id];
+            try { xhr._finish(payload); } catch (e) {}
+          }
+        };
+        var NativeXHR = window.XMLHttpRequest;
+        function ProxyXHR() {
+          this.readyState = 0;
+          this.status = 0;
+          this.statusText = '';
+          this.responseText = '';
+          this.response = '';
+          this.responseType = '';
+          this.withCredentials = false;
+          this.timeout = 0;
+          this.upload = { addEventListener: function () {}, removeEventListener: function () {} };
+          this.onreadystatechange = null;
+          this.onload = null;
+          this.onloadend = null;
+          this.onerror = null;
+          this.ontimeout = null;
+          this._headers = {};
+          this._listeners = {};
+        }
+        ProxyXHR.prototype.addEventListener = function (name, fn) {
+          (this._listeners[name] = this._listeners[name] || []).push(fn);
+        };
+        ProxyXHR.prototype.removeEventListener = function (name, fn) {
+          var arr = this._listeners[name] || [];
+          var i = arr.indexOf(fn);
+          if (i >= 0) { arr.splice(i, 1); }
+        };
+        ProxyXHR.prototype._emit = function (name) {
+          try {
+            var ev = document.createEvent('Event');
+            ev.initEvent(name, false, false);
+            var self = this;
+            var direct = self['on' + name];
+            if (typeof direct === 'function') { direct.call(self, ev); }
+            (self._listeners[name] || []).slice().forEach(function (fn) { try { fn.call(self, ev); } catch (e) {} });
+          } catch (e) {}
+        };
+        ProxyXHR.prototype.open = function (method, url) {
+          this._method = method;
+          this._url = String(url || '');
+          this.readyState = 1;
+          this._emit('readystatechange');
+        };
+        ProxyXHR.prototype.setRequestHeader = function (name, value) {
+          this._headers[String(name)] = String(value);
+        };
+        ProxyXHR.prototype.getAllResponseHeaders = function () { return ''; };
+        ProxyXHR.prototype.getResponseHeader = function () { return null; };
+        ProxyXHR.prototype.abort = function () {};
+        ProxyXHR.prototype._sendNative = function () {
+          var self = this;
+          var real = new NativeXHR();
+          real.onreadystatechange = function () {
+            self.status = real.status;
+            self.readyState = real.readyState;
+            self.responseText = real.responseText;
+            self.response = real.response;
+            self._emit('readystatechange');
+            if (real.readyState === 4) { self._emit('load'); self._emit('loadend'); }
+          };
+          real.open(this._method, this._url, true);
+          Object.keys(this._headers).forEach(function (k) { try { real.setRequestHeader(k, self._headers[k]); } catch (e) {} });
+          real.send(this._body == null ? null : this._body);
+        };
+        ProxyXHR.prototype.send = function (body) {
+          var self = this;
+          this._body = body == null ? null : String(body);
+          if (!/\\/hcm\\/api\\//.test(this._url) || !window.__gtgoProxyOn) {
+            this._sendNative();
+            return;
+          }
+          var id = ++seqApi;
+          pendingApi[id] = this;
+          var path = this._url.replace(/^https?:\\/\\/[^/]+/, '').replace(/\\?.*$/, '');
+          try {
+            window.webkit.messageHandlers.gtAPI.postMessage({
+              id: id,
+              path: path,
+              method: this._method || 'GET',
+              body: this._body
+            });
+          } catch (e) {
+            setTimeout(function () { window.__gtgoApi.deliver(id, { status: 0, body: '' }); }, 30);
+          }
+          setTimeout(function () {
+            if (pendingApi[id]) {
+              delete pendingApi[id];
+              window.__gtgoApi.deliver.__fallback = true;
+              self._fallbackUsed = true;
+              self._sendNative();
+            }
+          }, 30000);
+        };
+        ProxyXHR.prototype._finish = function (payload) {
+          try {
+            if (payload && payload.status >= 400) {
+              var key = '__gtgoXhrFails';
+              var arr = JSON.parse(localStorage.getItem(key) || '[]');
+              arr.push('PX ' + payload.status + ' ' + String(this._url || '').slice(0, 220));
+              if (arr.length > 12) { arr = arr.slice(-12); }
+              localStorage.setItem(key, JSON.stringify(arr));
+            }
+          } catch (e) {}
+          try {
+            if ((!payload || payload.status === 0 || payload.status >= 500) && !this._fallbackUsed) {
+              this._fallbackUsed = true;
+              this.status = 0;
+              this.readyState = 1;
+              this._sendNative();
+              return;
+            }
+          } catch (e) {}
+          this.status = (payload && payload.status) || 0;
+          this.statusText = '';
+          this.responseText = (payload && payload.body) || '';
+          if (this.responseType === 'json') {
+            try { this.response = JSON.parse(this.responseText); } catch (e) { this.response = null; }
+          } else {
+            this.response = this.responseText;
+          }
+          this.readyState = 4;
+          this._emit('readystatechange');
+          this._emit('load');
+          this._emit('loadend');
+        };
+        window.XMLHttpRequest = ProxyXHR;
+        // fetch 适配：axios 的 fetch 适配器同样走引擎代理。
+        if (window.fetch) {
+          var origFetch = window.fetch;
+          window.fetch = function (input, init) {
+            try {
+              var url = typeof input === 'string' ? input : (input && input.url) || '';
+              if (/\\/hcm\\/api\\//.test(url) && window.__gtgoProxyOn) {
+                var method = (init && init.method) || (input && input.method) || 'GET';
+                var body = init && init.body;
+                return new Promise(function (resolve, reject) {
+                  var id = ++seqApi;
+                  pendingApi[id] = {
+                    _finish: function (payload) {
+                      delete pendingApi[id];
+                      var status = (payload && payload.status) || 0;
+                      if (status === 0 || status >= 500) { reject(new Error('Request failed with status code ' + status)); return; }
+                      resolve(new Response((payload && payload.body) || '', {
+                        status: status,
+                        headers: { 'Content-Type': 'application/json' }
+                      }));
+                    }
+                  };
+                  try {
+                    window.webkit.messageHandlers.gtAPI.postMessage({
+                      id: id,
+                      path: url.replace(/^https?:\\/\\/[^/]+/, '').replace(/\\?.*$/, ''),
+                      method: method,
+                      body: body == null ? null : String(body)
+                    });
+                  } catch (e) {
+                    reject(e);
+                  }
+                });
+              }
+            } catch (e) {}
+            return origFetch(input, init);
+          };
+        }
       } catch (e) {}
     })();
     """
