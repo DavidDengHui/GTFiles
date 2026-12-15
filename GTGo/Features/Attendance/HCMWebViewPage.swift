@@ -68,6 +68,10 @@ struct HCMWebViewPage: View {
             get: { wechatHint != nil },
             set: { if !$0 { wechatHint = nil } }
         )) {
+            Button("应用内打卡") {
+                wechatHint = nil
+                showPunchSheet = true
+            }
             Button("好", role: .cancel) { wechatHint = nil }
         } message: {
             Text(wechatHint ?? "")
@@ -154,39 +158,20 @@ struct HCMWebViewPage: View {
         .padding(.top, 6)
     }
 
-    /// 唤起微信打开真实外勤打卡链接；无法唤起时退回应用内抽屉并复制链接。
+    /// 唤起微信并复制真实外勤打卡链接（微信不开放外部直达网页接口，
+    /// dl/businessWebview 会被拒绝为 invalid_source）；应用内抽屉为同款页面的兜底。
     private func openPunchInWeChat() {
         let target = HCMClient.host + Self.fieldworkPath
-        let encoded = target.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
-        tryOpenWeChat([
-            "weixin://dl/businessWebview/link/?url=" + encoded,
-            "weixin://"
-        ])
-    }
-
-    private func tryOpenWeChat(_ candidates: [String]) {
-        var remaining = candidates
-        guard !remaining.isEmpty else {
-            UIPasteboard.general.string = HCMClient.host + Self.fieldworkPath
-            wechatHint = "无法唤起微信，打卡链接已复制，可在微信中粘贴打开。"
+        UIPasteboard.general.string = target
+        guard let wechat = URL(string: "weixin://"), UIApplication.shared.canOpenURL(wechat) else {
+            wechatHint = "未安装微信，打卡链接已复制，可在微信中粘贴打开；也可点下方按钮在应用内打卡。"
             return
         }
-        let next = remaining.removeFirst()
-        guard let url = URL(string: next), UIApplication.shared.canOpenURL(url) else {
-            tryOpenWeChat(remaining)
-            return
-        }
-        let isPlainWeChat = next == "weixin://"
-        UIApplication.shared.open(url, options: [:]) { ok in
+        UIApplication.shared.open(wechat, options: [:]) { ok in
             DispatchQueue.main.async {
-                if !ok {
-                    tryOpenWeChat(remaining)
-                    return
-                }
-                if isPlainWeChat {
-                    UIPasteboard.general.string = HCMClient.host + Self.fieldworkPath
-                    wechatHint = "已打开微信，打卡链接已复制，粘贴到聊天窗口即可打开。"
-                }
+                wechatHint = ok
+                    ? "已打开微信，打卡链接已复制：发送到任意聊天（如文件传输助手）后点击即可打开；也可点下方按钮在应用内打卡。"
+                    : "无法唤起微信，打卡链接已复制，可在微信中粘贴打开；也可点下方按钮在应用内打卡。"
             }
         }
     }

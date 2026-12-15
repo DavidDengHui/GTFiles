@@ -1,6 +1,6 @@
 {
-  "version": "3.1.0-beta.82",
-  "build": 82,
-  "url": "https://cdn.gh-proxy.org/https://github.com/DavidDengHui/GTGo/releases/download/v3.1.0-beta.82/GTGo-beta-3.1.0-82.ipa",
-  "note": "打卡图标唤起微信直达外勤打卡链接（复制兜底）；位置模拟默认地址改为广州铁路集团；版本号回归语义化规范"
+  "version": "3.1.1-beta.83",
+  "build": 83,
+  "url": "https://cdn.gh-proxy.org/https://github.com/DavidDengHui/GTGo/releases/download/v3.1.1-beta.83/GTGo-beta-3.1.1-83.ipa",
+  "note": "修复微信跳转 invalid_source：改为复制打卡链接+唤起微信，弹窗一键转应用内打卡"
 }
