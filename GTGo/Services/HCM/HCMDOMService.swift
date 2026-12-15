@@ -114,10 +114,13 @@ extension HCMDOMService {
     }
 
     func punchState(fieldwork: Bool, preJS: String? = nil) async throws -> PunchState {
+        let metaState = fieldwork ? "fieldwork_vue" : "punch_vue"
+        let caption = fieldwork ? "外勤" : "打卡"
+        let key = fieldwork ? "time_field_in" : "time_punch_in"
         let url = HCMClient.host + "/hcm/v/#/common_model_nav/info?model=" + Self.hb5("TimeSignIn")
             + "&nav_state=" + Self.hb5("vue") + "&c_model=" + Self.hb5("TimeSignIn")
-            + "&meta_state=" + Self.hb5("fieldwork_vue") + "&caption=" + Self.hb5("外勤")
-            + "&key=" + Self.hb5("time_field_in") + "&base_object_str=" + Self.hb5("time.sign.in")
+            + "&meta_state=" + Self.hb5(metaState) + "&caption=" + Self.hb5(caption)
+            + "&key=" + Self.hb5(key) + "&base_object_str=" + Self.hb5("time.sign.in")
         let tabJS = fieldwork ? nil : """
         (function(){
           var els = Array.from(document.querySelectorAll('div,span,li,a,button'));

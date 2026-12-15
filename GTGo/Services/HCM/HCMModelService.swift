@@ -99,21 +99,27 @@ final class HCMModelService {
     }
 
     func signInSubmit(info: [String: Any]) async throws -> Any {
+        // Geo-check first (the web page does this before enabling the submit button)
+        if let lat = info["latitude"] as? Double, let lng = info["longitude"] as? Double {
+            _ = try? await geoCheck(latitude: lat, longitude: lng, accuracy: 30)
+        }
+        // Use client.call (WebView XHR channel) instead of callNative (URLSession)
+        // so the anti-bot clearance cookies are attached by the browser context.
         var last: Error = HCMError.badResponse
         for action in ["time.sign.in.create", "hcm.model.create", "time.sign.in.submit", "attend.signin.create"] {
-            for attempt in 0..<3 {
-                await client.syncCookies?()
-                let (status, text) = try await client.callNative(action, ["model": "TimeSignIn", "info": info])
-                if status == 200 {
-                    return try client.decodePublic(Data(text.utf8), action: action)
-                }
-                if status == 412 {
-                    last = HCMError.blocked
+            do {
+                return try await client.call(action, ["model": "TimeSignIn", "info": info])
+            } catch let error as HCMError {
+                last = error
+                if case .blocked = error {
                     await client.recover()
                     continue
                 }
-                last = HCMError.server(String(text.prefix(120)))
-                break
+                // Server rejected this action; try the next one
+                continue
+            } catch {
+                last = error
+                continue
             }
         }
         throw last
