@@ -54,13 +54,17 @@ struct HCMModelListView: View {
         isLoading = true
         error = nil
         do {
-            var month: String?
             if feature.monthFilter {
                 let f = DateFormatter()
                 f.dateFormat = "yyyy-MM"
-                month = f.string(from: Date())
+                let current = f.string(from: Date())
+                rows = try await HCMModelService.shared.applyList(model: feature.model, metaState: feature.metaState ?? "personal", month: current)
+                if rows.isEmpty, let prev = Calendar.current.date(byAdding: .month, value: -1, to: Date()) {
+                    rows = try await HCMModelService.shared.applyList(model: feature.model, metaState: feature.metaState ?? "personal", month: f.string(from: prev))
+                }
+            } else {
+                rows = try await HCMModelService.shared.applyList(model: feature.model, metaState: feature.metaState ?? "personal")
             }
-            rows = try await HCMModelService.shared.applyList(model: feature.model, metaState: feature.metaState ?? "personal", month: month)
         } catch {
             self.error = error.localizedDescription
         }

@@ -28,7 +28,7 @@ struct HCMCalendarView: View {
                 shiftCard
                 weekdayHeader
                 LazyVGrid(columns: columns, spacing: 4) {
-                    ForEach(dayCells, id: \.self) { day in
+                    ForEach(Array(dayCells.enumerated()), id: \.offset) { _, day in
                         dayCell(day)
                     }
                 }
@@ -79,9 +79,14 @@ struct HCMCalendarView: View {
             }
             .task {
                 applyBusy = true
-                if let meta = try? await HCMModelService.shared.meta(model: modelForKind(kind), metaState: "personal"), !meta.fields.isEmpty {
-                    applyFields = meta.fields
-                } else {
+                let model = modelForKind(kind)
+                for state in ["personal", "vue", "emp"] {
+                    if let meta = try? await HCMModelService.shared.meta(model: model, metaState: state), !meta.fields.isEmpty {
+                        applyFields = meta.fields
+                        break
+                    }
+                }
+                if applyFields == nil {
                     // Legacy fallback: drive the site's own form in the engine.
                     applyForm = try? await HCMDOMService.shared.openApply(kind: kind)
                 }
@@ -140,6 +145,22 @@ struct HCMCalendarView: View {
     private func load() async {
         isLoading = true
         error = nil
+        // The detail card follows the displayed month: keep the selection only
+        // when it still falls inside it, otherwise default to today or the
+        // month's last day that already happened.
+        let visible = dayCells.filter { !$0.isEmpty }
+        if let sel = selectedDay, !visible.contains(sel) {
+            selectedDay = nil
+        }
+        if selectedDay == nil {
+            if visible.contains(todayKey) {
+                selectedDay = todayKey
+            } else if let last = visible.last(where: { $0 <= todayKey }) {
+                selectedDay = last
+            } else if let first = visible.first {
+                selectedDay = first
+            }
+        }
         do {
             monthRows = try await HCMModelService.shared.attendMonth(begin: monthBegin, end: monthEnd, employeeID: session.employeeID)
             await loadDay(selectedDay ?? todayKey, silent: true)
@@ -204,6 +225,7 @@ struct HCMCalendarView: View {
         let status = day.isEmpty ? nil : statusText(dayInfo[day])
         let isToday = day == todayKey
         let isSelected = day == (selectedDay ?? todayKey)
+        let isFuture = day > todayKey
         return Button {
             guard !day.isEmpty else { return }
             selectedDay = day
@@ -213,9 +235,12 @@ struct HCMCalendarView: View {
                 Text(day.isEmpty ? " " : String(day.suffix(2)))
                     .font(.footnote.monospacedDigit())
                     .foregroundStyle(day.isEmpty ? .clear : (isToday ? Theme.accent : .primary))
-                Text(status ?? " ")
+                // Future days only advertise the shift when it is a rest day;
+                // a planned "出勤" for a day that has not happened yet must
+                // not look like attendance.
+                Text(futureStatusText(status, isFuture: isFuture) ?? " ")
                     .font(.system(size: 9))
-                    .foregroundStyle(color(status))
+                    .foregroundStyle(color(futureStatusText(status, isFuture: isFuture)))
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity)
@@ -224,6 +249,12 @@ struct HCMCalendarView: View {
         }
         .buttonStyle(.plain)
         .disabled(day.isEmpty)
+    }
+
+    private func futureStatusText(_ status: String?, isFuture: Bool) -> String? {
+        guard let status else { return nil }
+        guard isFuture else { return status }
+        return status.contains("休") ? status : nil
     }
 
     private func color(_ status: String?) -> Color {
