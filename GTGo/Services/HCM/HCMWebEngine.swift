@@ -294,12 +294,38 @@ final class HCMWebEngine: NSObject, WKNavigationDelegate, WKUIDelegate {
               Object.defineProperty(navigator, 'geolocation', { value: fake, configurable: true });
             }
           } catch (e) {}
+
+          // XHR + fetch capture
           window.__cap = [];
           var of = window.fetch;
-          window.fetch = function(u, o){ try { window.__cap.push({ u: (typeof u === 'string' ? u : u.url), m: (o && o.method) || 'GET', b: (o && o.body) ? String(o.body).slice(0, 4000) : null }); } catch(e){} return of.apply(this, arguments); };
-          var ox = XMLHttpRequest.prototype.open, os = XMLHttpRequest.prototype.send;
-          XMLHttpRequest.prototype.open = function(m, u){ this.__m = m; this.__u = u; return ox.apply(this, arguments); };
-          XMLHttpRequest.prototype.send = function(b){ try { window.__cap.push({ u: this.__u, m: this.__m, b: b ? String(b).slice(0, 4000) : null }); } catch(e){} return os.apply(this, arguments); };
+          window.fetch = function(u, o){ try { window.__cap.push({ t: Date.now(), kind: 'fetch', u: (typeof u === 'string' ? u : u.url), m: (o && o.method) || 'GET', b: (o && o.body) ? String(o.body).slice(0, 4000) : null, hdrs: o && o.headers ? JSON.stringify(o.headers) : null }); } catch(e){} return of.apply(this, arguments); };
+          var ox = XMLHttpRequest.prototype.open, os = XMLHttpRequest.prototype.send, oh = XMLHttpRequest.prototype.setRequestHeader;
+          XMLHttpRequest.prototype.open = function(m, u){ this.__m = m; this.__u = u; this.__reqHdrs = {}; return ox.apply(this, arguments); };
+          XMLHttpRequest.prototype.setRequestHeader = function(k, v){ this.__reqHdrs[k] = v; return oh.apply(this, arguments); };
+          XMLHttpRequest.prototype.send = function(b){ try { window.__cap.push({ t: Date.now(), kind: 'xhr', u: this.__u, m: this.__m, b: b ? String(b).slice(0, 4000) : null, hdrs: JSON.stringify(this.__reqHdrs || {}) }); } catch(e){} return os.apply(this, arguments); };
+
+          // WebSocket capture
+          var OWS = window.WebSocket;
+          window.WebSocket = function(url, protocols) {
+            var ws = new OWS(url, protocols);
+            window.__cap.push({ t: Date.now(), kind: 'ws-open', u: url, p: protocols || null });
+            var oSend = ws.send;
+            ws.send = function(data) {
+              window.__cap.push({ t: Date.now(), kind: 'ws-send', d: typeof data === 'string' ? data.slice(0, 8000) : (data instanceof ArrayBuffer ? '[binary]' : '[blob]') });
+              return oSend.call(this, data);
+            };
+            ws.addEventListener('message', function(e) {
+              window.__cap.push({ t: Date.now(), kind: 'ws-recv', d: typeof e.data === 'string' ? e.data.slice(0, 8000) : (e.data instanceof ArrayBuffer ? '[binary '+e.data.byteLength+'b]' : '[blob]') });
+            });
+            ws.addEventListener('close', function(e) {
+              window.__cap.push({ t: Date.now(), kind: 'ws-close', code: e.code, reason: e.reason || '' });
+            });
+            ws.addEventListener('error', function(e) {
+              window.__cap.push({ t: Date.now(), kind: 'ws-error' });
+            });
+            return ws;
+          };
+          window.WebSocket.prototype = OWS.prototype;
         })();
         """
         webView.configuration.userContentController.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: false))
@@ -381,6 +407,27 @@ final class HCMWebEngine: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     func currentTip() async -> String {
         ((try? await eval("(function(){var t=document.querySelector('.login-tip');return t?(t.innerText||'').trim():'';})()")) as? String) ?? ""
+    }
+
+    /// Navigate to the real punch page and keep it loaded so WS/XHR/fetch
+    /// traffic can be captured.  Returns once the page is ready.
+    func capturePunchPage() async {
+        installCapture()
+        let url = HCMClient.host + "/hcm/v/#/common_model_nav/info?model=" + HCMDOMService.hb5("TimeSignIn")
+            + "&nav_state=" + HCMDOMService.hb5("vue") + "&c_model=" + HCMDOMService.hb5("TimeSignIn")
+            + "&meta_state=" + HCMDOMService.hb5("fieldwork_vue") + "&caption=" + HCMDOMService.hb5("外勤")
+            + "&key=" + HCMDOMService.hb5("time_field_in") + "&base_object_str=" + HCMDOMService.hb5("time.sign.in")
+        webView.load(URLRequest(url: URL(string: url)!))
+        _ = await wait(for: "document.readyState === 'complete'", timeout: 30)
+        try? await Task.sleep(nanoseconds: 3_000_000_000)
+    }
+
+    /// Save captured requests to the dump directory.
+    func dumpTraffic(_ label: String) async {
+        guard let raw = try? await eval("JSON.stringify(window.__cap || [])") as? String else { return }
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("hcm_dump")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try? raw.write(to: dir.appendingPathComponent("traffic_" + label + ".json"), atomically: true, encoding: .utf8)
     }
 
     #if DEBUG
