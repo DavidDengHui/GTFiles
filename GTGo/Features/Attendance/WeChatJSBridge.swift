@@ -29,6 +29,19 @@ enum WeChatJSBridge {
       };
       var pending = {};
       var seq = 0;
+      window.__gtgoLogs = window.__gtgoLogs || [];
+      function log(message) {
+        try {
+          window.__gtgoLogs.push(message);
+          if (window.__gtgoLogs.length > 40) { window.__gtgoLogs.shift(); }
+          // 同源 iframe 共享 localStorage：主 frame 探针可读全量日志。
+          var key = '__gtgoLogsShared';
+          var all = JSON.parse(localStorage.getItem(key) || '[]');
+          all.push((location.pathname.indexOf('iframe') >= 0 ? '[if]' : '') + message);
+          if (all.length > 60) { all = all.slice(-60); }
+          localStorage.setItem(key, JSON.stringify(all));
+        } catch (e) {}
+      }
       function deliver(id, data) {
         var cb = pending[id];
         if (!cb) { return; }
@@ -52,6 +65,7 @@ enum WeChatJSBridge {
         __gtgo: true,
         _handlers: {},
         invoke: function (api, params, callback) {
+          log('invoke:' + api);
           var cb = (typeof callback === 'function') ? callback : null;
           var respond = function (obj) {
             if (!cb) { return; }
@@ -68,10 +82,11 @@ enum WeChatJSBridge {
               respond({ err_msg: err(api, true), checkResult: '{"getLocation":true,"getNetworkType":true}' });
               break;
             case 'geoLocation':
+            case 'getLocation':
               requestLocation(type, function (loc) {
                 if (!loc) { loc = FIXED; }
                 respond({
-                  err_msg: 'geoLocation:ok',
+                  err_msg: api + ':ok',
                   latitude: loc.latitude,
                   longitude: loc.longitude,
                   speed: loc.speed || 0,
@@ -95,6 +110,10 @@ enum WeChatJSBridge {
           }
         },
         call: function (api, params, callback) {
+          if (api === 'getLocation' || api === 'geoLocation') {
+            Bridge.invoke(api, params, callback);
+            return;
+          }
           var cb = (typeof callback === 'function') ? callback : null;
           if (cb) { setTimeout(function () { cb({ err_msg: api + ':ok' }); }, 0); }
         },
@@ -130,6 +149,7 @@ enum WeChatJSBridge {
         };
         var originalGet = geo.getCurrentPosition.bind(geo);
         geo.getCurrentPosition = function (success, failure, options) {
+          log('nav:getCurrentPosition');
           var settled = false;
           var timer = setTimeout(function () {
             if (settled) { return; }
@@ -157,6 +177,20 @@ enum WeChatJSBridge {
             }
           }
         };
+        // watchPosition：立即回固定坐标并每 3 秒刷新，杜绝页面无限等待。
+        geo.watchPosition = function (success, failure, options) {
+          log('nav:watchPosition');
+          var fire = function (p) {
+            try { if (success) { success(p || pos(FIXED)); } } catch (e) {}
+          };
+          fire();
+          try {
+            originalGet(function (p) { fire(p); }, function () {}, options);
+          } catch (e) {}
+          var id = setInterval(function () { fire(); }, 3000);
+          return id;
+        };
+        geo.clearWatch = function (id) { clearInterval(id); };
       } catch (e) {}
 
       try {

@@ -7,7 +7,7 @@ source_files: []
 depends_on: []
 related_to:
     - path: build
-      reason: project.pbxproj 的 HEADER_SEARCH_PATHS、LIBRARY_SEARCH_PATHS 与 OTHER_LDFLAGS(-lidevice_ffi) 指向 Vendor/idevice，将 FFI 静态库链入 App。
+      reason: GTGo.xcodeproj/project.pbxproj 为 build 模块，将 Vendor/idevice 加入 HEADER/LIBRARY/SWIFT_INCLUDE_PATH 并链接 -lidevice_ffi，使 vendor_idevice 静态库参与构建
 kk_module_id: 7b181650-2dce-4db5-9e98-377eabed2fdc
 kk_ordinal: 9
 kk_cards:

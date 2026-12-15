@@ -1,6 +1,6 @@
 {
-  "version": "3.0-beta.78",
-  "build": 78,
-  "url": "https://cdn.gh-proxy.org/https://github.com/DavidDengHui/GTGo/releases/download/v3.0-beta.78/GTGo-beta-3.0-78.ipa",
-  "note": "打卡定位双通道+固定坐标兜底；打卡页浏览器兼容模式（定位/图片上传走系统通道）；补相机相册权限"
+  "version": "3.0-beta.79",
+  "build": 79,
+  "url": "https://cdn.gh-proxy.org/https://github.com/DavidDengHui/GTGo/releases/download/v3.0-beta.79/GTGo-beta-3.0-79.ipa",
+  "note": "未登录原生选择登录方式（验证码/密码/重置）；官方 /hcm/login GETCODE 入口；打卡定位三层固定坐标兜底（wx getLocation/geoLocation + navigator get/watch）"
 }

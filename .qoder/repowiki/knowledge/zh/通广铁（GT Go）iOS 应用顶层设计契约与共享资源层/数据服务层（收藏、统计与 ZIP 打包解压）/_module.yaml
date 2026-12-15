@@ -9,9 +9,9 @@ source_files: []
 depends_on: []
 related_to:
     - path: file_features/home_search_favorites
-      reason: FavoritesView 通过 model.favorites.items 读取列表并调用 add/remove/clear，收藏数据由 FavoritesStore 的 JSON 存储负责。
+      reason: FavoritesView 通过 model.favorites 读写 data_services 的 FavoritesStore（items/clear/remove），收藏条目持久化与列表展示构成同一业务闭环
     - path: sandbox
-      reason: FileService 的打包与解压实现直接调用 ZipWriter.zip(directory:to:) 和 ZipReader.entries/extract 完成压缩与释放。
+      reason: FileService（sandbox）的分享与解压路径直接调用 data_services 的 ZipWriter.zip(directory:to:) 与 ZipReader.entries/extract，实现目录打包与 ZIP 解压
 kk_module_id: 20d1cab7-2a97-461e-baca-e215bf489207
 kk_ordinal: 5
 kk_cards:

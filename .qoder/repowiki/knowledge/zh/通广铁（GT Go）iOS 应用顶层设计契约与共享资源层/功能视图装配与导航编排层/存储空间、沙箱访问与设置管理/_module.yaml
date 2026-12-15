@@ -9,9 +9,9 @@ source_files: []
 depends_on: []
 related_to:
     - path: hcm_services
-      reason: AttendanceSettingsView 直接调用 HCMClient.setHostMode(mode) 切换 HCM 服务器域名，并在设置页清除 HCM 站点 Cookie/缓存。
+      reason: AttendanceSettingsView 读写 hcm.hostMode/webUA 并直接调用 HCMClient.setHostMode 与 HCM WebEngine UA 配置，是考勤设置页与 hcm_services 的配置接口
     - path: sandbox
-      reason: AccessSetupView 与 HotdogSupport 调用 SandboxEscape.shared() 的 resetHotdog、probeHotdogService、statusDescription 与 logText 做通道诊断。
+      reason: HotdogSupport 与 AccessSetupView 直接调用 SandboxEscape.shared() 管理 hotd0g 备用逃逸通道：设置载体文件夹、探测 Siri 服务、切换逃逸路由偏好
 kk_module_id: 4928fed5-f676-4715-b955-669bcf0b6736
 kk_ordinal: 2
 kk_cards:

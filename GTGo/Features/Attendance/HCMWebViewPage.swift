@@ -10,12 +10,16 @@ struct HCMWebViewPage: View {
     @State private var loadError: String?
     @State private var isLoading = false
     @State private var showPunchSheet = false
+    @State private var isGuest = false
+    @State private var showLoginChooser = false
+    @State private var chooserShownForGuest = false
 
     var body: some View {
         ZStack(alignment: .top) {
             HCMWebViewHost(
                 path: "/hcm/v/",
                 uaMode: webUA,
+                isGuest: $isGuest,
                 loadError: $loadError,
                 isLoading: $isLoading
             )
@@ -38,7 +42,18 @@ struct HCMWebViewPage: View {
                     .padding(8)
                     .padding(.top, 56)
             }
+
+            if showLoginChooser {
+                HCMLoginChooserOverlay { mode in
+                    showLoginChooser = false
+                    HCMWebViewPage.openLogin(mode: mode)
+                } onDismiss: {
+                    showLoginChooser = false
+                }
+                .transition(.opacity)
+            }
         }
+        .animation(.easeInOut(duration: 0.2), value: showLoginChooser)
         .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $showPunchSheet) {
             HCMPunchSheetPage()
@@ -48,15 +63,60 @@ struct HCMWebViewPage: View {
         .onReceive(NotificationCenter.default.publisher(for: .hcmOpenPunchSheet)) { _ in
             showPunchSheet = true
         }
+        .onChange(of: isGuest) { _, guest in
+            if guest {
+                if !chooserShownForGuest {
+                    chooserShownForGuest = true
+                    showLoginChooser = true
+                }
+            } else {
+                chooserShownForGuest = false
+                showLoginChooser = false
+            }
+        }
         #if DEBUG
         .onAppear {
-            if ProcessInfo.processInfo.environment["GT_SHOW_PUNCH"] != nil {
+            let env = ProcessInfo.processInfo.environment
+            if env["GT_CLEAR_WEB"] != nil {
+                WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
+                                                        modifiedSince: .distantPast) {
+                    DispatchQueue.main.async {
+                        NotificationCenter.default.post(name: .hcmWebReload, object: nil)
+                    }
+                }
+            }
+            if env["GT_SHOW_PUNCH"] != nil {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
                     showPunchSheet = true
                 }
             }
+            if let mode = env["GT_LOGIN_PICK"], !mode.isEmpty {
+                chooserShownForGuest = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
+                    HCMWebViewPage.openLogin(mode: mode)
+                }
+            }
+            if let raw = env["GT_LOGIN_RAW"], !raw.isEmpty {
+                chooserShownForGuest = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                    NotificationCenter.default.post(name: .hcmWebNavigate, object: nil,
+                                                    userInfo: ["url": HCMClient.host + raw])
+                }
+            }
         }
         #endif
+    }
+
+    /// HCM 统一登录页（用户实测格式）：
+    /// `{host}/hcm/login?app_type=pre_emp_enter&mode=PWD|GETCODE&next={host}/hcm/`
+    static func loginURL(mode: String) -> String {
+        let host = HCMClient.host
+        let next = (host + "/hcm/").addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+        return host + "/hcm/login?app_type=pre_emp_enter&mode=" + mode + "&next=" + next
+    }
+
+    static func openLogin(mode: String) {
+        NotificationCenter.default.post(name: .hcmWebNavigate, object: nil, userInfo: ["url": loginURL(mode: mode)])
     }
 
     private var floatingBar: some View {
@@ -74,6 +134,87 @@ struct HCMWebViewPage: View {
     }
 }
 
+/// 未登录时的原生登录方式选择浮层。
+private struct HCMLoginChooserOverlay: View {
+    let onPick: (String) -> Void
+    let onDismiss: () -> Void
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.45)
+                .ignoresSafeArea()
+                .onTapGesture { onDismiss() }
+
+            VStack(spacing: 14) {
+                VStack(spacing: 6) {
+                    Image(systemName: "person.crop.circle.badge.key.fill")
+                        .font(.system(size: 40, weight: .semibold))
+                        .foregroundStyle(Theme.accent.gradient)
+                    Text("登录广铁通考勤")
+                        .font(.headline)
+                    Text("选择登录方式，页面会自动打开对应入口")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.top, 6)
+
+                VStack(spacing: 10) {
+                    modeButton(symbol: "message.fill", tint: Theme.green,
+                               title: "验证码登录", subtitle: "手机号 + 短信验证码") {
+                        onPick("GETCODE")
+                    }
+                    modeButton(symbol: "key.fill", tint: Theme.accent,
+                               title: "账号密码登录", subtitle: "手机号 + 密码") {
+                        onPick("PWD")
+                    }
+                    modeButton(symbol: "lock.rotation", tint: Theme.amber,
+                               title: "重置密码", subtitle: "通过短信验证码找回") {
+                        onPick("GETCODE")
+                    }
+                }
+
+                Button("在网页中登录") { onDismiss() }
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .padding(.bottom, 4)
+            }
+            .padding(24)
+            .frame(maxWidth: 340)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .shadow(color: .black.opacity(0.25), radius: 24, y: 10)
+        }
+    }
+
+    private func modeButton(symbol: String, tint: Color, title: String, subtitle: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: symbol)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 36, height: 36)
+                    .background(tint.gradient, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
+            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 /// 上浮抽屉：直接打开移动签到页（/hcmservice#/time_punch）。
 /// 与主网页共享 .default() Cookie 存储 —— 不需要重复登录。
 private struct HCMPunchSheetPage: View {
@@ -81,12 +222,16 @@ private struct HCMPunchSheetPage: View {
     @AppStorage("hcm.webUA") private var webUA = "browser"
     @State private var loadError: String?
     @State private var isLoading = false
+    @State private var isGuest = false
+    @State private var showLoginChooser = false
+    @State private var chooserShownForGuest = false
 
     var body: some View {
         ZStack(alignment: .top) {
             HCMWebViewHost(
                 path: "/hcmservice#/time_punch",
                 uaMode: webUA,
+                isGuest: $isGuest,
                 loadError: $loadError,
                 isLoading: $isLoading,
                 reloadToken: .hcmPunchSheetReload
@@ -118,8 +263,30 @@ private struct HCMPunchSheetPage: View {
                     .padding(8)
                     .padding(.top, 56)
             }
+
+            if showLoginChooser {
+                HCMLoginChooserOverlay { mode in
+                    showLoginChooser = false
+                    HCMWebViewPage.openLogin(mode: mode)
+                } onDismiss: {
+                    showLoginChooser = false
+                }
+                .transition(.opacity)
+            }
         }
+        .animation(.easeInOut(duration: 0.2), value: showLoginChooser)
         .toolbar(.hidden, for: .navigationBar)
+        .onChange(of: isGuest) { _, guest in
+            if guest {
+                if !chooserShownForGuest {
+                    chooserShownForGuest = true
+                    showLoginChooser = true
+                }
+            } else {
+                chooserShownForGuest = false
+                showLoginChooser = false
+            }
+        }
     }
 }
 
@@ -147,6 +314,7 @@ extension Notification.Name {
     static let hcmWebReload = Notification.Name("hcm.web.reload")
     static let hcmPunchSheetReload = Notification.Name("hcm.web.punch.reload")
     static let hcmOpenPunchSheet = Notification.Name("hcm.openPunchSheet")
+    static let hcmWebNavigate = Notification.Name("hcm.web.navigate")
 }
 
 /// 通用可见 WebView：状态驱动加载（与 Tab 生命周期顺序无关），共享登录
@@ -154,6 +322,7 @@ extension Notification.Name {
 private struct HCMWebViewHost: UIViewRepresentable {
     let path: String
     var uaMode: String = "browser"
+    @Binding var isGuest: Bool
     @Binding var loadError: String?
     @Binding var isLoading: Bool
     var reloadToken: Notification.Name = .hcmWebReload
@@ -221,6 +390,15 @@ private struct HCMWebViewHost: UIViewRepresentable {
         webView.backgroundColor = .clear
         webView.scrollView.backgroundColor = .clear
         context.coordinator.attach(webView, uaMode: uaMode)
+        // Add or remove probes independent of slow first loads (WAF challenge
+        // can delay didFinish for a long time in the simulator).
+        let probeDelays: [Double] = [3, 8, 15, 25]
+        for delay in probeDelays {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak webView, weak coordinator = context.coordinator] in
+                guard let webView, let coordinator else { return }
+                coordinator.probeGuestState(webView)
+            }
+        }
         // Ask the system for location access up-front: WebKit's geolocation
         // bridge stalls the page ("位置定位中…") until the host app holds
         // permission, and the site never receives coordinates otherwise.
@@ -232,6 +410,12 @@ private struct HCMWebViewHost: UIViewRepresentable {
             } else {
                 webView.reload()
             }
+        }
+        NotificationCenter.default.addObserver(forName: .hcmWebNavigate, object: nil, queue: .main) { [weak webView] note in
+            guard let webView,
+                  let string = note.userInfo?["url"] as? String,
+                  let url = URL(string: string) else { return }
+            webView.load(URLRequest(url: url))
         }
         return webView
     }
@@ -391,6 +575,81 @@ private struct HCMWebViewHost: UIViewRepresentable {
             host.loadError = nil
             host.isLoading = false
             if let lastDark { applyColorScheme(dark: lastDark, force: true) }
+            probeGuestState(webView)
+            // SPA 渲染晚于 didFinish，稍后再探一次。
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self, weak webView] in
+                guard let self, let webView else { return }
+                self.probeGuestState(webView)
+            }
+            // mode=GETCODE 的登录页在部分配置下默认仍显示密码表单：
+            // 尝试点击「忘记密码」把页面切到验证码模式。
+            if let urlString = webView.url?.absoluteString, urlString.contains("mode=GETCODE") {
+                let js = """
+                (function () {
+                  var tries = 0;
+                  var timer = setInterval(function () {
+                    tries += 1;
+                    try {
+                      var el = document.querySelector('.password-forgotten');
+                      if (el && el.getClientRects().length) {
+                        el.click();
+                        clearInterval(timer);
+                        return;
+                      }
+                    } catch (e) {}
+                    if (tries > 8) { clearInterval(timer); }
+                  }, 500);
+                })();
+                """
+                webView.evaluateJavaScript(js)
+            }
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["GT_PUNCH_TAP"] != nil {
+                let js = """
+                (function () {
+                  if (window.__gtgoPunchTapped) { return; }
+                  var tries = 0;
+                  var timer = setInterval(function () {
+                    tries += 1;
+                    try {
+                      var nodes = document.querySelectorAll('div, button, span');
+                      for (var i = 0; i < nodes.length; i++) {
+                        var n = nodes[i];
+                        var t = (n.innerText || '').trim();
+                        if ((t === '打卡' || (t.indexOf('打卡') === 0 && t.length < 24)) && n.getClientRects().length) {
+                          window.__gtgoPunchTapped = true;
+                          window.__gtgoLogs && window.__gtgoLogs.push('tap:punch');
+                          n.click();
+                          clearInterval(timer);
+                          return;
+                        }
+                      }
+                    } catch (e) {}
+                    if (tries > 25) { clearInterval(timer); }
+                  }, 800);
+                })();
+                """
+                webView.evaluateJavaScript(js)
+            }
+            if ProcessInfo.processInfo.environment["GT_LOG_PUNCH"] != nil {
+                for step in [4.0, 9.0, 15.0, 22.0] {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + step) { [weak self, weak webView] in
+                        guard let self, let webView else { return }
+                        let dump = "JSON.stringify({url:location.href.slice(0,110),ready:document.readyState,wx:typeof window.wx,iframes:document.querySelectorAll('iframe').length,logs:JSON.parse(localStorage.getItem('__gtgoLogsShared')||'[]').slice(-10)})"
+                        webView.evaluateJavaScript(dump) { result, _ in
+                            DispatchQueue.main.async {
+                                self.host.loadError = "LOG:" + (result as? String ?? "nil")
+                            }
+                        }
+                    }
+                }
+            }
+            if ProcessInfo.processInfo.environment["GT_AUTO_LOGIN"] != nil,
+               let mobile = ProcessInfo.processInfo.environment["GT_LOGIN_MOBILE"],
+               let password = ProcessInfo.processInfo.environment["GT_LOGIN_PASSWORD"] {
+                autoFillLogin(webView, mobile: mobile, password: password)
+            }
+            #endif
             #if DEBUG
             if ProcessInfo.processInfo.environment["GT_GEO_TEST"] != nil {
                 let js = """
@@ -435,6 +694,79 @@ private struct HCMWebViewHost: UIViewRepresentable {
             host.loadError = error.localizedDescription
             host.isLoading = false
         }
+
+        /// 未登录检测：落在 /login 或页面出现密码框即视为游客，弹出原生登录方式选择。
+        func probeGuestState(_ webView: WKWebView) {
+            let js = """
+            (function () {
+              try {
+                var hasPassword = !!document.querySelector('input[type=password]');
+                var onLogin = location.pathname.indexOf('/login') >= 0;
+                return (hasPassword || onLogin) ? 'guest' : 'in';
+              } catch (e) { return 'in'; }
+            })()
+            """
+            webView.evaluateJavaScript(js) { [weak self] result, _ in
+                guard let self else { return }
+                DispatchQueue.main.async {
+                    let guest = (result as? String) == "guest"
+                    if self.host.isGuest != guest {
+                        self.host.isGuest = guest
+                    }
+                }
+            }
+        }
+
+        #if DEBUG
+        /// 模拟器自动化：重试填充账号密码并点击登录（仅 DEBUG，凭据来自环境变量）。
+        private func autoFillLogin(_ webView: WKWebView, mobile: String, password: String) {
+            let safeMobile = mobile.replacingOccurrences(of: "'", with: "")
+            let safePassword = password.replacingOccurrences(of: "'", with: "")
+            let js = """
+            (function () {
+              if (window.__gtgoAutoLoginStarted) { return; }
+              window.__gtgoAutoLoginStarted = true;
+              var tries = 0;
+              var timer = setInterval(function () {
+                tries += 1;
+                try {
+                  var ins = document.querySelectorAll('input');
+                  var phone = null, pwd = null;
+                  for (var i = 0; i < ins.length; i++) {
+                    var el = ins[i];
+                    if (el.type === 'password') { pwd = el; }
+                    else if (!phone && (el.type === 'tel' || el.type === 'text' || el.type === 'number') && el.getClientRects().length) { phone = el; }
+                  }
+                  if (phone && pwd) {
+                    var setVal = function (el, v) {
+                      try {
+                        var desc = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value');
+                        if (desc && desc.set) { desc.set.call(el, v); } else { el.value = v; }
+                      } catch (e) { el.value = v; }
+                      el.dispatchEvent(new Event('input', { bubbles: true }));
+                      el.dispatchEvent(new Event('change', { bubbles: true }));
+                      el.dispatchEvent(new Event('blur', { bubbles: true }));
+                    };
+                    setVal(phone, '\(safeMobile)');
+                    setVal(pwd, '\(safePassword)');
+                    var clicked = false;
+                    var nodes = document.querySelectorAll('button, .login-btn, [ng-click], input[type=button], input[type=submit]');
+                    for (var j = 0; j < nodes.length; j++) {
+                      var t = (nodes[j].innerText || nodes[j].value || '').replace(/\\s/g, '');
+                      if (t === '登录') { nodes[j].click(); clicked = true; break; }
+                    }
+                    if (clicked) { clearInterval(timer); }
+                    else if (tries > 15) { clearInterval(timer); }
+                  } else if (tries > 15) {
+                    clearInterval(timer);
+                  }
+                } catch (e) { clearInterval(timer); }
+              }, 800);
+            })();
+            """
+            webView.evaluateJavaScript(js)
+        }
+        #endif
 
         // iOS 27 SDK requirement. The older `initiatedBy:` selector below is
         // still dispatched on iOS 18–26 runtimes.
