@@ -1,6 +1,6 @@
 {
-  "version": "3.0-beta.80",
-  "build": 80,
-  "url": "https://cdn.gh-proxy.org/https://github.com/DavidDengHui/GTGo/releases/download/v3.0-beta.80/GTGo-beta-3.0-80.ipa",
-  "note": "Tab 改名「人资」；登录浮窗标题「登录广铁集团人力资源」"
+  "version": "3.0-beta.81",
+  "build": 81,
+  "url": "https://cdn.gh-proxy.org/https://github.com/DavidDengHui/GTGo/releases/download/v3.0-beta.81/GTGo-beta-3.0-81.ipa",
+  "note": "打卡抽屉改为微信同款真实外勤页（/hcm/v common_model_nav fieldwork）；自动进入移动签到；定位三层固定坐标兜底"
 }

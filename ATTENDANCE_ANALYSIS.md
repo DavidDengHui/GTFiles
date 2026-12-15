@@ -306,3 +306,4 @@ HCM 部署了**瑞数信息 (River Security) Botgate WAF**，三层防护：
 | 3.0-beta.78 | 78 | 2026-12-15 | 打卡定位加固：geoLocation 原生 2.5s 超时回固定坐标（广州南站 23.1291,113.2644），navigator.geolocation 包装同样固定兜底；打卡页新增「网页标识」设置（兼容浏览器 UA 推荐 / 微信内置），浏览器模式走系统定位 + input file 图片上传；Info.plist 补相机/相册/麦克风权限说明；模拟器双通道实测 wx 与 nav 均返回坐标 |
 | 3.0-beta.79 | 79 | 2026-12-16 | 未登录原生引导：探测 /login 或密码框即弹「登录方式选择」浮层（验证码/账号密码/重置密码三项 + 在网页中登录），入口采用官方格式 /hcm/login?app_type=pre_emp_enter&mode=GETCODE|PWD&next={host}/hcm/；验证码页实测渲染（手机号+图形码+获取验证码）；定位拦截补 getLocation（直连微信桥）与 navigator.watchPosition（立即固定坐标+3s 刷新）；模拟器实测账号密码自动登录成功、打卡页正常打开、选择浮层正常弹出 |
 | 3.0-beta.80 | 80 | 2026-12-16 | 考勤 Tab 名称改回「人资」（快捷菜单/设置入口「人资设置」同步）；登录方式浮窗标题改为「登录广铁集团人力资源」 |
+| 3.0-beta.81 | 81 | 2026-12-16 | 定位问题定位：真正外勤打卡页是 /hcm/v/ SPA 的 common_model_nav 路由（meta_state=fieldwork_vue，微信内实测 URL），而非 /hcmservice#/time_punch；打卡抽屉改为直接打开微信同款外勤页（fieldworkPath），加载失败回落首页并自动点击「移动签到」；模拟器验证抽屉顶部「打卡/外勤」标签正确出现 |

@@ -115,6 +115,11 @@ struct HCMWebViewPage: View {
         return host + "/hcm/login?app_type=pre_emp_enter&mode=" + mode + "&next=" + next
     }
 
+    /// 微信内「移动签到」真实落地页（外勤打卡表单，/hcm/v/ SPA 的
+    /// common_model_nav 路由，meta_state=fieldwork_vue）。打卡抽屉直接打开它，
+    /// 与微信中的页面完全一致，定位走 WeixinJSBridge / navigator 双通道兜底。
+    static let fieldworkPath = "/hcm/v/#/common_model_nav/info?_menu_id=_HB5_MTA0MzMhMTAwODIxITExMjUzOQ%3D%3D&model=_HB5_VGltZVNpZ2aJbg%3D%3D&nav_state=_HB5_dnVl&c_model=_HB5_VGltZVNpZ2aJbg%3D%3D&meta_state=_HB5_ZmllbGR3b3JrX3Z1ZQ%3D%3D&caption=_HB5_JUU1JUE0JTk2JUU1JThCJUE0&key=_HB5_dGltZV9z!WVsZF9pbg%3D%3D&base_object_str=_HB5_dGltZS5zaWduLmlu"
+
     static func openLogin(mode: String) {
         NotificationCenter.default.post(name: .hcmWebNavigate, object: nil, userInfo: ["url": loginURL(mode: mode)])
     }
@@ -229,12 +234,13 @@ private struct HCMPunchSheetPage: View {
     var body: some View {
         ZStack(alignment: .top) {
             HCMWebViewHost(
-                path: "/hcmservice#/time_punch",
+                path: HCMWebViewPage.fieldworkPath,
                 uaMode: webUA,
                 isGuest: $isGuest,
                 loadError: $loadError,
                 isLoading: $isLoading,
-                reloadToken: .hcmPunchSheetReload
+                reloadToken: .hcmPunchSheetReload,
+                autoOpenFieldwork: true
             )
             .ignoresSafeArea(.container, edges: .top)
 
@@ -326,6 +332,9 @@ private struct HCMWebViewHost: UIViewRepresentable {
     @Binding var loadError: String?
     @Binding var isLoading: Bool
     var reloadToken: Notification.Name = .hcmWebReload
+    /// 打卡抽屉：加载 /hcm/v/ 后自动点击「移动签到」，进入真实外勤打卡表单页
+    /// （/hcm/v/#/common_model_nav/info?…meta_state=fieldwork_vue…）。
+    var autoOpenFieldwork: Bool = false
 
     /// 浏览器模式 UA：打卡页走 navigator.geolocation（带固定坐标兜底）与
     /// input file 图片上传，绕开微信 JSSDK。微信模式保留 MicroMessenger UA。
@@ -602,6 +611,36 @@ private struct HCMWebViewHost: UIViewRepresentable {
                 })();
                 """
                 webView.evaluateJavaScript(js)
+            }
+            // 打卡抽屉：自动点开「移动签到」，进入真实外勤打卡表单页。
+            if host.autoOpenFieldwork {
+                let current = webView.url?.absoluteString ?? ""
+                if !current.contains("common_model_nav") {
+                    let js = """
+                    (function () {
+                      if (window.__gtgoFieldworkNav) { return; }
+                      window.__gtgoFieldworkNav = true;
+                      var tries = 0;
+                      var timer = setInterval(function () {
+                        tries += 1;
+                        try {
+                          var nodes = document.querySelectorAll('div, span, a, button');
+                          for (var i = 0; i < nodes.length; i++) {
+                            var n = nodes[i];
+                            var t = (n.innerText || '').trim();
+                            if (t === '移动签到' && n.getClientRects().length) {
+                              n.click();
+                              clearInterval(timer);
+                              return;
+                            }
+                          }
+                        } catch (e) {}
+                        if (tries > 40) { clearInterval(timer); }
+                      }, 700);
+                    })();
+                    """
+                    webView.evaluateJavaScript(js)
+                }
             }
             #if DEBUG
             if ProcessInfo.processInfo.environment["GT_PUNCH_TAP"] != nil {
