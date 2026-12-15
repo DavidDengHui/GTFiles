@@ -23,6 +23,19 @@ struct AttendanceView: View {
         }
         .environmentObject(session)
         .task { await session.bootstrap() }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    showSettings = true
+                } label: {
+                    Image(systemName: "gearshape")
+                }
+                .accessibilityLabel("考勤设置")
+            }
+        }
+        .sheet(isPresented: $showSettings) {
+            HCMSettingsView()
+        }
     }
 
     private var home: some View {
@@ -130,19 +143,6 @@ struct AttendanceView: View {
         .listStyle(.insetGrouped)
         .navigationTitle("考勤")
         .navigationBarTitleDisplayMode(.large)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    showSettings = true
-                } label: {
-                    Image(systemName: "gearshape")
-                }
-                .accessibilityLabel("考勤设置")
-            }
-        }
-        .sheet(isPresented: $showSettings) {
-            HCMSettingsView()
-        }
         .sheet(isPresented: $showExport) {
             if let url = exportURL {
                 ShareSheet(items: [url]) { showExport = false }

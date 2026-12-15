@@ -27,6 +27,13 @@ struct ApiLogView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("分享") { showShare = true }
                 }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("清空", role: .destructive) {
+                        let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("api_log.txt")
+                        try? FileManager.default.removeItem(at: url)
+                        text = nil
+                    }
+                }
             }
         }
         .sheet(isPresented: $showShare) {

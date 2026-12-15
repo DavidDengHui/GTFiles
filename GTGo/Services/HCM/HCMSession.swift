@@ -21,7 +21,9 @@ final class HCMSession: ObservableObject {
         var id: String { rawValue }
     }
 
-    @Published var loginMode: LoginMode = .sms
+    @Published var loginMode: LoginMode = LoginMode(rawValue: UserDefaults.standard.string(forKey: "hcm.loginMode") ?? "") ?? .password {
+        didSet { UserDefaults.standard.set(loginMode.rawValue, forKey: "hcm.loginMode") }
+    }
     @Published var password: String = ""
     @Published var imageCode: String = ""
     @Published var smsCode: String = ""
@@ -244,7 +246,7 @@ final class HCMSession: ObservableObject {
         message = nil
         await engine.loadLogin()
         guard phase != .ready else { busy = false; return }
-        await loadCaptcha()
+        if loginMode == .sms { await loadCaptcha() }
         busy = false
     }
 

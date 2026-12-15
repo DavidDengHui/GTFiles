@@ -12,7 +12,7 @@ struct HCMLoginView: View {
                         .foregroundStyle(Theme.accent.gradient)
                     Text("广铁集团人力资源")
                         .font(.headline)
-                    Text(session.phase == .code ? "输入短信验证码完成登录" : "手机号 + 短信验证码登录")
+                    Text(session.phase == .code ? "输入短信验证码完成登录" : (session.loginMode == .password ? "手机号 + 密码登录" : "手机号 + 短信验证码登录"))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -42,6 +42,11 @@ struct HCMLoginView: View {
         .navigationTitle("考勤登录")
         .navigationBarTitleDisplayMode(.inline)
         .disabled(session.busy)
+        .onChange(of: session.loginMode) { mode in
+            if mode == .sms && session.captcha == nil {
+                Task { await session.loadCaptcha() }
+            }
+        }
         .overlay {
             if session.busy {
                 ProgressView()
