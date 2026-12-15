@@ -1,6 +1,6 @@
 {
-  "version": "3.0-beta.81",
-  "build": 81,
-  "url": "https://cdn.gh-proxy.org/https://github.com/DavidDengHui/GTGo/releases/download/v3.0-beta.81/GTGo-beta-3.0-81.ipa",
-  "note": "打卡抽屉改为微信同款真实外勤页（/hcm/v common_model_nav fieldwork）；自动进入移动签到；定位三层固定坐标兜底"
+  "version": "3.1.0-beta.82",
+  "build": 82,
+  "url": "https://cdn.gh-proxy.org/https://github.com/DavidDengHui/GTGo/releases/download/v3.1.0-beta.82/GTGo-beta-3.1.0-82.ipa",
+  "note": "打卡图标唤起微信直达外勤打卡链接（复制兜底）；位置模拟默认地址改为广州铁路集团；版本号回归语义化规范"
 }

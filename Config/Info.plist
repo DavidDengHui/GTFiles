@@ -46,6 +46,7 @@
 		<string>livecontainer</string>
 		<string>sidestore</string>
 		<string>altstore</string>
+		<string>weixin</string>
 	</array>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>

@@ -13,6 +13,7 @@ struct HCMWebViewPage: View {
     @State private var isGuest = false
     @State private var showLoginChooser = false
     @State private var chooserShownForGuest = false
+    @State private var wechatHint: String?
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -62,6 +63,14 @@ struct HCMWebViewPage: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .hcmOpenPunchSheet)) { _ in
             showPunchSheet = true
+        }
+        .alert("打卡", isPresented: Binding(
+            get: { wechatHint != nil },
+            set: { if !$0 { wechatHint = nil } }
+        )) {
+            Button("好", role: .cancel) { wechatHint = nil }
+        } message: {
+            Text(wechatHint ?? "")
         }
         .onChange(of: isGuest) { _, guest in
             if guest {
@@ -131,11 +140,55 @@ struct HCMWebViewPage: View {
             }
             Spacer()
             GlassCircleButton(symbol: "location.viewfinder", label: "打卡") {
-                showPunchSheet = true
+                openPunchInWeChat()
+            }
+            .contextMenu {
+                Button {
+                    showPunchSheet = true
+                } label: {
+                    Label("应用内打开打卡", systemImage: "rectangle.inset.filled.and.person.filled")
+                }
             }
         }
         .padding(.horizontal, 14)
         .padding(.top, 6)
+    }
+
+    /// 唤起微信打开真实外勤打卡链接；无法唤起时退回应用内抽屉并复制链接。
+    private func openPunchInWeChat() {
+        let target = HCMClient.host + Self.fieldworkPath
+        let encoded = target.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+        tryOpenWeChat([
+            "weixin://dl/businessWebview/link/?url=" + encoded,
+            "weixin://"
+        ])
+    }
+
+    private func tryOpenWeChat(_ candidates: [String]) {
+        var remaining = candidates
+        guard !remaining.isEmpty else {
+            UIPasteboard.general.string = HCMClient.host + Self.fieldworkPath
+            wechatHint = "无法唤起微信，打卡链接已复制，可在微信中粘贴打开。"
+            return
+        }
+        let next = remaining.removeFirst()
+        guard let url = URL(string: next), UIApplication.shared.canOpenURL(url) else {
+            tryOpenWeChat(remaining)
+            return
+        }
+        let isPlainWeChat = next == "weixin://"
+        UIApplication.shared.open(url, options: [:]) { ok in
+            DispatchQueue.main.async {
+                if !ok {
+                    tryOpenWeChat(remaining)
+                    return
+                }
+                if isPlainWeChat {
+                    UIPasteboard.general.string = HCMClient.host + Self.fieldworkPath
+                    wechatHint = "已打开微信，打卡链接已复制，粘贴到聊天窗口即可打开。"
+                }
+            }
+        }
     }
 }
 

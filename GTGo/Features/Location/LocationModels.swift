@@ -17,6 +17,7 @@ struct Coordinate: Codable, Equatable, Hashable, Sendable {
     }
 
     static let beijing = Coordinate(latitude: 39.90919, longitude: 116.39746)
+    static let guangzhouRailway = Coordinate(latitude: 23.12435, longitude: 113.30047)
 
     static func parse(_ text: String) -> Coordinate? {
         let parts = text.split(whereSeparator: { $0 == "," || $0 == "，" || $0 == " " })

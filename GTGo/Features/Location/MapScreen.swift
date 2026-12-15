@@ -76,7 +76,7 @@ struct MapScreen: View {
                 var stay = false
                 #if DEBUG
                 let env = ProcessInfo.processInfo.environment
-                stay = env["GT_SEARCH_FOCUS"] != nil || env["GT_LOCATE_ICONS"] != nil
+                stay = env["GT_SEARCH_FOCUS"] != nil || env["GT_LOCATE_ICONS"] != nil || env["GT_STAY_MAP"] != nil
                 #endif
                 if !stay {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {

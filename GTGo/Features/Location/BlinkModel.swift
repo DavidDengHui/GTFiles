@@ -71,8 +71,16 @@ final class BlinkModel: ObservableObject {
     }
 
     init() {
-        selected = Self.storedCoordinate() ?? .beijing
-        selectedName = UserDefaults.standard.string(forKey: Keys.lastName) ?? "北京"
+        // 默认定位改为广州铁路集团；旧版默认的北京（未被用户改动过）迁移过去。
+        let stored = Self.storedCoordinate()
+        let storedName = UserDefaults.standard.string(forKey: Keys.lastName)
+        if let stored, stored == .beijing, storedName == nil || storedName == "北京" {
+            selected = .guangzhouRailway
+            selectedName = "中国铁路广州局集团有限公司"
+        } else {
+            selected = stored ?? .guangzhouRailway
+            selectedName = storedName ?? "中国铁路广州局集团有限公司"
+        }
         favorites = Self.storedFavorites()
 
         pairing.objectWillChange
