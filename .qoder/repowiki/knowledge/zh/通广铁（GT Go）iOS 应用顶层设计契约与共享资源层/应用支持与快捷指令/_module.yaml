@@ -6,9 +6,7 @@ scope:
     - GTGo/Intents/
 source_files: []
 depends_on: []
-related_to:
-    - path: file_features/access_storage_settings
-      reason: CrashLogView 在 onAppear 调用 CrashReporter.lastReport()，清理时调用 CrashReporter.clear() 展示崩溃日志。
+related_to: []
 kk_module_id: 14f19322-b7e9-4545-a831-82c9c7ff929c
 kk_ordinal: 6
 kk_cards:

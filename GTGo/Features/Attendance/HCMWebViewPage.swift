@@ -17,7 +17,7 @@ struct HCMWebViewPage: View {
                 loadError: $loadError,
                 isLoading: $isLoading
             )
-            .ignoresSafeArea(.container, edges: .top)
+            .ignoresSafeArea(.container, edges: [.top, .bottom])
 
             floatingBar
 
@@ -46,6 +46,15 @@ struct HCMWebViewPage: View {
         .onReceive(NotificationCenter.default.publisher(for: .hcmOpenPunchSheet)) { _ in
             showPunchSheet = true
         }
+        #if DEBUG
+        .onAppear {
+            if ProcessInfo.processInfo.environment["GT_SHOW_PUNCH"] != nil {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                    showPunchSheet = true
+                }
+            }
+        }
+        #endif
     }
 
     private var floatingBar: some View {
@@ -54,7 +63,7 @@ struct HCMWebViewPage: View {
                 NotificationCenter.default.post(name: .hcmWebReload, object: nil)
             }
             Spacer()
-            GlassCircleButton(symbol: "touchid", label: "打卡") {
+            GlassCircleButton(symbol: "location.viewfinder", label: "打卡") {
                 showPunchSheet = true
             }
         }
@@ -154,12 +163,51 @@ private struct HCMWebViewHost: UIViewRepresentable {
         // the session live here, so the site opens already logged in.
         cfg.websiteDataStore = .default()
         cfg.defaultWebpagePreferences.preferredContentMode = .mobile
+        // 模拟微信原生桥：打卡页读取坐标走 WeixinJSBridge('geoLocation')。
+        let controller = WKUserContentController()
+        controller.addUserScript(WKUserScript(
+            source: WeChatJSBridge.shimJS,
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: false
+        ))
+        // 跟随系统夜间模式：原生按 SwiftUI 颜色方案切换 gtgo-dark 类，
+        // 智能反色（图片/视频再反一次还原）。
+        controller.addUserScript(WKUserScript(
+            source: """
+            (function () {
+              try {
+                var meta = document.createElement('meta');
+                meta.name = 'color-scheme';
+                meta.content = 'light dark';
+                (document.head || document.documentElement).appendChild(meta);
+                var style = document.createElement('style');
+                style.textContent =
+                  'html.gtgo-dark { filter: invert(1) hue-rotate(180deg); background: #f7f7f7; }' +
+                  'html.gtgo-dark img, html.gtgo-dark video, html.gtgo-dark canvas, html.gtgo-dark iframe {' +
+                  ' filter: invert(1) hue-rotate(180deg); }';
+                document.documentElement.appendChild(style);
+                window.__gtgoSetDark = function (on) {
+                  document.documentElement.classList.toggle('gtgo-dark', !!on);
+                };
+              } catch (e) {}
+            })();
+            """,
+            injectionTime: .atDocumentEnd,
+            forMainFrameOnly: true
+        ))
+        controller.add(context.coordinator, name: WeChatJSBridge.handlerName)
+        cfg.userContentController = controller
+
         let webView = WKWebView(frame: .zero, configuration: cfg)
         webView.customUserAgent = HCMWebEngine.wechatUA
         webView.navigationDelegate = context.coordinator
         webView.uiDelegate = context.coordinator
         webView.allowsBackForwardNavigationGestures = true
         webView.scrollView.contentInsetAdjustmentBehavior = .always
+        webView.isOpaque = false
+        webView.backgroundColor = .clear
+        webView.scrollView.backgroundColor = .clear
+        context.coordinator.attach(webView)
         // Ask the system for location access up-front: WebKit's geolocation
         // bridge stalls the page ("位置定位中…") until the host app holds
         // permission, and the site never receives coordinates otherwise.
@@ -175,24 +223,141 @@ private struct HCMWebViewHost: UIViewRepresentable {
         return webView
     }
 
+    static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
+        uiView.configuration.userContentController.removeScriptMessageHandler(forName: WeChatJSBridge.handlerName)
+    }
+
     func updateUIView(_ uiView: WKWebView, context: Context) {
         context.coordinator.host = self
+        context.coordinator.applyColorScheme(dark: context.environment.colorScheme == .dark)
         if uiView.url == nil, !uiView.isLoading {
             uiView.load(URLRequest(url: initialURL))
         }
     }
 
-    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, CLLocationManagerDelegate {
         var host: HCMWebViewHost
-        private let permissionManager = CLLocationManager()
+        private weak var webView: WKWebView?
+        private let locationManager = CLLocationManager()
+        private var pendingLocationIDs: [Int] = []
 
         init(host: HCMWebViewHost) {
             self.host = host
+            super.init()
+            locationManager.delegate = self
+            locationManager.desiredAccuracy = kCLLocationAccuracyBest
+        }
+
+        private var lastDark: Bool?
+
+        func applyColorScheme(dark: Bool, force: Bool = false) {
+            guard force || lastDark != dark else { return }
+            lastDark = dark
+            webView?.evaluateJavaScript("window.__gtgoSetDark && window.__gtgoSetDark(\(dark))")
+        }
+
+        func attach(_ webView: WKWebView) {
+            self.webView = webView
+        }
+
+        // MARK: - 微信桥：geolocation
+
+        func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard message.name == WeChatJSBridge.handlerName,
+                  let body = message.body as? [String: Any],
+                  let id = body["id"] as? Int else { return }
+            let type = (body["type"] as? String) ?? "wgs84"
+            let status = locationManager.authorizationStatus
+            if status == .notDetermined {
+                pendingLocationIDs.append(id)
+                pendingLocationTypes[id] = type
+                locationManager.requestWhenInUseAuthorization()
+                return
+            }
+            startLocationFix(id: id, type: type)
+        }
+
+        private var pendingLocationTypes: [Int: String] = [:]
+
+        private func startLocationFix(id: Int, type: String) {
+            guard locationManager.authorizationStatus == .authorizedWhenInUse
+                    || locationManager.authorizationStatus == .authorizedAlways else {
+                deliverLocation(id: id, data: nil)
+                return
+            }
+            pendingLocationIDs.append(id)
+            pendingLocationTypes[id] = type
+            locationManager.requestLocation()
+        }
+
+        func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+            guard manager.authorizationStatus != .notDetermined else { return }
+            let queued = pendingLocationIDs
+            if manager.authorizationStatus == .authorizedWhenInUse || manager.authorizationStatus == .authorizedAlways {
+                if !queued.isEmpty {
+                    manager.requestLocation()
+                }
+            } else {
+                for id in queued { deliverLocation(id: id, data: nil) }
+                pendingLocationIDs.removeAll()
+                pendingLocationTypes.removeAll()
+            }
+        }
+
+        func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+            guard let location = locations.last else {
+                for id in pendingLocationIDs { deliverLocation(id: id, data: nil) }
+                pendingLocationIDs.removeAll()
+                pendingLocationTypes.removeAll()
+                return
+            }
+            for id in pendingLocationIDs {
+                let type = pendingLocationTypes[id] ?? "wgs84"
+                deliverLocation(id: id, location: location, type: type)
+            }
+            pendingLocationIDs.removeAll()
+            pendingLocationTypes.removeAll()
+        }
+
+        func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+            for id in pendingLocationIDs { deliverLocation(id: id, data: nil) }
+            pendingLocationIDs.removeAll()
+            pendingLocationTypes.removeAll()
+        }
+
+        private func deliverLocation(id: Int, location: CLLocation? = nil, type: String = "wgs84", data: [String: Any]? = nil) {
+            var payload: String = "null"
+            if let data {
+                if let json = try? JSONSerialization.data(withJSONObject: data),
+                   let text = String(data: json, encoding: .utf8) {
+                    payload = text
+                }
+            } else if let location {
+                var coordinate = Coordinate(latitude: location.coordinate.latitude,
+                                            longitude: location.coordinate.longitude)
+                if type.lowercased() == "gcj02" {
+                    coordinate = CoordinateTransform.wgs84ToGcj02(coordinate)
+                }
+                let object: [String: Any] = [
+                    "latitude": coordinate.latitude,
+                    "longitude": coordinate.longitude,
+                    "speed": max(0, location.speed),
+                    "accuracy": max(0, location.horizontalAccuracy)
+                ]
+                if let json = try? JSONSerialization.data(withJSONObject: object),
+                   let text = String(data: json, encoding: .utf8) {
+                    payload = text
+                }
+            }
+            let js = "window.__gtgoGeo && window.__gtgoGeo.deliver(\(id), \(payload));"
+            DispatchQueue.main.async { [weak self] in
+                self?.webView?.evaluateJavaScript(js)
+            }
         }
 
         func requestLocationPermissionIfNeeded() {
-            if permissionManager.authorizationStatus == .notDetermined {
-                permissionManager.requestWhenInUseAuthorization()
+            if locationManager.authorizationStatus == .notDetermined {
+                locationManager.requestWhenInUseAuthorization()
             }
         }
 
@@ -204,6 +369,30 @@ private struct HCMWebViewHost: UIViewRepresentable {
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             host.loadError = nil
             host.isLoading = false
+            if let lastDark { applyColorScheme(dark: lastDark, force: true) }
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["GT_GEO_TEST"] != nil {
+                let js = """
+                return await new Promise(function (resolve) {
+                  try {
+                    WeixinJSBridge.invoke('geoLocation', JSON.stringify({ type: 'wgs84' }), function (r) {
+                      resolve(JSON.stringify(r));
+                    });
+                  } catch (e) { resolve('ERR:' + e); }
+                });
+                """
+                webView.callAsyncJavaScript(js, arguments: [:], in: nil, in: .page) { result in
+                    DispatchQueue.main.async {
+                        switch result {
+                        case .success(let value):
+                            self.host.loadError = "GEO: \(value as? String ?? "nil")"
+                        case .failure(let error):
+                            self.host.loadError = "GEO ERR: \(error.localizedDescription)"
+                        }
+                    }
+                }
+            }
+            #endif
         }
 
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {

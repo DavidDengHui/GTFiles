@@ -9,9 +9,9 @@ source_files: []
 depends_on: []
 related_to:
     - path: hcm_services
-      reason: HCMClient.log 写入 Documents/api_log.txt，而 ApiLogView 从同一路径读取并清空该接口日志文件。
+      reason: AttendanceSettingsView 直接调用 HCMClient.setHostMode(mode) 切换 HCM 服务器域名，并在设置页清除 HCM 站点 Cookie/缓存。
     - path: sandbox
-      reason: HotdogSupport 调用 SandboxEscape.shared() 的 hotdogStatus/setCarrier/resetHotdog 配置 hotd0g 备用通道。
+      reason: AccessSetupView 与 HotdogSupport 调用 SandboxEscape.shared() 的 resetHotdog、probeHotdogService、statusDescription 与 logText 做通道诊断。
 kk_module_id: 4928fed5-f676-4715-b955-669bcf0b6736
 kk_ordinal: 2
 kk_cards:
@@ -26,4 +26,7 @@ kk_cards:
         title: 存储空间、沙箱访问与设置管理
     tech_stack:
         id: c55ef20f-1d66-4a7a-ae48-4a6eb9d3628a
+        title: 存储空间、沙箱访问与设置管理
+    unique_setup_and_commands:
+        id: d9aad94e-497d-470d-a7e9-5c5fbcfd9e8b
         title: 存储空间、沙箱访问与设置管理

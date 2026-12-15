@@ -39,7 +39,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .favorites: return "star.fill"
         case .browse: return "folder"
         case .web: return "calendar"
-        case .punch: return "touchid"
+        case .punch: return "location.viewfinder"
         case .location: return "location"
         }
     }

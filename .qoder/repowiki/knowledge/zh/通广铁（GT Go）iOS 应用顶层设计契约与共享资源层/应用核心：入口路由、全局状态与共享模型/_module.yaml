@@ -9,11 +9,15 @@ source_files: []
 depends_on: []
 related_to:
     - path: support
-      reason: GTIntents 通过 AppRouter.shared.enqueue(.latestChat/.browse/.search/.favorites) 将 Siri 快捷指令接入应用路由。
+      reason: GTIntents 调用 AppRouter.shared.enqueue(latestChat/search/simulateLocation 等)，AppDelegate 则安装 support 模块的 CrashReporter 与 ShortcutMenuStore。
+    - path: data_services
+      reason: AppModel 在 init 中创建 FavoritesStore，并在 move/rename/delete 成功后回写收藏路径，收藏数据统一由该 Store 持久化。
     - path: location_features
-      reason: GTGoApp/RootView 创建 @StateObject BlinkModel 注入 MapScreen，并在 scenePhase 变为 active 时调用 blinkModel.refresh()。
+      reason: RootView 消费 PendingAction.simulateLocation 后调用 blinkModel.select/apply，gtgo://location 与 blink:// 回调也经 handleOpenURL 转交 BlinkModel。
     - path: sandbox
-      reason: AppModel 调用 SandboxEscape.shared() 选择逃逸通道，并用 FileAccess/FileService(access:) 读写广铁通容器。
+      reason: AppModel 用 SandboxEscape.shared() 三级降级解析容器并触发 FileAccess.grantAccess，escaped 模式还把 route 写入 accessLabel。
+    - path: file_features
+      reason: "RootView 的 NavigationStack(path: $router.path) 按 AppRouter.Route 枚举分发 BrowserView/SearchView/FavoritesView/StorageOverviewView 等 file_features 视图。"
 kk_module_id: 04b2f4bc-374d-4d36-916a-b9c70a9c6ef3
 kk_cards:
     architecture_design:

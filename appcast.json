@@ -1,6 +1,6 @@
 {
-  "version": "3.0-beta.75",
-  "build": 75,
-  "url": "https://cdn.gh-proxy.org/https://github.com/DavidDengHui/GTGo/releases/download/v3.0-beta.75/GTGo-beta-3.0-75.ipa",
-  "note": "最新图片媒体改为整个相册（含视频）最新；快捷菜单与快捷指令新增最新图片媒体/最新聊天图片"
+  "version": "3.0-beta.76",
+  "build": 76,
+  "url": "https://cdn.gh-proxy.org/https://github.com/DavidDengHui/GTGo/releases/download/v3.0-beta.76/GTGo-beta-3.0-76.ipa",
+  "note": "模拟微信 WeixinJSBridge：移动签到/外勤打卡页可直接获取定位（wx.config→wx.ready→wx.getLocation 全链路）"
 }

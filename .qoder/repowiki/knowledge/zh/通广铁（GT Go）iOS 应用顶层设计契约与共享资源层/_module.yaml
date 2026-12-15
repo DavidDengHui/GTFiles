@@ -34,7 +34,7 @@ kk_cards:
         title: Xcode 原生构建、idevice FFI 静态链接与面向侧载的未签名 IPA 打包体系
     configuration_system:
         id: d86072c8-947c-40d4-bb95-ab7b788a87ca
-        title: iOS 原生构建配置与 UserDefaults 运行时偏好
+        title: iOS 原生构建配置、UserDefaults 运行时偏好与 appcast 更新通道
     dependency_management:
         id: 4f18a342-e8d5-45fa-bb53-7169e8a87ea6
         title: 零包管理器下的双轨第三方依赖治理：Vendor/idevice 二进制 vendoring 与 hotd0g/Blink 源码移植

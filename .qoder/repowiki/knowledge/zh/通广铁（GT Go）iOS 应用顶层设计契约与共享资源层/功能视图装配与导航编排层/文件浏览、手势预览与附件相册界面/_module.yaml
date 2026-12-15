@@ -9,7 +9,10 @@ source_files: []
 depends_on: []
 related_to:
     - path: data_services
-      reason: BrowserView 以 @StateObject 创建 DirectoryStatsStore，并按 entry.id 调用 stats.request 懒加载目录统计。
+      reason: BrowserView 以 @StateObject 创建 DirectoryStatsStore 计算当前目录大小与数量，并在 model.dataVersion 变化后重载统计。
+similar_to:
+    - path: file_features/home_search_favorites
+      reason: 二者都用 @EnvironmentObject AppModel/AppRouter 加 List/EmptyHint 组织文件叶视图，但前者做目录浏览/预览/附件，后者做主页入口/搜索/收藏，职责不同。
 kk_module_id: 1f8441c0-21c5-4f51-b965-b7dea38d908b
 kk_cards:
     architecture_design:

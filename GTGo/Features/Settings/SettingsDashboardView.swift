@@ -12,6 +12,9 @@ struct SettingsDashboardView: View {
     @State private var confirmRestart = false
     @State private var draggingTab: AppTab?
     @AppStorage("gt.pendingRestart") private var pendingRestart = false
+    #if DEBUG
+    @State private var debugShowShortcutMenu = false
+    #endif
 
     @ObservedObject private var updater = AppUpdateService.shared
 
@@ -97,7 +100,21 @@ struct SettingsDashboardView: View {
                 tabFlags[tab] = tab.isEnabled()
             }
             orderedTabs = TabFeatureFlags.orderedTabs
+            #if DEBUG
+            let env = ProcessInfo.processInfo.environment
+            if env["GT_SHORTCUT_MENU"] != nil {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { debugShowShortcutMenu = true }
+            }
+            if env["GT_SHOW_PERMISSIONS"] != nil {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { showPermissionSheet = true }
+            }
+            #endif
         }
+        #if DEBUG
+        .navigationDestination(isPresented: $debugShowShortcutMenu) {
+            ShortcutMenuSettingsView()
+        }
+        #endif
         .sheet(isPresented: $showPermissionSheet) {
             PermissionSheetView()
         }

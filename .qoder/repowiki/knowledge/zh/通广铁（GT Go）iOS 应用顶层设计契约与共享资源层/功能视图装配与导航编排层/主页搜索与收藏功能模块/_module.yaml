@@ -20,3 +20,6 @@ kk_cards:
     overview:
         id: 0dccaf9e-cfda-460d-b4f9-feccfb23dffd
         title: 主页搜索与收藏功能模块
+    unique_setup_and_commands:
+        id: 93fac9c8-62ab-4bf4-b026-46b5aa7b80fb
+        title: 主页搜索与收藏功能模块

@@ -1,9 +1,9 @@
 # 知识卡导出索引文件
 schema_version: 1
 locale: zh-CN
-commit: 65bb3165752854a78adfa4275124e96ed04e7a3e
+commit: 376e3aa5aa7a9dcc420bf1dda9c51fa2e6d06a9e
 branch: main
-exported_at: "2026-12-15T12:00:44Z"
+exported_at: "2026-12-15T14:38:19Z"
 modules:
     app_core:
         dir_name: 应用核心：入口路由、全局状态与共享模型
@@ -17,14 +17,18 @@ modules:
         depends_on: []
         related_to:
             - path: support
-              reason: GTIntents 通过 AppRouter.shared.enqueue(.latestChat/.browse/.search/.favorites) 将 Siri 快捷指令接入应用路由。
+              reason: GTIntents 调用 AppRouter.shared.enqueue(latestChat/search/simulateLocation 等)，AppDelegate 则安装 support 模块的 CrashReporter 与 ShortcutMenuStore。
+            - path: data_services
+              reason: AppModel 在 init 中创建 FavoritesStore，并在 move/rename/delete 成功后回写收藏路径，收藏数据统一由该 Store 持久化。
             - path: location_features
-              reason: GTGoApp/RootView 创建 @StateObject BlinkModel 注入 MapScreen，并在 scenePhase 变为 active 时调用 blinkModel.refresh()。
+              reason: RootView 消费 PendingAction.simulateLocation 后调用 blinkModel.select/apply，gtgo://location 与 blink:// 回调也经 handleOpenURL 转交 BlinkModel。
             - path: sandbox
-              reason: AppModel 调用 SandboxEscape.shared() 选择逃逸通道，并用 FileAccess/FileService(access:) 读写广铁通容器。
+              reason: AppModel 用 SandboxEscape.shared() 三级降级解析容器并触发 FileAccess.grantAccess，escaped 模式还把 route 写入 accessLabel。
+            - path: file_features
+              reason: "RootView 的 NavigationStack(path: $router.path) 按 AppRouter.Route 枚举分发 BrowserView/SearchView/FavoritesView/StorageOverviewView 等 file_features 视图。"
     attendance_features:
-        dir_name: 广铁考勤 SwiftUI 视图与路由层
-        title: 广铁考勤 SwiftUI 视图与路由层
+        dir_name: 广铁考勤 WebView Tab 与微信定位桥接层
+        title: 广铁考勤 WebView Tab 与微信定位桥接层
         scope:
             - GTGo/Features/Attendance/
         source_files: []
@@ -54,9 +58,9 @@ modules:
         depends_on: []
         related_to:
             - path: file_features/home_search_favorites
-              reason: FavoritesView 读取 AppModel.favorites（FavoritesStore 实例）并调用其 remove/clear 管理收藏项。
+              reason: FavoritesView 通过 model.favorites.items 读取列表并调用 add/remove/clear，收藏数据由 FavoritesStore 的 JSON 存储负责。
             - path: sandbox
-              reason: FileService.swift 的打包/解压逻辑直接调用 data_services 的 ZipWriter.zip(directory:to:) 与 ZipReader.entries/extract。
+              reason: FileService 的打包与解压实现直接调用 ZipWriter.zip(directory:to:) 和 ZipReader.entries/extract 完成压缩与释放。
     file_features:
         dir_name: 功能视图装配与导航编排层
         title: 功能视图装配与导航编排层
@@ -81,9 +85,9 @@ modules:
         depends_on: []
         related_to:
             - path: hcm_services
-              reason: HCMClient.log 写入 Documents/api_log.txt，而 ApiLogView 从同一路径读取并清空该接口日志文件。
+              reason: AttendanceSettingsView 直接调用 HCMClient.setHostMode(mode) 切换 HCM 服务器域名，并在设置页清除 HCM 站点 Cookie/缓存。
             - path: sandbox
-              reason: HotdogSupport 调用 SandboxEscape.shared() 的 hotdogStatus/setCarrier/resetHotdog 配置 hotd0g 备用通道。
+              reason: AccessSetupView 与 HotdogSupport 调用 SandboxEscape.shared() 的 resetHotdog、probeHotdogService、statusDescription 与 logText 做通道诊断。
     file_features/browsing_preview_attachments:
         dir_name: 文件浏览、手势预览与附件相册界面
         title: 文件浏览、手势预览与附件相册界面
@@ -96,7 +100,10 @@ modules:
         depends_on: []
         related_to:
             - path: data_services
-              reason: BrowserView 以 @StateObject 创建 DirectoryStatsStore，并按 entry.id 调用 stats.request 懒加载目录统计。
+              reason: BrowserView 以 @StateObject 创建 DirectoryStatsStore 计算当前目录大小与数量，并在 model.dataVersion 变化后重载统计。
+        similar_to:
+            - path: file_features/home_search_favorites
+              reason: 二者都用 @EnvironmentObject AppModel/AppRouter 加 List/EmptyHint 组织文件叶视图，但前者做目录浏览/预览/附件，后者做主页入口/搜索/收藏，职责不同。
     file_features/home_search_favorites:
         dir_name: 主页搜索与收藏功能模块
         title: 主页搜索与收藏功能模块
@@ -118,7 +125,7 @@ modules:
         depends_on: []
         related_to:
             - path: attendance_features
-              reason: AttendanceView 持有 HCMSession.shared 驱动打卡；HCMWebViewPage 与 HCMWebEngine 共用 .default() WKWebsiteDataStore 的登录 Cookie。
+              reason: HCMWebViewPage 用 HCMClient.host 拼 URL、以 HCMWebEngine.wechatUA 作 UA，并通过 WKWebsiteDataStore.default() 共享 HCMSession 推送的登录 Cookie。
     location_features:
         dir_name: 位置模拟与传送控制
         title: 位置模拟与传送控制
@@ -129,7 +136,7 @@ modules:
         depends_on: []
         related_to:
             - path: vendor_idevice
-              reason: LocationEngine/PairingService 通过 import idevice 调用 idevice_set_global_timeout、rp_pairing_file_read 与 dvt.* 等 C ABI 下发定位。
+              reason: LocationEngine/PairingService import idevice，调用 location_simulation_set/clear、rp_pairing_file_read 与 aurora_tunnel_create_rppairing_with_progress 下发坐标。
     root:
         dir_name: 通广铁（GT Go）iOS 应用顶层设计契约与共享资源层
         title: 通广铁（GT Go）iOS 应用顶层设计契约与共享资源层
@@ -175,9 +182,7 @@ modules:
         source_files: []
         children: []
         depends_on: []
-        related_to:
-            - path: file_features/access_storage_settings
-              reason: CrashLogView 在 onAppear 调用 CrashReporter.lastReport()，清理时调用 CrashReporter.clear() 展示崩溃日志。
+        related_to: []
     vendor_idevice:
         dir_name: idevice C FFI 预编译依赖（DVT 位置模拟与远程配对桥接）
         title: idevice C FFI 预编译依赖（DVT 位置模拟与远程配对桥接）
@@ -188,7 +193,4 @@ modules:
         depends_on: []
         related_to:
             - path: build
-              reason: GTGo.xcodeproj 设置 HEADER_SEARCH_PATHS/SWIFT_INCLUDE_PATHS 指向 Vendor/idevice，并在 iphoneos 下链接 -lidevice_ffi。
-        similar_to:
-            - path: sandbox
-              reason: 两者都是以 C 头文件向 Swift 暴露底层能力的桥接层（GTGo-Bridging-Header.h 导出 SandboxEscape/Hotdog，module.modulemap 导出 idevice.h），但分别用于文件系统逃逸与 DVT 定位/配对。
+              reason: project.pbxproj 的 HEADER_SEARCH_PATHS、LIBRARY_SEARCH_PATHS 与 OTHER_LDFLAGS(-lidevice_ffi) 指向 Vendor/idevice，将 FFI 静态库链入 App。

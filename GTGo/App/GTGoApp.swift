@@ -272,7 +272,7 @@ struct RootView: View {
     #if DEBUG
     private func applyDebugRouteIfNeeded() {
         guard let screen = ProcessInfo.processInfo.environment["GT_DEMO_SCREEN"] else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
             switch screen {
             case "browser":
                 if let root = model.rootURL { router.path = [.browser(root)] }

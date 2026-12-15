@@ -7,7 +7,7 @@ source_files: []
 depends_on: []
 related_to:
     - path: attendance_features
-      reason: AttendanceView 持有 HCMSession.shared 驱动打卡；HCMWebViewPage 与 HCMWebEngine 共用 .default() WKWebsiteDataStore 的登录 Cookie。
+      reason: HCMWebViewPage 用 HCMClient.host 拼 URL、以 HCMWebEngine.wechatUA 作 UA，并通过 WKWebsiteDataStore.default() 共享 HCMSession 推送的登录 Cookie。
 kk_module_id: 5e348e06-363e-430d-82dd-d33a02249164
 kk_ordinal: 3
 kk_cards:

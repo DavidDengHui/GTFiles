@@ -9,9 +9,9 @@ source_files: []
 depends_on: []
 related_to:
     - path: file_features/home_search_favorites
-      reason: FavoritesView 读取 AppModel.favorites（FavoritesStore 实例）并调用其 remove/clear 管理收藏项。
+      reason: FavoritesView 通过 model.favorites.items 读取列表并调用 add/remove/clear，收藏数据由 FavoritesStore 的 JSON 存储负责。
     - path: sandbox
-      reason: FileService.swift 的打包/解压逻辑直接调用 data_services 的 ZipWriter.zip(directory:to:) 与 ZipReader.entries/extract。
+      reason: FileService 的打包与解压实现直接调用 ZipWriter.zip(directory:to:) 和 ZipReader.entries/extract 完成压缩与释放。
 kk_module_id: 20d1cab7-2a97-461e-baca-e215bf489207
 kk_ordinal: 5
 kk_cards:

@@ -73,10 +73,24 @@ struct MapScreen: View {
             didAppear = true
             camera = .region(Self.region(around: model.selected))
             if !model.pairing.hasPairing {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                    AppRouter.shared.goToSettingsTab()
+                var stay = false
+                #if DEBUG
+                stay = ProcessInfo.processInfo.environment["GT_SEARCH_FOCUS"] != nil
+                #endif
+                if !stay {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                        AppRouter.shared.goToSettingsTab()
+                    }
                 }
             }
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["GT_SEARCH_FOCUS"] != nil {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                    searchFocused = true
+                    query = "广州南站"
+                }
+            }
+            #endif
         }
         .onChange(of: model.appliedCoordinate) { _, new in
             guard let new else { return }
@@ -215,17 +229,6 @@ struct MapScreen: View {
                     }
                 if isSearching {
                     ProgressView().controlSize(.small)
-                } else if !query.isEmpty {
-                    Button {
-                        query = ""
-                        results = []
-                        searchMessage = nil
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("清空搜索")
                 }
             }
             .padding(.horizontal, 14)
@@ -233,18 +236,9 @@ struct MapScreen: View {
             .blinkGlassCapsule(tint: .white.opacity(0.10), interactive: true)
 
             if searchActive {
-                Button {
+                MapCircleButton(icon: "xmark", label: "取消搜索") {
                     cancelSearch()
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.primary)
-                        .frame(width: 36, height: 36)
-                        .background(.ultraThinMaterial, in: Circle())
-                        .overlay(Circle().strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("取消搜索")
                 .transition(.scale.combined(with: .opacity))
             }
         }
