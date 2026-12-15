@@ -6,6 +6,7 @@ import WebKit
 /// .default() Cookie 存储。页面无系统导航栏，刷新与打卡按钮以悬浮玻璃圆钮
 /// 融合在网页上方。
 struct HCMWebViewPage: View {
+    @AppStorage("hcm.webUA") private var webUA = "browser"
     @State private var loadError: String?
     @State private var isLoading = false
     @State private var showPunchSheet = false
@@ -14,6 +15,7 @@ struct HCMWebViewPage: View {
         ZStack(alignment: .top) {
             HCMWebViewHost(
                 path: "/hcm/v/",
+                uaMode: webUA,
                 loadError: $loadError,
                 isLoading: $isLoading
             )
@@ -76,6 +78,7 @@ struct HCMWebViewPage: View {
 /// 与主网页共享 .default() Cookie 存储 —— 不需要重复登录。
 private struct HCMPunchSheetPage: View {
     @Environment(\.dismiss) private var dismiss
+    @AppStorage("hcm.webUA") private var webUA = "browser"
     @State private var loadError: String?
     @State private var isLoading = false
 
@@ -83,6 +86,7 @@ private struct HCMPunchSheetPage: View {
         ZStack(alignment: .top) {
             HCMWebViewHost(
                 path: "/hcmservice#/time_punch",
+                uaMode: webUA,
                 loadError: $loadError,
                 isLoading: $isLoading,
                 reloadToken: .hcmPunchSheetReload
@@ -149,9 +153,18 @@ extension Notification.Name {
 /// Cookie，支持页内跳转与定位授权。
 private struct HCMWebViewHost: UIViewRepresentable {
     let path: String
+    var uaMode: String = "browser"
     @Binding var loadError: String?
     @Binding var isLoading: Bool
     var reloadToken: Notification.Name = .hcmWebReload
+
+    /// 浏览器模式 UA：打卡页走 navigator.geolocation（带固定坐标兜底）与
+    /// input file 图片上传，绕开微信 JSSDK。微信模式保留 MicroMessenger UA。
+    static let safariUA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+
+    private var userAgent: String {
+        uaMode == "wechat" ? HCMWebEngine.wechatUA : Self.safariUA
+    }
 
     private var initialURL: URL { URL(string: HCMClient.host + path)! }
 
@@ -199,7 +212,7 @@ private struct HCMWebViewHost: UIViewRepresentable {
         cfg.userContentController = controller
 
         let webView = WKWebView(frame: .zero, configuration: cfg)
-        webView.customUserAgent = HCMWebEngine.wechatUA
+        webView.customUserAgent = userAgent
         webView.navigationDelegate = context.coordinator
         webView.uiDelegate = context.coordinator
         webView.allowsBackForwardNavigationGestures = true
@@ -207,7 +220,7 @@ private struct HCMWebViewHost: UIViewRepresentable {
         webView.isOpaque = false
         webView.backgroundColor = .clear
         webView.scrollView.backgroundColor = .clear
-        context.coordinator.attach(webView)
+        context.coordinator.attach(webView, uaMode: uaMode)
         // Ask the system for location access up-front: WebKit's geolocation
         // bridge stalls the page ("位置定位中…") until the host app holds
         // permission, and the site never receives coordinates otherwise.
@@ -230,6 +243,12 @@ private struct HCMWebViewHost: UIViewRepresentable {
     func updateUIView(_ uiView: WKWebView, context: Context) {
         context.coordinator.host = self
         context.coordinator.applyColorScheme(dark: context.environment.colorScheme == .dark)
+        if context.coordinator.lastUA != uaMode {
+            context.coordinator.lastUA = uaMode
+            uiView.customUserAgent = userAgent
+            uiView.reload()
+            return
+        }
         if uiView.url == nil, !uiView.isLoading {
             uiView.load(URLRequest(url: initialURL))
         }
@@ -249,6 +268,7 @@ private struct HCMWebViewHost: UIViewRepresentable {
         }
 
         private var lastDark: Bool?
+        var lastUA: String = "browser"
 
         func applyColorScheme(dark: Bool, force: Bool = false) {
             guard force || lastDark != dark else { return }
@@ -256,8 +276,9 @@ private struct HCMWebViewHost: UIViewRepresentable {
             webView?.evaluateJavaScript("window.__gtgoSetDark && window.__gtgoSetDark(\(dark))")
         }
 
-        func attach(_ webView: WKWebView) {
+        func attach(_ webView: WKWebView, uaMode: String) {
             self.webView = webView
+            self.lastUA = uaMode
         }
 
         // MARK: - 微信桥：geolocation
@@ -374,11 +395,20 @@ private struct HCMWebViewHost: UIViewRepresentable {
             if ProcessInfo.processInfo.environment["GT_GEO_TEST"] != nil {
                 let js = """
                 return await new Promise(function (resolve) {
+                  var out = {};
+                  var pending = 2;
+                  var fin = function () { pending -= 1; if (pending <= 0) { resolve(JSON.stringify(out)); } };
                   try {
                     WeixinJSBridge.invoke('geoLocation', JSON.stringify({ type: 'wgs84' }), function (r) {
-                      resolve(JSON.stringify(r));
+                      out.wx = r; fin();
                     });
-                  } catch (e) { resolve('ERR:' + e); }
+                  } catch (e) { out.wx = 'ERR:' + e; fin(); }
+                  try {
+                    navigator.geolocation.getCurrentPosition(function (p) {
+                      out.nav = { latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy };
+                      fin();
+                    }, function (e) { out.nav = 'ERR:' + (e && e.code); fin(); }, { timeout: 6000 });
+                  } catch (e) { out.nav = 'ERR:' + e; fin(); }
                 });
                 """
                 webView.callAsyncJavaScript(js, arguments: [:], in: nil, in: .page) { result in

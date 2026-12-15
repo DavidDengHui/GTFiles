@@ -303,3 +303,4 @@ HCM 部署了**瑞数信息 (River Security) Botgate WAF**，三层防护：
 | 3.0-beta.75 | 75 | 2026-12-15 | 「最新图片媒体」改为整个相册最新（图片 + 视频，视频走系统预览）；快捷菜单与快捷指令新增「最新图片媒体」，快捷指令同时覆盖「最新聊天图片」 |
 | 3.0-beta.76 | 76 | 2026-12-15 | 模拟微信 WeixinJSBridge：打卡页真实链路为 wx.config→wx.ready→wx.getLocation({type:"wgs84"})（抓包确认，含 config/preVerifyJSAPI/checkJsApi/geoLocation），WKWebView 注入桥接 + 原生 CoreLocation 回传（wgs84/gcj02 按请求转换），修复移动签到/外勤打卡「位置定位中」卡死；考勤 WebView 延伸至底部导航栏下与玻璃融合；注入夜间深色模式（原生按 colorScheme 切换 gtgo-dark 类智能反色，图片/视频再反还原）；打卡按钮改定位取景图标 location.viewfinder；位置搜索取消改为地图同款液态玻璃圆钮并移除框内清空叉 |
 | 3.0-beta.77 | 77 | 2026-12-15 | 地图「回到我的位置」改用准星 scope 图标，与底部 Tab 的定位图标区分 |
+| 3.0-beta.78 | 78 | 2026-12-15 | 打卡定位加固：geoLocation 原生 2.5s 超时回固定坐标（广州南站 23.1291,113.2644），navigator.geolocation 包装同样固定兜底；打卡页新增「网页标识」设置（兼容浏览器 UA 推荐 / 微信内置），浏览器模式走系统定位 + input file 图片上传；Info.plist 补相机/相册/麦克风权限说明；模拟器双通道实测 wx 与 nav 均返回坐标 |

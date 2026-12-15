@@ -1,6 +1,6 @@
 {
-  "version": "3.0-beta.77",
-  "build": 77,
-  "url": "https://cdn.gh-proxy.org/https://github.com/DavidDengHui/GTGo/releases/download/v3.0-beta.77/GTGo-beta-3.0-77.ipa",
-  "note": "地图「回到我的位置」改用准星 scope 图标，与 Tab 定位图标区分"
+  "version": "3.0-beta.78",
+  "build": 78,
+  "url": "https://cdn.gh-proxy.org/https://github.com/DavidDengHui/GTGo/releases/download/v3.0-beta.78/GTGo-beta-3.0-78.ipa",
+  "note": "打卡定位双通道+固定坐标兜底；打卡页浏览器兼容模式（定位/图片上传走系统通道）；补相机相册权限"
 }

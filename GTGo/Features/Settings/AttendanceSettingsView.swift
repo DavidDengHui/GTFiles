@@ -4,6 +4,7 @@ import WebKit
 /// 考勤（人资网页）功能的设置入口（设置 Tab → 考勤设置）。
 struct AttendanceSettingsView: View {
     @AppStorage("hcm.hostMode") private var hostMode = "auto"
+    @AppStorage("hcm.webUA") private var webUA = "browser"
     @State private var confirmClearWeb = false
     @State private var clearDone = false
 
@@ -30,6 +31,21 @@ struct AttendanceSettingsView: View {
                 Text("考勤服务器")
             } footer: {
                 Text("当前：\(hostModeLabel)。切换后重新打开考勤页生效。")
+            }
+
+            Section {
+                Picker("网页标识", selection: $webUA) {
+                    Text("兼容浏览器（推荐）").tag("browser")
+                    Text("微信内置").tag("wechat")
+                }
+                .onChange(of: webUA) { _, _ in
+                    NotificationCenter.default.post(name: .hcmWebReload, object: nil)
+                    NotificationCenter.default.post(name: .hcmPunchSheetReload, object: nil)
+                }
+            } header: {
+                Text("打卡页")
+            } footer: {
+                Text("兼容浏览器：定位与图片上传走系统通道，打卡更稳；微信内置沿用微信 UA。切换后重新打开考勤页生效。")
             }
 
             Section {

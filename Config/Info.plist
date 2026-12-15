@@ -6,6 +6,12 @@
 	<string>zh-Hans</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>用于考勤打卡的定位校验，以及「位置」中的本机定位模拟与地图定位。</string>
+	<key>NSCameraUsageDescription</key>
+	<string>用于考勤打卡拍照上传现场照片。</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>用于考勤打卡从相册选择照片上传。</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>用于考勤打卡拍摄视频时录制声音。</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>切换到其他 App 或锁屏后继续保持模拟定位。位置仅在本机使用，不会上传或保存。</string>
 	<key>NSLocalNetworkUsageDescription</key>
