@@ -190,21 +190,16 @@ struct HCMPunchView: View {
         result = nil
         let remark = reason.trimmingCharacters(in: .whitespaces).isEmpty ? "打卡" : reason
         let place = address.isEmpty ? "当前位置" : address
-        var info: [String: Any] = [
-            "employee_id": session.employeeID,
-            "date": today,
-            "sign_type": fieldwork ? "fieldwork" : "punchin",
-            "latitude": c.latitude,
-            "longitude": c.longitude,
-            "geo_location": place,
-            "address": place,
-        ]
-        if fieldwork {
-            info["remark"] = remark
-            info["reason"] = remark
-        }
+        let accuracy = chosen == nil && location.accuracy > 0 ? location.accuracy : 16
         do {
-            _ = try await HCMModelService.shared.signInSubmit(info: info)
+            _ = try await HCMModelService.shared.signInSubmit(
+                fieldwork: fieldwork,
+                latitude: c.latitude,
+                longitude: c.longitude,
+                accuracy: accuracy,
+                address: place,
+                remark: remark
+            )
             result = (fieldwork ? "外勤" : "签到") + "已提交（API）：" + place
             UINotificationFeedbackGenerator().notificationOccurred(.success)
         } catch {

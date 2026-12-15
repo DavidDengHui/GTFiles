@@ -98,31 +98,77 @@ final class HCMModelService {
         return (value as? [String: Any]) ?? [:]
     }
 
-    func signInSubmit(info: [String: Any]) async throws -> Any {
-        // Geo-check first (the web page does this before enabling the submit button)
-        if let lat = info["latitude"] as? Double, let lng = info["longitude"] as? Double {
-            _ = try? await geoCheck(latitude: lat, longitude: lng, accuracy: 30)
-        }
-        // Use client.call (WebView XHR channel) instead of callNative (URLSession)
-        // so the anti-bot clearance cookies are attached by the browser context.
-        var last: Error = HCMError.badResponse
-        for action in ["time.sign.in.create", "workflow.instance.create.and.start.v3", "hcm.model.create", "time.sign.in.submit", "attend.signin.create"] {
-            do {
-                return try await client.call(action, ["model": "TimeSignIn", "info": info])
-            } catch let error as HCMError {
-                last = error
-                if case .blocked = error {
-                    await client.recover()
-                    continue
-                }
-                // Server rejected this action; try the next one
-                continue
-            } catch {
-                last = error
-                continue
-            }
-        }
-        throw last
+    /// The site's punch payload uses one geo object in several places; build
+    /// it exactly like the Vue page does so the server accepts the create.
+    static func geoPayload(latitude: Double, longitude: Double, accuracy: Double, timestamp: Int, address: String) -> [String: Any] {
+        [
+            "lat": latitude,
+            "lng": longitude,
+            "accuracy": accuracy,
+            "timestamp": timestamp,
+            "type": 0,
+            "icon": "icon-location",
+            "address": address,
+            "latitude": latitude,
+            "longitude": longitude,
+            "information": [
+                "origin_geo": [
+                    "source": "wechat",
+                    "coord_type": "gps",
+                    "location": [
+                        "lat": latitude, "lng": longitude, "accuracy": accuracy,
+                        "locate": ["lat": latitude, "lng": longitude],
+                    ],
+                ],
+            ],
+            "gps": true,
+        ]
+    }
+
+    /// Range check per point; returns the server's `result` (success/matchtype).
+    func fieldGeoCheck(fieldwork: Bool, latitude: Double, longitude: Double, accuracy: Double, address: String) async throws -> [String: Any] {
+        let ts = Int(Date().timeIntervalSince1970 * 1000)
+        let position = Self.geoPayload(latitude: latitude, longitude: longitude, accuracy: accuracy, timestamp: ts, address: address)
+        let action = fieldwork ? "time.sign.in.field.geo.check" : "time.sign.in.punch.geo.check"
+        let value = try await client.call(action, ["position": position, "timestamp": ts])
+        return (value as? [String: Any]) ?? [:]
+    }
+
+    /// Submit a punch. Mirrors the real page: geo check first (the create
+    /// payload must carry its check_result/hash), then time.sign.in.create
+    /// with the full geo_location object. All calls go through the WebView
+    /// XHR channel (client.call) because the WAF token is minted there.
+    func signInSubmit(fieldwork: Bool, latitude: Double, longitude: Double, accuracy: Double, address: String, remark: String) async throws -> [String: Any] {
+        _ = try? await geoCheck(latitude: latitude, longitude: longitude, accuracy: accuracy)
+        let checkRoot = try await fieldGeoCheck(fieldwork: fieldwork, latitude: latitude, longitude: longitude, accuracy: accuracy, address: address)
+        let checkResult = (checkRoot["result"] as? [String: Any]) ?? checkRoot
+        let matched = (checkResult["success"] as? Bool) ?? false
+        let ts = Int(Date().timeIntervalSince1970 * 1000)
+        let geo = Self.geoPayload(latitude: latitude, longitude: longitude, accuracy: accuracy, timestamp: ts, address: address)
+        let info: [String: Any] = [
+            "timezone": "Asia/Shanghai",
+            "offset_minutes": 480,
+            "sign_type": fieldwork ? "fieldwork" : "punch",
+            "images": "",
+            "geo_location": geo,
+            "timestamp": ts,
+            "check_result": checkResult,
+            "is_match_location": matched,
+            "match_location": NSNull(),
+            "match_type": checkResult["match_type"] ?? checkResult["matchtype"] ?? 0,
+            "location_address": address,
+            "description": remark,
+            "hash": Self.randomHex32(),
+        ]
+        let state = fieldwork ? "fieldwork_vue" : "punch_vue"
+        let value = try await client.call("time.sign.in.create", [
+            "model": NSNull(), "state": state, "info": info,
+        ])
+        return (value as? [String: Any]) ?? [:]
+    }
+
+    static func randomHex32() -> String {
+        (0..<16).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
     }
 
     func attendRecords(begin: String, end: String, employeeID: Int) async throws -> [[String: Any]] {

@@ -133,16 +133,13 @@ final class HCMSession: ObservableObject {
                 let reason = pu["reason"] as? String ?? "打卡"
                 let lat = pu["lat"] as? Double ?? 28.147093
                 let lng = pu["lng"] as? Double ?? 113.065510
-                var info: [String: Any] = [
-                    "employee_id": employeeID,
-                    "date": { () -> String in let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f.string(from: Date()) }(),
-                    "sign_type": fw ? "fieldwork" : "punchin",
-                    "latitude": lat, "longitude": lng,
-                    "geo_location": "长沙南站", "address": "长沙南站",
-                ]
-                if fw { info["remark"] = reason; info["reason"] = reason }
+                let place = pu["address"] as? String ?? "长沙南站"
                 do {
-                    _ = try await HCMModelService.shared.signInSubmit(info: info)
+                    _ = try await HCMModelService.shared.signInSubmit(
+                        fieldwork: fw, latitude: lat, longitude: lng,
+                        accuracy: pu["accuracy"] as? Double ?? 16,
+                        address: place, remark: reason
+                    )
                     HCMClient.dump("punch_result", ["ok": true, "text": "API submitted"])
                 } catch {
                     HCMClient.dump("punch_result", ["ok": false, "error": error.localizedDescription])

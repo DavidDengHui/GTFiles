@@ -40,6 +40,9 @@ enum HCMCrypto {
 
     /// Server may answer with any transfer strategy; the base64 family carries
     /// a 3-char random prefix, the "5" variants swap a/5 and a/! characters.
+    /// The current HCM deployment answers "dynamic" with DOUBLE base64:
+    /// prefix + b64(b64(AES(JSON))) using the fixed IV. Older builds used a
+    /// single base64 layer wrapping b64(JSON); both are accepted here.
     static func decode(body: [String: Any], dynamicKey: String? = nil) -> [String: Any]? {
         guard let strategy = (body["hcm_transfer_strategy"] as? String)?.lowercased(),
               var param = body["hcm_param"] as? String else { return nil }
@@ -61,21 +64,25 @@ enum HCMCrypto {
                 json = Data(base64Encoded: b64)
             }
         case "dynamic":
-            guard let key = dynamicKey,
-                  let cipher = Data(base64Encoded: String(param.dropFirst(3))
-                    .replacingOccurrences(of: "a", with: "5")
-                    .replacingOccurrences(of: "!", with: "a")),
-                  let out = crypt([UInt8](cipher), encrypt: false, key: Array(key.utf8)),
-                  let b64 = String(bytes: out, encoding: .utf8) else { return nil }
-            json = Data(base64Encoded: b64)
-        case "dynamic", "ha5":
-            guard let key = dynamicKey,
-                  let cipher = Data(base64Encoded: String(param.dropFirst(3))
-                    .replacingOccurrences(of: "a", with: "5")
-                    .replacingOccurrences(of: "!", with: "a")),
-                  let out = crypt([UInt8](cipher), encrypt: false, key: Array(key.utf8)),
-                  let b64 = String(bytes: out, encoding: .utf8) else { return nil }
-            json = Data(base64Encoded: b64)
+            guard let key = dynamicKey else { return nil }
+            let restored = String(param.dropFirst(3))
+                .replacingOccurrences(of: "a", with: "5")
+                .replacingOccurrences(of: "!", with: "a")
+            guard let layer1 = Data(base64Encoded: restored) else { return nil }
+            // Current format: double base64 → AES(fixed IV) → direct JSON
+            if let layer2 = Data(base64Encoded: layer1),
+               let out = crypt([UInt8](layer2), encrypt: false, key: Array(key.utf8)),
+               let obj = try? JSONSerialization.jsonObject(with: Data(out)) as? [String: Any] {
+                return obj
+            }
+            // Legacy format: single base64 → AES → base64-wrapped JSON
+            if let out = crypt([UInt8](layer1), encrypt: false, key: Array(key.utf8)),
+               let b64 = String(bytes: out, encoding: .utf8),
+               let decoded = Data(base64Encoded: b64),
+               let obj = try? JSONSerialization.jsonObject(with: decoded) as? [String: Any] {
+                return obj
+            }
+            return nil
         case "hb5":
             let b64 = String(param.dropFirst(3))
                 .replacingOccurrences(of: "a", with: "5")
