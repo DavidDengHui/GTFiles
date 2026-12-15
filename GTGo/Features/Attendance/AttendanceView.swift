@@ -58,7 +58,6 @@ struct AttendanceView: View {
         case "account": HCMAccountView()
         case "history", "workflow": HCMHistoryView()
         case "message": HCMMessageView()
-        case "webview": HCMWebViewPage()
         default: HCMModelListView(feature: HCMFeature(rawValue: route) ?? .confirm)
         }
     }
@@ -66,7 +65,7 @@ struct AttendanceView: View {
     private func applyDebugRoute() {
         #if DEBUG
         guard let screen = ProcessInfo.processInfo.environment["GT_DEMO_SCREEN"] else { return }
-        let map = ["hcmCalendar": "calendar", "hcmSign": "punch", "hcmFieldwork": "punch", "hcmPunch": "punch", "hcmPassword": "password", "hcmUnusual": "unusual", "hcmConfirm": "confirm", "hcmLeave": "leave", "hcmTrip": "trip", "hcmAccount": "account", "hcmHistory": "history", "hcmMessage": "message", "hcmWeb": "webview"]
+        let map = ["hcmCalendar": "calendar", "hcmSign": "punch", "hcmFieldwork": "punch", "hcmPunch": "punch", "hcmPassword": "password", "hcmUnusual": "unusual", "hcmConfirm": "confirm", "hcmLeave": "leave", "hcmTrip": "trip", "hcmAccount": "account", "hcmHistory": "history", "hcmMessage": "message"]
         if let route = map[screen] {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { debugPath = [route] }
         }
@@ -114,7 +113,6 @@ struct AttendanceView: View {
             Section("打卡") {
                 NavigationLink { HCMCalendarView().environmentObject(session) } label: { Label("考勤日历", systemImage: "calendar") }
                 NavigationLink { HCMPunchView().environmentObject(session) } label: { Label("打卡", systemImage: "location.viewfinder") }
-                NavigationLink { HCMWebViewPage().environmentObject(session) } label: { Label("网页版考勤", systemImage: "safari") }
             }
 
             Section("申请与确认") {

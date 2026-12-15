@@ -62,6 +62,14 @@ struct RootView: View {
                 Label("考勤", systemImage: "calendar")
             }
             .tag(1)
+
+            NavigationStack {
+                HCMWebViewPage()
+            }
+            .tabItem {
+                Label("网页", systemImage: "safari")
+            }
+            .tag(2)
         }
         .overlay {
             BusyOverlay(isVisible: model.isBusy, text: model.busyText)
@@ -158,6 +166,8 @@ struct RootView: View {
             openBrowse()
         case "attendance":
             selectedTab = 1
+        case "web":
+            selectedTab = 2
         default:
             break
         }
@@ -241,8 +251,10 @@ struct RootView: View {
                 model.shareLatestChat()
             case "latestChatImage":
                 model.previewLatestChatImage()
-            case "attendance", "hcmCalendar", "hcmSign", "hcmFieldwork", "hcmPunch", "hcmPassword", "hcmUnusual", "hcmConfirm", "hcmLeave", "hcmTrip", "hcmAccount", "hcmHistory", "hcmMessage", "hcmWeb":
+            case "attendance", "hcmCalendar", "hcmSign", "hcmFieldwork", "hcmPunch", "hcmPassword", "hcmUnusual", "hcmConfirm", "hcmLeave", "hcmTrip", "hcmAccount", "hcmHistory", "hcmMessage":
                 selectedTab = 1
+            case "hcmWeb":
+                selectedTab = 2
             default:
                 break
             }
