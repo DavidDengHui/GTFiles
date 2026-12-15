@@ -5,7 +5,19 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>zh-Hans</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>打卡签到与外勤打卡需要获取您的位置以校验考勤范围。</string>
+	<string>用于考勤打卡的定位校验，以及「位置」中的本机定位模拟与地图定位。</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>切换到其他 App 或锁屏后继续保持模拟定位。位置仅在本机使用，不会上传或保存。</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>用于在本机完成开发者服务配对，并在回环 VPN 内连接设备的定位服务。不会访问其他局域网设备。</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_remotepairing-pairable-host._tcp</string>
+	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
 	<key>CFBundleDisplayName</key>
 	<string>通广铁</string>
 	<key>CFBundleName</key>
@@ -18,8 +30,13 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>gtgo</string>
+				<string>blink</string>
 			</array>
 		</dict>
+	</array>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>localdevvpn</string>
 	</array>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
@@ -32,8 +49,6 @@
 		<string>zh-Hans</string>
 		<string>en</string>
 	</array>
-	<key>CFBundleName</key>
-	<string>$(PRODUCT_NAME)</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

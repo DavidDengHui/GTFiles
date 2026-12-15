@@ -22,6 +22,7 @@ struct RootView: View {
     @EnvironmentObject private var router: AppRouter
     @Environment(\.scenePhase) private var scenePhase
 
+    @StateObject private var blinkModel = BlinkModel()
     @State private var didAutoPrompt = false
     @State private var selectedTab = 0
 
@@ -70,6 +71,18 @@ struct RootView: View {
                 Label("网页", systemImage: "safari")
             }
             .tag(2)
+
+            NavigationStack {
+                MapScreen()
+                    .environmentObject(blinkModel)
+                    .onChange(of: scenePhase) { phase in
+                        if phase == .active { blinkModel.refresh() }
+                    }
+            }
+            .tabItem {
+                Label("位置", systemImage: "location")
+            }
+            .tag(3)
         }
         .overlay {
             BusyOverlay(isVisible: model.isBusy, text: model.busyText)
@@ -140,7 +153,15 @@ struct RootView: View {
     }
 
     private func handleOpenURL(_ url: URL) {
-        guard url.scheme?.lowercased() == "gtgo" else { return }
+        let scheme = url.scheme?.lowercased()
+        // blink:// is kept as an alias so LocalDevVPN callbacks from older
+        // automation keep working; both land on the 位置 tab.
+        if scheme == "blink" {
+            selectedTab = 3
+            blinkModel.handleOpenURL(url)
+            return
+        }
+        guard scheme == "gtgo" else { return }
         let action = (url.host ?? url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))).lowercased()
         switch action {
         case "latestchat":
@@ -168,6 +189,9 @@ struct RootView: View {
             selectedTab = 1
         case "web":
             selectedTab = 2
+        case "location", "cellular":
+            selectedTab = 3
+            blinkModel.handleOpenURL(url)
         default:
             break
         }
@@ -255,6 +279,8 @@ struct RootView: View {
                 selectedTab = 1
             case "hcmWeb":
                 selectedTab = 2
+            case "blinkLocation":
+                selectedTab = 3
             default:
                 break
             }
