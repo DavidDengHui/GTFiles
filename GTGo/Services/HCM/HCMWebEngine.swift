@@ -88,7 +88,7 @@ final class HCMWebEngine: NSObject, WKNavigationDelegate, WKUIDelegate {
         await withCheckedContinuation { cont in
             webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
                 let group = DispatchGroup()
-                for cookie in cookies where cookie.domain.contains("hcmcloud.cn") && Self.isClearanceCookie(cookie.name) {
+                for cookie in cookies where HCMClient.isHCMDomain(cookie.domain) && Self.isClearanceCookie(cookie.name) {
                     group.enter()
                     self.webView.configuration.websiteDataStore.httpCookieStore.delete(cookie) { group.leave() }
                 }
@@ -111,7 +111,7 @@ final class HCMWebEngine: NSObject, WKNavigationDelegate, WKUIDelegate {
     func harvest() async -> [HTTPCookie] {
         await withCheckedContinuation { cont in
             webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
-                cont.resume(returning: cookies.filter { $0.domain.contains("hcmcloud.cn") })
+                cont.resume(returning: cookies.filter { HCMClient.isHCMDomain($0.domain) })
             }
         }
     }

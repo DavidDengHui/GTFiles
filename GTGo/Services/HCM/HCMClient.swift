@@ -6,9 +6,47 @@ import Foundation
 final class HCMClient {
     static let shared = HCMClient()
 
-    static let host = "https://wxd209e8d8d56cf2bf.hcmcloud.cn"
-    static let loginURL = host + "/hcm/login?v=1797172954762&mode=GETCODE"
-    static let homeURL = host + "/#/index"
+    /// Two public entry points to the same HCM backend. The wx-prefixed
+    /// domain is the official WeChat H5 entry; gzrailway is the CDN-fronted
+    /// mirror. "auto" sticks to the last host that worked and falls back to
+    /// the other on network errors.
+    static let hosts: [String: String] = [
+        "wx": "https://wxd209e8d8d56cf2bf.hcmcloud.cn",
+        "railway": "https://hcm.gzrailway.com.cn",
+    ]
+    static var hostMode: String {
+        UserDefaults.standard.string(forKey: "hcm.hostMode") ?? "auto"
+    }
+    private static var activeKey: String {
+        get {
+            if hostMode == "wx" || hostMode == "railway" { return hostMode }
+            return UserDefaults.standard.string(forKey: "hcm.activeHost") ?? "wx"
+        }
+        set { UserDefaults.standard.set(newValue, forKey: "hcm.activeHost") }
+    }
+    static var host: String { hosts[activeKey] ?? hosts["wx"]! }
+    static var loginURL: String { host + "/hcm/login?v=1797172954762&mode=GETCODE" }
+    static var homeURL: String { host + "/#/index" }
+
+    static func isHCMDomain(_ domain: String) -> Bool {
+        domain.contains("hcmcloud.cn") || domain.contains("gzrailway.com.cn")
+    }
+
+    /// Switch to the other host (auto mode only). Returns false when the
+    /// mode pins a single host or the session is already on the target.
+    static func failoverHost() -> Bool {
+        guard hostMode == "auto" else { return false }
+        let other = activeKey == "wx" ? "railway" : "wx"
+        guard let _ = hosts[other] else { return false }
+        activeKey = other
+        return true
+    }
+
+    /// Pin the host (settings). Passing "auto" keeps the last known-good.
+    static func setHostMode(_ mode: String) {
+        UserDefaults.standard.set(mode, forKey: "hcm.hostMode")
+        if mode == "wx" || mode == "railway" { activeKey = mode }
+    }
 
     private let session: URLSession
     private let store = HTTPCookieStorage.shared
@@ -45,7 +83,7 @@ final class HCMClient {
     /// Whether a previous session left cookies behind; without them a 412 is
     /// just the first-launch challenge and refreshing would waste a load.
     var hasSessionCookies: Bool {
-        (store.cookies ?? []).contains { $0.domain.contains("hcmcloud.cn") }
+        (store.cookies ?? []).contains { Self.isHCMDomain($0.domain) }
     }
 
     // MARK: - Cookies
@@ -56,14 +94,14 @@ final class HCMClient {
     }
 
     func clearCookies() {
-        for cookie in store.cookies ?? [] where cookie.domain.contains("hcmcloud.cn") {
+        for cookie in store.cookies ?? [] where Self.isHCMDomain(cookie.domain) {
             store.deleteCookie(cookie)
         }
         persistCookies()
     }
 
     private func persistCookies() {
-        let list = (store.cookies ?? []).filter { $0.domain.contains("hcmcloud.cn") }
+        let list = (store.cookies ?? []).filter { Self.isHCMDomain($0.domain) }
         let props: [[String: Any]] = list.map { cookie in
             var item: [String: Any] = [:]
             for (key, value) in cookie.properties ?? [:] {
@@ -101,7 +139,7 @@ final class HCMClient {
 
     // MARK: - Requests
 
-    func call(_ action: String, _ params: [String: Any] = [:], method: String = "POST", retryOnBlock: Bool = true, allowRefresh: Bool = true) async throws -> Any {
+    func call(_ action: String, _ params: [String: Any] = [:], method: String = "POST", retryOnBlock: Bool = true, allowRefresh: Bool = true, failoverRetried: Bool = false) async throws -> Any {
         var merged = params
         merged["api_name"] = action
         var url = Self.host + "/hcm/api/" + action + "?app_type=service"
@@ -118,9 +156,15 @@ final class HCMClient {
             if status == 412 {
                 if retryOnBlock {
                     await recoverClearance()
-                    return try await call(action, params, method: method, retryOnBlock: false, allowRefresh: allowRefresh)
+                    return try await call(action, params, method: method, retryOnBlock: false, allowRefresh: allowRefresh, failoverRetried: failoverRetried)
                 }
                 throw HCMError.blocked
+            }
+            if status == 0 && !failoverRetried && Self.failoverHost() {
+                // Network-level failure (engine XHR error): try the mirror host
+                // once, minting clearance for it through the engine reload.
+                await recoverClearance()
+                return try await call(action, params, method: method, retryOnBlock: false, allowRefresh: false, failoverRetried: true)
             }
             await syncCookies?()
             return try unwrap(data: Data(text.utf8), action: action)
@@ -137,6 +181,15 @@ final class HCMClient {
         let (data, response): (Data, URLResponse)
         do {
             (data, response) = try await session.data(for: req)
+        } catch let error as URLError {
+            #if DEBUG
+            Self.dumpFailure(action: action, error: error)
+            #endif
+            if !failoverRetried, Self.failoverHost(), [.timedOut, .cannotConnectToHost, .cannotFindHost, .networkConnectionLost, .dnsLookupFailed, .secureConnectionFailed].contains(error.code) {
+                await recoverClearance()
+                return try await call(action, params, method: method, retryOnBlock: false, allowRefresh: false, failoverRetried: true)
+            }
+            throw error
         } catch {
             #if DEBUG
             Self.dumpFailure(action: action, error: error)
