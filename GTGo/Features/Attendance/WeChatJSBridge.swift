@@ -16,14 +16,28 @@ import Foundation
 enum WeChatJSBridge {
     static let handlerName = "gtLocation"
 
-    /// 固定兜底坐标（广州南站，WGS-84）。
-    static let fallbackLatitude = 23.1291
-    static let fallbackLongitude = 113.2644
+    /// 固定兜底坐标：与「位置」页当前选中的模拟坐标联动（GCJ-02 → WGS-84），
+    /// 未选过时用默认的中国铁路广州局集团有限公司。
+    static var fixedCoordinate: Coordinate {
+        if let data = UserDefaults.standard.data(forKey: "fakeLocation.lastCoordinate"),
+           let gcj = try? JSONDecoder().decode(Coordinate.self, from: data),
+           gcj.isValid {
+            return CoordinateTransform.gcj02ToWgs84(gcj)
+        }
+        return CoordinateTransform.gcj02ToWgs84(.guangzhouRailway)
+    }
 
-    static let shimJS = """
+    static var shimJS: String {
+        let fixed = fixedCoordinate
+        return shimTemplate
+            .replacingOccurrences(of: "$FIXED_LAT", with: String(format: "%.6f", fixed.latitude))
+            .replacingOccurrences(of: "$FIXED_LNG", with: String(format: "%.6f", fixed.longitude))
+    }
+
+    private static let shimTemplate = """
     (function () {
       if (window.WeixinJSBridge && window.WeixinJSBridge.__gtgo) { return; }
-      var FIXED = { latitude: \(fallbackLatitude), longitude: \(fallbackLongitude), accuracy: 60, speed: 0 };
+      var FIXED = { latitude: $FIXED_LAT, longitude: $FIXED_LNG, accuracy: 60, speed: 0 };
       window.__gtgoSetFixedLocation = function (lat, lng, acc) {
         FIXED = { latitude: +lat, longitude: +lng, accuracy: +acc || 60, speed: 0 };
       };
@@ -67,6 +81,15 @@ enum WeChatJSBridge {
         invoke: function (api, params, callback) {
           log('invoke:' + api);
           var cb = (typeof callback === 'function') ? callback : null;
+          // 部分 SDK 版本以「回调函数名字符串」形式传第三参。
+          if (!cb && typeof callback === 'string') {
+            cb = function (obj) {
+              try {
+                var fn = window[callback];
+                if (typeof fn === 'function') { fn(obj); }
+              } catch (e) {}
+            };
+          }
           var respond = function (obj) {
             if (!cb) { return; }
             setTimeout(function () { cb(obj); }, 0);

@@ -6,7 +6,9 @@ import WebKit
 /// .default() Cookie 存储。页面无系统导航栏，刷新与打卡按钮以悬浮玻璃圆钮
 /// 融合在网页上方。
 struct HCMWebViewPage: View {
-    @AppStorage("hcm.webUA") private var webUA = "browser"
+    // 默认微信内置 UA：页面/接口本就是微信环境设计（浏览器 UA 下接口 501），
+    // 定位由 WeixinJSBridge 模拟桥 + 固定坐标兜底提供。
+    @AppStorage("hcm.webUA") private var webUA = "wechat"
     @State private var loadError: String?
     @State private var isLoading = false
     @State private var showPunchSheet = false
@@ -281,7 +283,7 @@ private struct HCMLoginChooserOverlay: View {
 /// 与主网页共享 .default() Cookie 存储 —— 不需要重复登录。
 private struct HCMPunchSheetPage: View {
     @Environment(\.dismiss) private var dismiss
-    @AppStorage("hcm.webUA") private var webUA = "browser"
+    @AppStorage("hcm.webUA") private var webUA = "wechat"
     @State private var loadError: String?
     @State private var isLoading = false
     @State private var isGuest = false
@@ -641,6 +643,9 @@ private struct HCMWebViewHost: UIViewRepresentable {
             host.loadError = nil
             host.isLoading = false
             if let lastDark { applyColorScheme(dark: lastDark, force: true) }
+            // 同步「位置」页当前选中的模拟坐标为兜底定位（每次页面加载时推送）。
+            let fixed = WeChatJSBridge.fixedCoordinate
+            webView.evaluateJavaScript("window.__gtgoSetFixedLocation && window.__gtgoSetFixedLocation(\(fixed.latitude),\(fixed.longitude),60)")
             probeGuestState(webView)
             // SPA 渲染晚于 didFinish，稍后再探一次。
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self, weak webView] in
