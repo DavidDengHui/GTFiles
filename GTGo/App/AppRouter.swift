@@ -34,8 +34,13 @@ final class AppRouter: ObservableObject {
     @Published var showAccessSetup = false
     @Published var showSettings = false
     @Published var pending: PendingAction?
+    @Published var navigateToSettingsTab = false
 
     func enqueue(_ action: PendingAction) {
         pending = action
+    }
+
+    func goToSettingsTab() {
+        navigateToSettingsTab = true
     }
 }

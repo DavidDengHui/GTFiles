@@ -1,0 +1,198 @@
+# 知识卡导出索引文件
+schema_version: 1
+locale: zh-CN
+commit: b058f464682205ad4075e653f152763ab3d6a581
+branch: main
+exported_at: "2026-12-15T10:31:27Z"
+modules:
+    app_core:
+        dir_name: 应用核心：入口路由、全局状态与共享模型
+        title: 应用核心：入口路由、全局状态与共享模型
+        scope:
+            - GTGo/App/
+            - GTGo/Design/
+            - GTGo/Models/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: support
+              reason: AppDelegate 调用 CrashReporter.install()，support 的 GTIntents 又通过 AppRouter.shared.enqueue 触发 app_core 路由。
+            - path: data_services
+              reason: AppModel.init 中创建并持有 FavoritesStore，并把其 objectWillChange 转发为全局 objectWillChange。
+            - path: sandbox
+              reason: AppModel.bootstrap 调用 SandboxEscape.shared() 做沙箱逃逸检测，并以 FileAccess/FileService 作为 subsequent 文件访问入口。
+    attendance_features:
+        dir_name: 广铁考勤 SwiftUI 视图与路由层
+        title: 广铁考勤 SwiftUI 视图与路由层
+        scope:
+            - GTGo/Features/Attendance/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    build:
+        dir_name: 构建配置与未签名 IPA 打包
+        title: 构建配置与未签名 IPA 打包
+        scope:
+            - scripts/
+            - GTGo.xcodeproj/
+            - Config/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    data_services:
+        dir_name: 数据服务层（收藏、统计与 ZIP 打包解压）
+        title: 数据服务层（收藏、统计与 ZIP 打包解压）
+        scope:
+            - GTGo/Services/DirectoryStatsStore.swift
+            - GTGo/Services/FavoritesStore.swift
+            - GTGo/Services/ZipWriter.swift
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: file_features/access_storage_settings
+              reason: SettingsView 读取 model.favorites.items.count 并在禁用态下调用 model.favorites.clear() 清空收藏。
+            - path: file_features/home_search_favorites
+              reason: HomeView/FavoritesView 通过 model.favorites（FavoritesStore）读取、add/remove/clear 收藏项并监听其 objectWillChange。
+        similar_to:
+            - path: location_features
+              reason: 两者都是本地文件持久化单例：FavoritesStore 将 favorites.json 写入 Application Support，PairingStore 经 LocalStore.directory 保存 rp_pairing_file.plist；结构相似但一管文件收藏、一管设备配对。
+            - path: sandbox
+              reason: FileService 与 DirectoryStatsStore 都递归遍历容器目录，但前者枚举条目供浏览、后者按 entry.id 懒加载缓存聚合项目数与字节数，用途不同易混淆。
+    file_features:
+        dir_name: 功能视图装配与导航编排层
+        title: 功能视图装配与导航编排层
+        scope:
+            - GTGo/Features/
+        source_files: []
+        children:
+            - file_features/access_storage_settings
+            - file_features/browsing_preview_attachments
+            - file_features/home_search_favorites
+        depends_on: []
+        related_to: []
+    file_features/access_storage_settings:
+        dir_name: 存储空间、沙箱访问与设置管理
+        title: 存储空间、沙箱访问与设置管理
+        scope:
+            - GTGo/Features/Access/
+            - GTGo/Features/Storage/
+            - GTGo/Features/Settings/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: sandbox
+              reason: AccessSetupView 直接读 SandboxEscape.shared().statusDescription，StorageOverviewView 调 model.cleanDownloadCache/cleanTempCaches 由 FileService 删容器缓存。
+    file_features/browsing_preview_attachments:
+        dir_name: 文件浏览、手势预览与附件相册界面
+        title: 文件浏览、手势预览与附件相册界面
+        scope:
+            - GTGo/Features/Browser/
+            - GTGo/Features/Preview/
+            - GTGo/Features/Attachments/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: data_services
+              reason: BrowserView 持有 @StateObject DirectoryStatsStore，并在行内调用 stats.request(id:) 拉取目录统计。
+            - path: sandbox
+              reason: BrowserView 调 model.listEntries(at:)（AppModel 内部每次构造 FileService(access:)）枚举容器目录，并调用 model.share 走同一文件服务。
+    file_features/home_search_favorites:
+        dir_name: 主页搜索与收藏功能模块
+        title: 主页搜索与收藏功能模块
+        scope:
+            - GTGo/Features/Home/
+            - GTGo/Features/Search/
+            - GTGo/Features/Favorites/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: sandbox
+              reason: SearchView 调 model.search(keyword)，HomeView 调 model.shareLatestChat/shareLatestProcess，两者由 AppModel 委派给 FileService(access:) 扫描广铁通容器。
+    hcm_services:
+        dir_name: HCM 考勤服务层（会话_加密_引擎_网络_DOM_登录）
+        title: HCM 考勤服务层（会话/加密/引擎/网络/DOM/登录）
+        scope:
+            - GTGo/Services/HCM/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: attendance_features
+              reason: 考勤视图直接调用 HCM 服务栈：HCMCalendarView 调 HCMModelService.shared.attendMonth/punchDayList，HCMWebViewPage 用 HCMClient.host 与 HCMWebEngine.wechatUA。
+    location_features:
+        dir_name: 位置模拟与传送控制
+        title: 位置模拟与传送控制
+        scope:
+            - GTGo/Features/Location/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: vendor_idevice
+              reason: LocationEngine/PairingService/PairingStore 通过 `import idevice` 调用 idevice_set_global_timeout、rp_pairing_file_to_bytes、idevice_data_free 等 C ABI。
+    root:
+        dir_name: 通广铁（GT Go）iOS 应用顶层设计契约与共享资源层
+        title: 通广铁（GT Go）iOS 应用顶层设计契约与共享资源层
+        scope:
+            - .gitignore
+            - DESIGN.md
+            - GTGoUITests/
+            - GTGo/Assets.xcassets/
+            - GTGo/en.lproj/
+            - GTGo/zh-Hans.lproj/
+            - GTGo/PrivacyInfo.xcprivacy
+        source_files: []
+        children:
+            - app_core
+            - attendance_features
+            - build
+            - data_services
+            - file_features
+            - hcm_services
+            - location_features
+            - sandbox
+            - support
+            - vendor_idevice
+        depends_on: []
+        related_to: []
+    sandbox:
+        dir_name: 沙箱逃逸与容器文件访问
+        title: 沙箱逃逸与容器文件访问
+        scope:
+            - GTGo/Sandbox/
+            - GTGo/Services/FileAccess.swift
+            - GTGo/Services/FileService.swift
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    support:
+        dir_name: 应用支持与快捷指令
+        title: 应用支持与快捷指令
+        scope:
+            - GTGo/Support/
+            - GTGo/Intents/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: file_features/access_storage_settings
+              reason: CrashLogView 调 CrashReporter 读取/清除崩溃栈，展示于设置页。
+    vendor_idevice:
+        dir_name: idevice C FFI 预编译依赖（DVT 位置模拟与远程配对桥接）
+        title: idevice C FFI 预编译依赖（DVT 位置模拟与远程配对桥接）
+        scope:
+            - Vendor/idevice/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: build
+              reason: GTGo.xcodeproj 的构建设置把 HEADER/LIBRARY/SWIFT_INCLUDE_SEARCH_PATHS 指向 Vendor/idevice 并链接 -lidevice_ffi，打包脚本据此产出含静态库的未签名 IPA。

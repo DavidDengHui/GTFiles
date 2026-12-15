@@ -108,7 +108,7 @@ struct AccessSetupView: View {
                 } header: {
                     Text("备用访问通道 · hotd0g")
                 } footer: {
-                    Text("worse_query 被系统修补（iOS 27.3 beta 2 起）后的替代通道。移植自 WQ Files（GPL-3.0）。状态：\(HotdogSupport.status)")
+                    Text("worse_query 被系统修补（iOS 27.3 beta 2 起）后的替代通道。状态：\(HotdogSupport.status)")
                 }
 
                 Section {

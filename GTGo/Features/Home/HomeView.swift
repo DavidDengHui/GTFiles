@@ -85,7 +85,7 @@ struct HomeView: View {
                 Button {
                     router.path.append(.search)
                 } label: {
-                    ActionRowLabel(title: "应用内搜索", symbol: "magnifyingglass", tint: Theme.indigo, showsChevron: true)
+                    ActionRowLabel(title: "广铁通搜索", symbol: "magnifyingglass", tint: Theme.indigo, showsChevron: true)
                 }
                 .foregroundStyle(.primary)
 
@@ -113,14 +113,6 @@ struct HomeView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     accountMenu
                 }
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    router.showSettings = true
-                } label: {
-                    Image(systemName: "gearshape")
-                }
-                .accessibilityLabel("设置")
             }
         }
         .task(id: model.isResolved) { await loadAccounts() }

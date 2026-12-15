@@ -1,0 +1,33 @@
+schema_version: 1
+module_path: app_core
+title: 应用核心：入口路由、全局状态与共享模型
+scope:
+    - GTGo/App/
+    - GTGo/Design/
+    - GTGo/Models/
+source_files: []
+depends_on: []
+related_to:
+    - path: support
+      reason: AppDelegate 调用 CrashReporter.install()，support 的 GTIntents 又通过 AppRouter.shared.enqueue 触发 app_core 路由。
+    - path: data_services
+      reason: AppModel.init 中创建并持有 FavoritesStore，并把其 objectWillChange 转发为全局 objectWillChange。
+    - path: sandbox
+      reason: AppModel.bootstrap 调用 SandboxEscape.shared() 做沙箱逃逸检测，并以 FileAccess/FileService 作为 subsequent 文件访问入口。
+kk_module_id: 04b2f4bc-374d-4d36-916a-b9c70a9c6ef3
+kk_cards:
+    architecture_design:
+        id: 3924ddab-a610-4e4e-8564-352f080fdaa0
+        title: 应用核心：入口路由、全局状态与共享模型
+    coding_conventions:
+        id: d42b4f83-757a-4ceb-aeef-bb98de520285
+        title: 应用核心：入口路由、全局状态与共享模型
+    overview:
+        id: 165111a1-7277-4b48-a084-104f6f67ce00
+        title: 应用核心：入口路由、全局状态与共享模型
+    tech_stack:
+        id: a013ccd2-4e25-4b67-9570-d4c6859d24de
+        title: 应用核心：入口路由、全局状态与共享模型
+    unique_setup_and_commands:
+        id: f535bb2b-8558-4374-81b5-2134e4151f6c
+        title: 应用核心：入口路由、全局状态与共享模型

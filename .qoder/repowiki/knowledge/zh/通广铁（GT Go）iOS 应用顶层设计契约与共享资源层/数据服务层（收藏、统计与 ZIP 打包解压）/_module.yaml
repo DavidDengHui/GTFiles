@@ -1,0 +1,34 @@
+schema_version: 1
+module_path: data_services
+title: 数据服务层（收藏、统计与 ZIP 打包解压）
+scope:
+    - GTGo/Services/DirectoryStatsStore.swift
+    - GTGo/Services/FavoritesStore.swift
+    - GTGo/Services/ZipWriter.swift
+source_files: []
+depends_on: []
+related_to:
+    - path: file_features/access_storage_settings
+      reason: SettingsView 读取 model.favorites.items.count 并在禁用态下调用 model.favorites.clear() 清空收藏。
+    - path: file_features/home_search_favorites
+      reason: HomeView/FavoritesView 通过 model.favorites（FavoritesStore）读取、add/remove/clear 收藏项并监听其 objectWillChange。
+similar_to:
+    - path: location_features
+      reason: 两者都是本地文件持久化单例：FavoritesStore 将 favorites.json 写入 Application Support，PairingStore 经 LocalStore.directory 保存 rp_pairing_file.plist；结构相似但一管文件收藏、一管设备配对。
+    - path: sandbox
+      reason: FileService 与 DirectoryStatsStore 都递归遍历容器目录，但前者枚举条目供浏览、后者按 entry.id 懒加载缓存聚合项目数与字节数，用途不同易混淆。
+kk_module_id: 20d1cab7-2a97-461e-baca-e215bf489207
+kk_ordinal: 5
+kk_cards:
+    architecture_design:
+        id: d951965a-c2a5-4ca8-976e-df0103143771
+        title: 数据服务层（收藏、统计与 ZIP 打包解压）
+    coding_conventions:
+        id: b63ad902-b250-4169-bf74-bf1a14d75beb
+        title: 数据服务层（收藏、统计与 ZIP 打包解压）
+    overview:
+        id: f11b87ad-9940-47c1-b142-b81c9ef89985
+        title: 数据服务层（收藏、统计与 ZIP 打包解压）
+    tech_stack:
+        id: 0f253c1f-a946-47ea-8b7b-a21f49068dd3
+        title: 数据服务层（收藏、统计与 ZIP 打包解压）

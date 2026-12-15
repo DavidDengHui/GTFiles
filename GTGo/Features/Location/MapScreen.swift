@@ -23,6 +23,7 @@ struct MapScreen: View {
             map
             overlay
         }
+        .ignoresSafeArea(.container, edges: .top)
         .background(Color(uiColor: .systemBackground))
         .sheet(isPresented: $model.showSettings) {
             BlinkSettingsView(model: model, pairing: model.pairing)
@@ -54,7 +55,7 @@ struct MapScreen: View {
             if model.tunnelState == .offline || !model.pairing.hasPairing {
                 Button("打开设置") {
                     model.errorMessage = nil
-                    model.showSettings = true
+                    AppRouter.shared.goToSettingsTab()
                 }
             }
             Button("好", role: .cancel) { model.errorMessage = nil }
@@ -73,7 +74,7 @@ struct MapScreen: View {
             camera = .region(Self.region(around: model.selected))
             if !model.pairing.hasPairing {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                    model.showSettings = true
+                    AppRouter.shared.goToSettingsTab()
                 }
             }
         }
@@ -185,7 +186,7 @@ struct MapScreen: View {
             bottomCard
         }
         .padding(.horizontal, 14)
-        .padding(.top, 6)
+        .padding(.top, 54)
         .padding(.bottom, 8)
     }
 
@@ -226,11 +227,6 @@ struct MapScreen: View {
             .padding(.horizontal, 14)
             .frame(height: 50)
             .blinkGlassCapsule(tint: .white.opacity(0.10), interactive: true)
-
-            MapCircleButton(icon: "slider.horizontal.3", label: "设置") {
-                searchFocused = false
-                model.showSettings = true
-            }
         }
     }
 
@@ -393,7 +389,7 @@ struct MapScreen: View {
             if model.pairing.hasPairing {
                 model.connectLoopbackVPN()
             } else {
-                model.showSettings = true
+                AppRouter.shared.goToSettingsTab()
             }
         } label: {
             HStack(spacing: 11) {
@@ -414,7 +410,7 @@ struct MapScreen: View {
                 if model.pairing.hasPairing {
                     Button("设置") {
                         searchFocused = false
-                        model.showSettings = true
+                        AppRouter.shared.goToSettingsTab()
                     }
                     .font(.caption.weight(.semibold))
                     .buttonStyle(.borderless)

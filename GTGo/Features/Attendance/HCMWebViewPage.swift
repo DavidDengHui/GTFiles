@@ -32,7 +32,7 @@ struct HCMWebViewPage: View {
                     .padding(8)
             }
         }
-        .navigationTitle("网页版考勤")
+        .navigationTitle("人资系统")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
@@ -57,6 +57,9 @@ struct HCMWebViewPage: View {
             HCMPunchSheetPage()
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .hcmOpenPunchSheet)) { _ in
+            showPunchSheet = true
         }
     }
 }
@@ -114,6 +117,7 @@ private struct HCMPunchSheetPage: View {
 extension Notification.Name {
     static let hcmWebReload = Notification.Name("hcm.web.reload")
     static let hcmPunchSheetReload = Notification.Name("hcm.web.punch.reload")
+    static let hcmOpenPunchSheet = Notification.Name("hcm.openPunchSheet")
 }
 
 /// 通用可见 WebView：状态驱动加载（与 Tab 生命周期顺序无关），共享登录

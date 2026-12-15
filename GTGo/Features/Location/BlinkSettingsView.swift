@@ -10,9 +10,11 @@ struct BlinkSettingsView: View {
     @State private var importError: String?
     @AppStorage(CellularDataSwitch.modeKey) private var cellularMode = "manual"
 
+    /// When embedded in a parent NavigationStack, suppress the local NavigationStack and toolbar.
+    var embedded = false
+
     var body: some View {
-        NavigationStack {
-            List {
+        let content = List {
                 Section {
                     if let feedback = model.checkFeedback {
                         HStack(alignment: .top, spacing: 8) {
@@ -135,8 +137,10 @@ struct BlinkSettingsView: View {
             .navigationTitle("设置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
+                if !embedded {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("完成") { dismiss() }
+                    }
                 }
             }
             .sheet(isPresented: $importing) {
@@ -166,6 +170,11 @@ struct BlinkSettingsView: View {
             } message: {
                 Text("删除后需要重新配对才能继续使用。")
             }
+
+        if embedded {
+            content
+        } else {
+            NavigationStack { content }
         }
     }
 

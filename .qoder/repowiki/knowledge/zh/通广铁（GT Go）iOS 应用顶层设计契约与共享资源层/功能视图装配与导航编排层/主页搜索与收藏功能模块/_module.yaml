@@ -1,0 +1,24 @@
+schema_version: 1
+module_path: file_features/home_search_favorites
+title: 主页搜索与收藏功能模块
+scope:
+    - GTGo/Features/Home/
+    - GTGo/Features/Search/
+    - GTGo/Features/Favorites/
+source_files: []
+depends_on: []
+related_to:
+    - path: sandbox
+      reason: SearchView 调 model.search(keyword)，HomeView 调 model.shareLatestChat/shareLatestProcess，两者由 AppModel 委派给 FileService(access:) 扫描广铁通容器。
+kk_module_id: aee66eba-8ec5-49e2-adee-009beeb44ba1
+kk_ordinal: 1
+kk_cards:
+    architecture_design:
+        id: 86f958d1-1f9e-433c-9616-78104c313017
+        title: 主页搜索与收藏功能模块
+    coding_conventions:
+        id: 7b68555b-b14c-4e4d-ae95-66aeaa0558f7
+        title: 主页搜索与收藏功能模块
+    overview:
+        id: 0dccaf9e-cfda-460d-b4f9-feccfb23dffd
+        title: 主页搜索与收藏功能模块

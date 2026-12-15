@@ -103,7 +103,7 @@ struct SearchView: View {
                 resultList
             }
         }
-        .navigationTitle("应用内搜索")
+        .navigationTitle("广铁通搜索")
         .navigationBarTitleDisplayMode(.large)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: browseAll ? "在所有文件中过滤" : "搜索文件名")
         .toolbar {
