@@ -158,11 +158,30 @@ struct HCMWebViewPage: View {
         .padding(.top, 6)
     }
 
-    /// 唤起微信并复制真实外勤打卡链接（微信不开放外部直达网页接口，
-    /// dl/businessWebview 会被拒绝为 invalid_source）；应用内抽屉为同款页面的兜底。
+    /// 打卡跳微信：已配置服务号 __biz 时，经 mp.weixin.qq.com 通用链接直接打开
+    /// 「广小铁」服务号主页（在服务号菜单点「移动签到」进微信原生打卡）；
+    /// 未配置时复制打卡链接并唤起微信，提示粘贴打开；应用内抽屉始终兜底。
     private func openPunchInWeChat() {
         let target = HCMClient.host + Self.fieldworkPath
         UIPasteboard.general.string = target
+        let biz = UserDefaults.standard.string(forKey: "hcm.wechatBiz") ?? ""
+        if !biz.isEmpty,
+           let profile = URL(string: "https://mp.weixin.qq.com/mp/profile_ext?action=home&__biz=\(biz)&scene=110&platform=ios#wechat_redirect") {
+            UIApplication.shared.open(profile, options: [:]) { ok in
+                DispatchQueue.main.async {
+                    if ok {
+                        wechatHint = "已打开微信「广小铁」服务号：点菜单里的「移动签到」即可打卡。打卡链接也已复制，可在微信粘贴打开。"
+                    } else {
+                        self.openWeChatFallback()
+                    }
+                }
+            }
+            return
+        }
+        openWeChatFallback()
+    }
+
+    private func openWeChatFallback() {
         guard let wechat = URL(string: "weixin://"), UIApplication.shared.canOpenURL(wechat) else {
             wechatHint = "未安装微信，打卡链接已复制，可在微信中粘贴打开；也可点下方按钮在应用内打卡。"
             return
@@ -170,7 +189,7 @@ struct HCMWebViewPage: View {
         UIApplication.shared.open(wechat, options: [:]) { ok in
             DispatchQueue.main.async {
                 wechatHint = ok
-                    ? "已打开微信，打卡链接已复制：发送到任意聊天（如文件传输助手）后点击即可打开；也可点下方按钮在应用内打卡。"
+                    ? "已打开微信，打卡链接已复制：发送到任意聊天（如文件传输助手）后点击即可打开。到设置→人资设置→微信服务号 粘贴一篇公众号文章链接，可启用一键直达「广小铁」服务号。"
                     : "无法唤起微信，打卡链接已复制，可在微信中粘贴打开；也可点下方按钮在应用内打卡。"
             }
         }

@@ -1,6 +1,6 @@
 {
-  "version": "3.1.1-beta.83",
-  "build": 83,
-  "url": "https://cdn.gh-proxy.org/https://github.com/DavidDengHui/GTGo/releases/download/v3.1.1-beta.83/GTGo-beta-3.1.1-83.ipa",
-  "note": "修复微信跳转 invalid_source：改为复制打卡链接+唤起微信，弹窗一键转应用内打卡"
+  "version": "3.2.0-beta.84",
+  "build": 84,
+  "url": "https://cdn.gh-proxy.org/https://github.com/DavidDengHui/GTGo/releases/download/v3.2.0-beta.84/GTGo-beta-3.2.0-84.ipa",
+  "note": "微信服务号「广小铁」一键直达：人资设置粘贴公众号文章链接解析 __biz，打卡按钮直接跳转服务号主页"
 }
