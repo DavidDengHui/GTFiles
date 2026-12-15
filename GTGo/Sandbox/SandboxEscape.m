@@ -6,6 +6,7 @@
 //
 
 #import "SandboxEscape.h"
+#import "Hotdog.h"
 #import <dlfcn.h>
 #import <dirent.h>
 #import <errno.h>
@@ -826,24 +827,31 @@ static NSString *GTContainerFromLSStore(NSData *data, NSString *bundleID) {
 }
 
 - (BOOL)available {
-    return GTAppGroupIdentifier() != nil && GTWorseQuerySupportedOS();
+    if (GTAppGroupIdentifier() != nil && GTWorseQuerySupportedOS()) return YES;
+    return wq_hotdog_has_carrier();
 }
 
 - (NSString *)statusDescription {
-    NSString *group = GTAppGroupIdentifier();
-    if (!group) return @"缺少 App Group 授权，请使用支持 entitlements 的签名工具重新签名";
-    if (!GTWorseQuerySupportedOS()) {
-        char build[32] = {0};
-        size_t len = sizeof(build) - 1;
-        sysctlbyname("kern.osversion", build, &len, NULL, 0);
-        return [NSString stringWithFormat:@"当前系统（%s）不支持 worse_query", build];
+    BOOL worse = GTAppGroupIdentifier() != nil && GTWorseQuerySupportedOS();
+    if (worse) return @"沙箱逃逸已就绪 · worse_query";
+    char build[32] = {0};
+    size_t len = sizeof(build) - 1;
+    sysctlbyname("kern.osversion", build, &len, NULL, 0);
+    NSString *patchNote = GTWorseQuerySupportedOS() ? @"缺少 App Group 授权" :
+        [NSString stringWithFormat:@"当前系统（%s）已不支持 worse_query", build];
+    if (wq_hotdog_has_carrier()) {
+        return [NSString stringWithFormat:@"%@，使用 hotd0g：%@", patchNote, wq_hotdog_status()];
     }
-    return @"沙箱逃逸已就绪 · worse_query";
+    return [NSString stringWithFormat:@"%@；请在设置中选择 hotd0g 载体文件夹", patchNote];
 }
 
 - (NSString *)route {
-    if (!GTAppGroupIdentifier()) return @"none";
-    if (GTWorseQuerySupportedOS()) return @"worse_query";
+    NSString *pref = [NSUserDefaults.standardUserDefaults stringForKey:@"sandbox.accessRoute"];
+    BOOL worse = GTAppGroupIdentifier() != nil && GTWorseQuerySupportedOS();
+    if ([pref isEqualToString:@"hotdog"]) return @"hotd0g";
+    if ([pref isEqualToString:@"worseQuery"]) return worse ? @"worse_query" : @"none";
+    if (worse) return @"worse_query";
+    if (wq_hotdog_has_carrier()) return @"hotd0g";
     return @"none";
 }
 
@@ -859,12 +867,57 @@ static NSString *GTContainerFromLSStore(NSData *data, NSString *bundleID) {
     return text.length ? text : @"(日志为空)";
 }
 
+// hotd0g fallback: consume a hotd0g token for the path; keep the handle when
+// the target really opens afterwards. GPL-3.0-or-later (see Hotdog.h).
+static BOOL GTHotdogGrant(NSString *path) {
+    if (!wq_hotdog_supports(path)) return NO;
+    int64_t handle = wq_hotdog_token(path);
+    if (handle < 0) {
+        GTLog(@"hotdog: grant for %@ failed (%lld): %@", path, (long long)handle, wq_hotdog_status());
+        return NO;
+    }
+    if (GTIsDir(path)) return YES;
+    NSString *problem = wq_hotdog_identity_problem();
+    GTLog(@"hotdog: token consumed but %@ doesn't open (%@)", path, problem ?: @"no reason given");
+    if (_extRelease) _extRelease(handle);
+    return NO;
+}
+
 - (BOOL)grantAccess:(NSString *)path {
     if (GTIsDir(path)) return YES;
-    if (GTWorseQuerySupportedOS() && GTAppGroupIdentifier()) {
-        return GTWorseQueryGrant(path);
+    NSString *pref = [NSUserDefaults.standardUserDefaults stringForKey:@"sandbox.accessRoute"] ?: @"auto";
+    BOOL worse = GTWorseQuerySupportedOS() && GTAppGroupIdentifier() != nil;
+    BOOL preferHotdog = [pref isEqualToString:@"hotdog"];
+    if (!preferHotdog && worse) {
+        if (GTWorseQueryGrant(path)) return YES;
+        if ([pref isEqualToString:@"worseQuery"]) return NO;
     }
+    if (![pref isEqualToString:@"worseQuery"] && GTHotdogGrant(path)) return YES;
+    if (preferHotdog && worse) return GTWorseQueryGrant(path);
     return NO;
+}
+
+#pragma mark - hotd0g helpers
+
+- (NSString *)hotdogStatus { return wq_hotdog_status(); }
+- (BOOL)hotdogHasCarrier { return wq_hotdog_has_carrier(); }
+- (BOOL)hotdogAvailable { return wq_hotdog_available(); }
+- (NSString *)hotdogIdentityProblem { return wq_hotdog_identity_problem(); }
+- (BOOL)setHotdogCarrierURL:(NSURL *)url { return wq_hotdog_set_carrier_url(url); }
+- (void)resetHotdog { wq_hotdog_reset(); }
+
+- (NSInteger)probeHotdogServiceWithDetail:(NSString **)detail {
+    NSTimeInterval seconds = 0;
+    NSString *text = nil;
+    WQHotdogServiceState state = wq_hotdog_probe_service(&seconds, &text);
+    if (detail) *detail = text;
+    switch (state) {
+        case WQHotdogServiceAnswering: return 0;
+        case WQHotdogServiceNotRunning: return 1;
+        case WQHotdogServiceNotAnswering: return 2;
+        case WQHotdogServiceRefusing: return 3;
+        default: return 4;
+    }
 }
 
 - (NSString *)findContainerForBundleID:(NSString *)bundleID {

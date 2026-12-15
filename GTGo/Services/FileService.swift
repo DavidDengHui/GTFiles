@@ -894,6 +894,85 @@ struct FileService: Sendable {
         return url
     }
 
+    func duplicate(_ url: URL) throws -> URL {
+        access.open()
+        defer { access.close() }
+        let directory = url.deletingLastPathComponent()
+        let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
+        let base = (url.lastPathComponent as NSString).deletingPathExtension
+        let ext = (url.lastPathComponent as NSString).pathExtension
+        let suffix = isDirectory ? "副本" : "副本"
+        var candidate = ext.isEmpty ? "\(base) \(suffix)" : "\(base) \(suffix).\(ext)"
+        var index = 2
+        while fileManager.fileExists(atPath: directory.appendingPathComponent(candidate).path) {
+            candidate = ext.isEmpty ? "\(base) \(suffix) \(index)" : "\(base) \(suffix) \(index).\(ext)"
+            index += 1
+        }
+        let destination = directory.appendingPathComponent(candidate)
+        try fileManager.copyItem(at: url, to: destination)
+        return destination
+    }
+
+    private func ensureDestination(_ url: URL, inside directory: URL, isFolder: Bool) throws {
+        let target = directory.standardizedFileURL.path
+        let source = url.standardizedFileURL.path
+        if isFolder && (target == source || target.hasPrefix(source + "/")) {
+            throw GTError.copyIntoSelf
+        }
+        if target == url.deletingLastPathComponent().standardizedFileURL.path {
+            // Same directory: still allowed, gets a unique name.
+        }
+    }
+
+    /// Copy（保留原名，冲突自动改名）到一个文件夹。
+    @discardableResult
+    func copy(_ url: URL, to directory: URL) throws -> URL {
+        access.open()
+        defer { access.close() }
+        let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
+        try ensureDestination(url, inside: directory, isFolder: isDirectory)
+        let name = uniqueName(url.lastPathComponent, in: directory)
+        let destination = directory.appendingPathComponent(name)
+        try fileManager.copyItem(at: url, to: destination)
+        return destination
+    }
+
+    /// Move 到一个文件夹（把整个文件夹/文件移动过去）。
+    @discardableResult
+    func move(_ url: URL, to directory: URL) throws -> URL {
+        access.open()
+        defer { access.close() }
+        let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
+        try ensureDestination(url, inside: directory, isFolder: isDirectory)
+        var destination = directory.appendingPathComponent(url.lastPathComponent)
+        if fileManager.fileExists(atPath: destination.path) {
+            destination = directory.appendingPathComponent(uniqueName(url.lastPathComponent, in: directory))
+        }
+        try fileManager.moveItem(at: url, to: destination)
+        return destination
+    }
+
+    /// 解压 ZIP 到其所在目录下的同名文件夹（自动去重），返回解压出的文件夹。
+    @discardableResult
+    func extractZip(_ url: URL) throws -> URL {
+        access.open()
+        defer { access.close() }
+        let data = try Data(contentsOf: url, options: [.mappedIfSafe])
+        let entries = try ZipReader.entries(in: data)
+        let base = (url.lastPathComponent as NSString).deletingPathExtension
+        let directory = url.deletingLastPathComponent()
+        let folderName = uniqueName(base.isEmpty ? "解压" : base, in: directory)
+        let destination = directory.appendingPathComponent(folderName, isDirectory: true)
+        try fileManager.createDirectory(at: destination, withIntermediateDirectories: true)
+        do {
+            try ZipReader.extract(data: data, entries: entries, to: destination)
+        } catch {
+            try? fileManager.removeItem(at: destination)
+            throw error
+        }
+        return destination
+    }
+
     func rename(_ url: URL, to name: String) throws -> URL {
         access.open()
         defer { access.close() }

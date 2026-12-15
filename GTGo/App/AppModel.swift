@@ -734,6 +734,71 @@ final class AppModel: ObservableObject {
         }
     }
 
+    func duplicate(_ entry: FileEntry) async -> Bool {
+        guard let access else { return false }
+        let service = FileService(access: access)
+        do {
+            try await perform("正在创建副本…") {
+                try service.duplicate(entry.url)
+            }
+            dataVersion += 1
+            return true
+        } catch {
+            presentError(error)
+            return false
+        }
+    }
+
+    func copy(_ entry: FileEntry, to directory: URL) async -> Bool {
+        guard let access else { return false }
+        let service = FileService(access: access)
+        do {
+            try await perform("正在复制…") {
+                try service.copy(entry.url, to: directory)
+            }
+            dataVersion += 1
+            return true
+        } catch {
+            presentError(error)
+            return false
+        }
+    }
+
+    func move(_ entry: FileEntry, to directory: URL) async -> Bool {
+        guard let access, let documentsURL else { return false }
+        let service = FileService(access: access)
+        do {
+            let destination = try await perform("正在移动…") {
+                try service.move(entry.url, to: directory)
+            }
+            favorites.rename(
+                from: Format.relativePath(entry.url, from: documentsURL),
+                to: Format.relativePath(destination, from: documentsURL),
+                name: destination.lastPathComponent
+            )
+            dataVersion += 1
+            return true
+        } catch {
+            presentError(error)
+            return false
+        }
+    }
+
+    func extractZip(_ entry: FileEntry) async -> Bool {
+        guard let access else { return false }
+        let service = FileService(access: access)
+        do {
+            try await perform("正在解压…") {
+                try service.extractZip(entry.url)
+            }
+            dataVersion += 1
+            return true
+        } catch {
+            presentError(error)
+            return false
+        }
+    }
+
     // MARK: - Favorites
 
     func isFavorite(_ entry: FileEntry) -> Bool {

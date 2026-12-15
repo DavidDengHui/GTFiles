@@ -11,6 +11,7 @@ enum GTError: LocalizedError {
     case renameConflict(String)
     case invalidName
     case bookmarkFailed
+    case copyIntoSelf
 
     var errorDescription: String? {
         switch self {
@@ -34,6 +35,8 @@ enum GTError: LocalizedError {
             return "名称无效。"
         case .bookmarkFailed:
             return "无法保存文件夹授权，请重试。"
+        case .copyIntoSelf:
+            return "不能把文件夹复制或移动到它自己的内部。"
         }
     }
 }

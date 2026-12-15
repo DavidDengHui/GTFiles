@@ -35,6 +35,24 @@ NS_ASSUME_NONNULL_BEGIN
 /// Progress line of the running container search, for the UI.
 @property (atomic, readonly, copy, nullable) NSString *progressText;
 
+#pragma mark - hotd0g (second access route)
+
+/// Last hotd0g diagnostic ("not probed yet" until the first attempt).
+@property (nonatomic, readonly, copy) NSString *hotdogStatus;
+/// Whether a FileProvider carrier bookmark is saved or discoverable.
+@property (nonatomic, readonly) BOOL hotdogHasCarrier;
+/// Whether the Siri Shortcuts service answered at least once this run.
+@property (nonatomic, readonly) BOOL hotdogAvailable;
+/// The signature-identity problem the Shortcuts service reported, if any.
+@property (nonatomic, readonly, copy, nullable) NSString *hotdogIdentityProblem;
+/// Save a carrier folder picked by the user (a folder under 我的 iPhone).
+- (BOOL)setHotdogCarrierURL:(nonnull NSURL *)url;
+/// Forget connection/carrier caches; next grant connects again.
+- (void)resetHotdog;
+/// One harmless round trip to the service; returns 0 answering, 1 not
+/// running, 2 not answering, 3 refusing, 4 unknown. \c detail gets the error.
+- (NSInteger)probeHotdogServiceWithDetail:(NSString *_Nullable *_Nullable)detail;
+
 @end
 
 NS_ASSUME_NONNULL_END

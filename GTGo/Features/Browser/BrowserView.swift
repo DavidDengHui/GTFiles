@@ -21,6 +21,8 @@ struct BrowserView: View {
     @State private var showRename = false
     @State private var deleteTarget: FileEntry?
     @State private var showDeleteConfirm = false
+    @State private var destinationTarget: FileEntry?
+    @State private var destinationAction: DestinationAction?
 
     var body: some View {
         Group {
@@ -122,6 +124,22 @@ struct BrowserView: View {
             Button("取消", role: .cancel) {}
         } message: {
             Text("删除后无法恢复。")
+        }
+        .sheet(item: $destinationAction) { action in
+            if let target = destinationTarget {
+                DestinationPickerView(start: url, actionTitle: action.title) { folder in
+                    let entry = target
+                    Task {
+                        var moved = false
+                        switch action {
+                        case .copy: moved = await model.copy(entry, to: folder)
+                        case .move: moved = await model.move(entry, to: folder)
+                        }
+                        if moved { await load() }
+                    }
+                    destinationAction = nil
+                }
+            }
         }
     }
 
@@ -314,6 +332,42 @@ struct BrowserView: View {
             Label("重命名", systemImage: "pencil")
         }
 
+        Button {
+            Task {
+                if await model.duplicate(entry) {
+                    await load()
+                }
+            }
+        } label: {
+            Label("创建副本", systemImage: "plus.square.on.square")
+        }
+
+        Button {
+            destinationTarget = entry
+            destinationAction = .copy
+        } label: {
+            Label("复制到…", systemImage: "doc.on.doc")
+        }
+
+        Button {
+            destinationTarget = entry
+            destinationAction = .move
+        } label: {
+            Label("移动到…", systemImage: "folder.badge.gearshape")
+        }
+
+        if entry.pathExtension == "zip" {
+            Button {
+                Task {
+                    if await model.extractZip(entry) {
+                        await load()
+                    }
+                }
+            } label: {
+                Label("解压到此处", systemImage: "doc.zipper")
+            }
+        }
+
         Divider()
 
         Button(role: .destructive) {
@@ -462,4 +516,11 @@ private enum SortKey: String, CaseIterable, Identifiable {
         case .kind: return "square.grid.2x2"
         }
     }
+}
+
+private enum DestinationAction: String, Identifiable {
+    case copy
+    case move
+    var id: String { rawValue }
+    var title: String { self == .copy ? "复制" : "移动" }
 }
