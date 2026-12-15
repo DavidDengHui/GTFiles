@@ -66,6 +66,54 @@ struct OpenFavoritesIntent: AppIntent {
     }
 }
 
+struct SearchFilesIntent: AppIntent {
+    static var title: LocalizedStringResource = "广铁通搜索关键词"
+    static var description = IntentDescription("传入关键词，打开 App 并直接开始搜索文件。")
+    static var openAppWhenRun: Bool = true
+
+    @Parameter(title: "关键词")
+    var query: String
+
+    init() {}
+
+    init(query: String) {
+        self.query = query
+    }
+
+    func perform() async throws -> some IntentResult {
+        await AppRouter.shared.enqueue(.searchQuery(query))
+        return .result()
+    }
+}
+
+struct StartLocationSimulationIntent: AppIntent {
+    static var title: LocalizedStringResource = "位置模拟（经纬度）"
+    static var description = IntentDescription("传入经纬度，打开 App 并立即开始位置模拟。")
+    static var openAppWhenRun: Bool = true
+
+    @Parameter(title: "纬度", description: "例如 23.1291")
+    var latitude: Double
+
+    @Parameter(title: "经度", description: "例如 113.2644")
+    var longitude: Double
+
+    @Parameter(title: "地点名称")
+    var name: String?
+
+    init() {}
+
+    init(latitude: Double, longitude: Double, name: String? = nil) {
+        self.latitude = latitude
+        self.longitude = longitude
+        self.name = name
+    }
+
+    func perform() async throws -> some IntentResult {
+        await AppRouter.shared.enqueue(.simulateLocation(latitude: latitude, longitude: longitude, name: name))
+        return .result()
+    }
+}
+
 struct GTGoShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
@@ -121,6 +169,24 @@ struct GTGoShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "我的收藏",
             systemImageName: "star.fill"
+        )
+        AppShortcut(
+            intent: SearchFilesIntent(),
+            phrases: [
+                "用\(.applicationName)搜索关键词",
+                "用\(.applicationName)查文件关键词",
+            ],
+            shortTitle: "搜索关键词",
+            systemImageName: "magnifyingglass"
+        )
+        AppShortcut(
+            intent: StartLocationSimulationIntent(),
+            phrases: [
+                "用\(.applicationName)模拟位置",
+                "用\(.applicationName)传送到坐标",
+            ],
+            shortTitle: "位置模拟",
+            systemImageName: "location.fill"
         )
     }
 }

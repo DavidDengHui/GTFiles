@@ -28,48 +28,10 @@ struct RootView: View {
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            if AppTab.files.isEnabled() {
-                NavigationStack(path: $router.path) {
-                    HomeView()
-                        .navigationDestination(for: Route.self) { route in
-                            switch route {
-                            case .browser(let url): BrowserView(url: url)
-                            case .search: SearchView()
-                            case .favorites: FavoritesView()
-                            case .attachments(let kind): AllAttachmentsView(kind: kind)
-                            case .imageGallery: ImageGalleryView()
-                            case .storage: StorageOverviewView()
-                            case .accounts: AccountFilesView()
-                            case .settings: SettingsView()
-                            }
-                        }
-                }
-                .tabItem { Label("文件", systemImage: "folder") }
-                .tag(0)
-            }
-
-            if AppTab.attendance.isEnabled() {
-                NavigationStack { AttendanceView() }
-                .tabItem { Label("考勤", systemImage: "calendar") }
-                .tag(1)
-            }
-
-            if AppTab.web.isEnabled() {
-                NavigationStack { HCMWebViewPage() }
-                .tabItem { Label("人资", systemImage: "safari") }
-                .tag(2)
-            }
-
-            if AppTab.location.isEnabled() {
-                NavigationStack {
-                    MapScreen()
-                        .environmentObject(blinkModel)
-                        .onChange(of: scenePhase) { phase in
-                            if phase == .active { blinkModel.refresh() }
-                        }
-                }
-                .tabItem { Label("位置", systemImage: "location") }
-                .tag(3)
+            ForEach(TabFeatureFlags.enabledOrderedTabs) { tab in
+                tabContent(tab)
+                    .tabItem { Label(tab.title, systemImage: tab.symbol) }
+                    .tag(tab.tag)
             }
 
             NavigationStack {
@@ -77,6 +39,12 @@ struct RootView: View {
             }
             .tabItem { Label("设置", systemImage: "gearshape") }
             .tag(TabFeatureFlags.settingsTabTag)
+        }
+        .id(router.relaunchToken)
+        .onChange(of: router.relaunchToken) { _, _ in
+            selectedTab = TabFeatureFlags.firstEnabledTag
+            router.path = []
+            ShortcutMenuStore.apply()
         }
         .onChange(of: selectedTab) { _, _ in
             ensureValidTab()
@@ -100,9 +68,6 @@ struct RootView: View {
         }
         .sheet(isPresented: $router.showAccessSetup) {
             AccessSetupView()
-        }
-        .sheet(isPresented: $router.showSettings) {
-            SettingsView()
         }
         .alert(item: $model.alert) { payload in
             if let actionTitle = payload.actionTitle, let action = payload.action {
@@ -150,31 +115,64 @@ struct RootView: View {
             }
         }
         .onOpenURL { url in
+            router.handleExternalURL(url)
+        }
+        .onChange(of: router.externalURL) { _, newValue in
+            guard let url = newValue else { return }
+            router.externalURL = nil
             handleOpenURL(url)
         }
     }
 
-    private func ensureValidTab() {
-        // If we land on a disabled feature tab, jump to the first enabled one.
-        if selectedTab >= 0 && selectedTab < AppTab.allCases.count {
-            let tab = AppTab.allCases[selectedTab]
-            if !tab.isEnabled() {
-                selectedTab = TabFeatureFlags.firstEnabledTag
+    @ViewBuilder
+    private func tabContent(_ tab: AppTab) -> some View {
+        switch tab {
+        case .files:
+            NavigationStack(path: $router.path) {
+                HomeView()
+                    .navigationDestination(for: Route.self) { route in
+                        switch route {
+                        case .browser(let url): BrowserView(url: url)
+                        case .search: SearchView()
+                        case .favorites: FavoritesView()
+                        case .attachments(let kind): AllAttachmentsView(kind: kind)
+                        case .imageGallery: ImageGalleryView()
+                        case .storage: StorageOverviewView()
+                        case .accounts: AccountFilesView()
+                        case .settings: FileSettingsView()
+                        }
+                    }
+            }
+        case .attendance:
+            HCMWebViewPage()
+        case .location:
+            NavigationStack {
+                MapScreen()
+                    .environmentObject(blinkModel)
+                    .onChange(of: scenePhase) { phase in
+                        if phase == .active { blinkModel.refresh() }
+                    }
             }
         }
     }
 
-    private func switchToTab(_ tag: Int) {
-        let tab = AppTab.allCases.first { $0.tag == tag }
-        if let tab, tab.isEnabled() {
-            selectedTab = tag
+    private func ensureValidTab() {
+        if selectedTab == TabFeatureFlags.settingsTabTag { return }
+        if !TabFeatureFlags.isEnabled(tag: selectedTab) {
+            selectedTab = TabFeatureFlags.firstEnabledTag
+        }
+    }
+
+    private func switchToTab(_ tab: AppTab) {
+        if tab.isEnabled() {
+            selectedTab = tab.tag
         }
     }
 
     private func handleOpenURL(_ url: URL) {
         let scheme = url.scheme?.lowercased()
         if scheme == "blink" {
-            switchToTab(3)
+            switchToTab(.location)
             blinkModel.handleOpenURL(url)
             return
         }
@@ -182,28 +180,26 @@ struct RootView: View {
         let action = (url.host ?? url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))).lowercased()
         switch action {
         case "latestchat":
-            switchToTab(0); router.path = []; model.shareLatestChat()
+            switchToTab(.files); router.path = []; model.shareLatestChat()
         case "latestprocess":
-            switchToTab(0); router.path = []; model.shareLatestProcess()
+            switchToTab(.files); router.path = []; model.shareLatestProcess()
         case "latestchatimage":
-            switchToTab(0); router.path = []; model.previewLatestChatImage()
+            switchToTab(.files); router.path = []; model.previewLatestChatImage()
         case "search":
-            switchToTab(0); router.path = [.search]
+            switchToTab(.files); router.path = [.search]
         case "favorites":
-            switchToTab(0); router.path = [.favorites]
+            switchToTab(.files); router.path = [.favorites]
         case "browse":
-            switchToTab(0); openBrowse()
-        case "attendance":
-            switchToTab(1)
-        case "web":
-            switchToTab(2)
+            switchToTab(.files); openBrowse()
+        case "attendance", "web":
+            switchToTab(.attendance)
         case "punch":
-            switchToTab(2)
+            switchToTab(.attendance)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                 NotificationCenter.default.post(name: .hcmOpenPunchSheet, object: nil)
             }
         case "location", "cellular":
-            switchToTab(3)
+            switchToTab(.location)
             blinkModel.handleOpenURL(url)
         default:
             break
@@ -221,23 +217,41 @@ struct RootView: View {
     private func consumePending() {
         guard let action = router.pending, model.isResolved else { return }
         router.pending = nil
-        switchToTab(0)
         switch action {
         case .latestChat:
+            switchToTab(.files)
             router.path = []
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { model.shareLatestChat() }
         case .latestProcess:
+            switchToTab(.files)
             router.path = []
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { model.shareLatestProcess() }
         case .latestChatImage:
+            switchToTab(.files)
             router.path = []
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { model.previewLatestChatImage() }
         case .search:
+            switchToTab(.files)
             router.path = [.search]
         case .favorites:
+            switchToTab(.files)
             router.path = [.favorites]
         case .browse:
+            switchToTab(.files)
             openBrowse()
+        case .searchQuery(let query):
+            switchToTab(.files)
+            router.pendingSearchQuery = query
+            router.path = [.search]
+        case .simulateLocation(let latitude, let longitude, let name):
+            switchToTab(.location)
+            let coordinate = Coordinate(latitude: latitude, longitude: longitude)
+            guard coordinate.isValid else { return }
+            blinkModel.select(coordinate, name: name)
+            // 等标签切换与地图更新后再开始下发，避免被视图重建打断。
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                blinkModel.apply()
+            }
         }
     }
 
@@ -270,10 +284,8 @@ struct RootView: View {
                 if let resource = model.resourceURL { model.showInfo(forURL: resource) }
             case "latestChat": model.shareLatestChat()
             case "latestChatImage": model.previewLatestChatImage()
-            case "attendance", "hcmCalendar", "hcmSign", "hcmFieldwork", "hcmPunch", "hcmPassword", "hcmUnusual", "hcmConfirm", "hcmLeave", "hcmTrip", "hcmAccount", "hcmHistory", "hcmMessage":
-                selectedTab = 1
-            case "hcmWeb": selectedTab = 2
-            case "blinkLocation": selectedTab = 3
+            case "attendance", "hcmWeb": selectedTab = AppTab.attendance.tag
+            case "blinkLocation": selectedTab = AppTab.location.tag
             default: break
             }
         }

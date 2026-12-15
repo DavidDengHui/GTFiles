@@ -7,8 +7,6 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
     case search
     case favorites
     case browse
-    case attendance
-    case calendar
     case web
     case punch
     case location
@@ -23,9 +21,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .search: return "广铁通搜索"
         case .favorites: return "我的收藏"
         case .browse: return "浏览目录"
-        case .attendance: return "考勤主页"
-        case .calendar: return "考勤日历"
-        case .web: return "人资"
+        case .web: return "考勤"
         case .punch: return "打卡"
         case .location: return "位置模拟"
         }
@@ -39,10 +35,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .search: return "magnifyingglass"
         case .favorites: return "star.fill"
         case .browse: return "folder"
-        case .attendance: return "calendar"
-        case .calendar: return "calendar.badge.clock"
-        case .web: return "safari"
-        case .punch: return "clock.badge.checkmark"
+        case .web: return "calendar"
+        case .punch: return "touchid"
         case .location: return "location"
         }
     }
@@ -51,8 +45,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         switch self {
         case .latestChat, .latestProcess, .latestChatImage, .browse: return .files
         case .search, .favorites: return .files
-        case .attendance, .calendar: return .attendance
-        case .web, .punch: return .web
+        case .web, .punch: return .attendance
         case .location: return .location
         }
     }
@@ -74,7 +67,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .search: return .search
         case .favorites: return .favorites
         case .browse: return .browse
-        case .attendance, .calendar, .web, .punch, .location: return nil
+        case .web, .punch, .location: return nil
         }
     }
 
@@ -121,87 +114,85 @@ enum ShortcutMenuStore {
 }
 
 struct ShortcutMenuSettingsView: View {
-    @State private var orderedActions: [ShortcutAction] = ShortcutMenuStore.enabledActions
+    @State private var rows: [ShortcutAction] = Self.makeRows()
+    @State private var selectedCount: Int = ShortcutMenuStore.enabledActions.count
     @State private var showMaxHint = false
+    @State private var dragging: ShortcutAction?
 
     private let maxCount = 4
 
-    private var unselectedActions: [ShortcutAction] {
-        ShortcutAction.allCases.filter { !orderedActions.contains($0) }
+    private static func makeRows() -> [ShortcutAction] {
+        let selected = ShortcutMenuStore.enabledActions
+        return selected + ShortcutAction.allCases.filter { !selected.contains($0) }
     }
+
+    private var selectedActions: [ShortcutAction] { Array(rows.prefix(selectedCount)) }
+    private var availableActions: [ShortcutAction] { Array(rows.dropFirst(selectedCount)) }
 
     var body: some View {
         List {
-            if !orderedActions.isEmpty {
-                Section {
-                    ForEach(orderedActions) { action in
-                        HStack(spacing: 12) {
-                            Image(systemName: action.symbol)
-                                .frame(width: 24)
-                                .foregroundStyle(Theme.accent)
-                            Text(action.title)
-                            Spacer()
-                            Image(systemName: "line.3.horizontal")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+            Section {
+                ForEach(selectedActions) { action in
+                    row(action, isSelected: true)
+                        .onDrag {
+                            dragging = action
+                            return NSItemProvider(object: action.rawValue as NSString)
                         }
-                        .contentShape(Rectangle())
-                    }
-                    .onMove { source, destination in
-                        orderedActions.move(fromOffsets: source, toOffset: destination)
-                        ShortcutMenuStore.enabledActions = orderedActions
-                    }
-                    .onDelete { offsets in
-                        orderedActions.remove(atOffsets: offsets)
-                        ShortcutMenuStore.enabledActions = orderedActions
-                    }
-                } header: {
-                    Text("已添加（拖拽排序，最多 \(maxCount) 个）")
+                        .onDrop(of: [.text], delegate: ShortcutDropDelegate(
+                            target: action,
+                            source: $dragging,
+                            moveWithinSelected: { source, target in
+                                moveWithinSelected(source, before: target)
+                            },
+                            dropAcross: { source, target in
+                                dropAcrossRegions(source: source, onto: target)
+                            }
+                        ))
                 }
+            } header: {
+                Text("已添加（拖拽排序，最多 \(maxCount) 个）")
+            } footer: {
+                Text("点按 − 移除；拖动可调整顺序，也可拖到下方「可选操作」移出菜单。")
             }
 
             Section {
-                if orderedActions.isEmpty {
-                    HStack {
-                        Spacer()
-                        Text("未选择任何快捷操作")
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                    }
-                }
-                ForEach(unselectedActions) { action in
-                    let disabled = action.isDisabledByFeatureFlag()
-                    HStack(spacing: 12) {
-                        Image(systemName: action.symbol)
-                            .frame(width: 24)
-                            .foregroundStyle(disabled ? .secondary : Theme.accent)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(action.title)
-                            if disabled, let tab = action.requiredTab {
-                                Text("需要启用「\(tab.title)」功能")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
+                if availableActions.isEmpty {
+                    Button {
+                        // no-op: all actions already in the menu
+                    } label: {
+                        HStack {
+                            Spacer()
+                            Text("全部快捷操作均已添加")
+                                .foregroundStyle(.secondary)
+                            Spacer()
                         }
-                        Spacer()
-                        Image(systemName: "plus.circle")
-                            .font(.body)
-                            .foregroundStyle(disabled ? .secondary : Theme.accent)
                     }
-                    .contentShape(Rectangle())
-                    .opacity(disabled ? 0.5 : 1)
-                    .onTapGesture { add(action, disabled: disabled) }
+                    .disabled(true)
+                }
+                ForEach(availableActions) { action in
+                    row(action, isSelected: false)
+                        .onDrag {
+                            dragging = action
+                            return NSItemProvider(object: action.rawValue as NSString)
+                        }
+                        .onDrop(of: [.text], delegate: ShortcutDropDelegate(
+                            target: action,
+                            source: $dragging,
+                            moveWithinSelected: { _, _ in },
+                            dropAcross: { source, target in
+                                dropAcrossRegions(source: source, onto: target)
+                            }
+                        ))
                 }
             } header: {
                 Text("可选操作")
             } footer: {
-                Text("点按 + 添加到菜单。长按主屏幕图标即可快速操作。未启用的功能无法加入。")
+                Text("点按 + 添加到菜单，也可拖到上方「已添加」任一位置。未启用的功能无法加入。")
             }
         }
         .listStyle(.insetGrouped)
         .navigationTitle("应用快捷菜单")
         .navigationBarTitleDisplayMode(.inline)
-        .environment(\.editMode, .constant(.active))
         .alert("最多添加 \(maxCount) 个", isPresented: $showMaxHint) {
             Button("好", role: .cancel) {}
         } message: {
@@ -209,15 +200,150 @@ struct ShortcutMenuSettingsView: View {
         }
     }
 
+    private func row(_ action: ShortcutAction, isSelected: Bool) -> some View {
+        let disabled = !isSelected && action.isDisabledByFeatureFlag()
+        return HStack(spacing: 12) {
+            Button {
+                if isSelected {
+                    remove(action)
+                } else {
+                    add(action, disabled: disabled)
+                }
+            } label: {
+                Image(systemName: isSelected ? "minus.circle.fill" : "plus.circle.fill")
+                    .font(.system(size: 22))
+                    .foregroundStyle(isSelected ? Color.red : (disabled ? Color.secondary : Theme.accent))
+            }
+            .buttonStyle(.borderless)
+            .disabled(disabled)
+            .accessibilityLabel(isSelected ? "移除\(action.title)" : "添加\(action.title)")
+
+            Image(systemName: action.symbol)
+                .frame(width: 24)
+                .foregroundStyle(disabled ? .secondary : Theme.accent)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(action.title)
+                    .foregroundStyle(disabled ? .secondary : .primary)
+                if disabled, let tab = action.requiredTab {
+                    Text("需要启用「\(tab.title)」功能")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Spacer()
+
+            Image(systemName: "line.3.horizontal")
+                .font(.system(size: 14))
+                .foregroundStyle(.secondary)
+        }
+        .contentShape(Rectangle())
+        .opacity(disabled ? 0.55 : 1)
+    }
+
+    // MARK: - 增删
+
     private func add(_ action: ShortcutAction, disabled: Bool) {
         guard !disabled else { return }
-        if orderedActions.count >= maxCount {
+        if selectedCount >= maxCount {
             showMaxHint = true
             return
         }
-        if !orderedActions.contains(action) {
-            orderedActions.append(action)
-            ShortcutMenuStore.enabledActions = orderedActions
+        guard let idx = rows.firstIndex(of: action), idx >= selectedCount else { return }
+        withAnimation(.snappy(duration: 0.25)) {
+            rows.remove(at: idx)
+            rows.insert(action, at: selectedCount)
+            selectedCount += 1
         }
+        persist()
+    }
+
+    private func remove(_ action: ShortcutAction) {
+        guard let idx = rows.firstIndex(of: action), idx < selectedCount else { return }
+        withAnimation(.snappy(duration: 0.25)) {
+            rows.remove(at: idx)
+            rows.append(action)
+            selectedCount -= 1
+        }
+        persist()
+    }
+
+    // MARK: - 拖拽
+
+    /// 已添加区内实时重排。
+    private func moveWithinSelected(_ source: ShortcutAction, before target: ShortcutAction) {
+        guard source != target,
+              let from = rows.firstIndex(of: source),
+              let toRow = rows.firstIndex(of: target),
+              from < selectedCount, toRow < selectedCount else { return }
+        withAnimation(.snappy(duration: 0.2)) {
+            let item = rows.remove(at: from)
+            let dest = from < toRow ? toRow - 1 : toRow
+            rows.insert(item, at: dest)
+        }
+        persist()
+    }
+
+    /// 跨区拖放：可选 → 已添加（插入到目标位置），已添加 → 可选（移出菜单）。
+    private func dropAcrossRegions(source: ShortcutAction, onto target: ShortcutAction) {
+        guard source != target,
+              let from = rows.firstIndex(of: source),
+              let targetIdx = rows.firstIndex(of: target) else { return }
+        let sourceSelected = from < selectedCount
+        let targetSelected = targetIdx < selectedCount
+        guard sourceSelected != targetSelected else { return }
+
+        if !sourceSelected {
+            // 可选 → 已添加
+            if selectedCount >= maxCount {
+                showMaxHint = true
+                return
+            }
+            withAnimation(.snappy(duration: 0.25)) {
+                rows.remove(at: from)
+                let insertAt = min(targetIdx, selectedCount)
+                rows.insert(source, at: insertAt)
+                selectedCount += 1
+            }
+        } else {
+            // 已添加 → 可选
+            withAnimation(.snappy(duration: 0.25)) {
+                rows.remove(at: from)
+                let adjustedTarget = from < targetIdx ? targetIdx - 1 : targetIdx
+                let insertAt = max(adjustedTarget, selectedCount - 1)
+                rows.insert(source, at: min(insertAt, rows.count))
+                selectedCount -= 1
+            }
+        }
+        persist()
+    }
+
+    private func persist() {
+        ShortcutMenuStore.enabledActions = selectedActions
+    }
+}
+
+/// 行级拖放代理：同区实时重排，跨区在松手时移动。
+private struct ShortcutDropDelegate: DropDelegate {
+    let target: ShortcutAction
+    @Binding var source: ShortcutAction?
+    let moveWithinSelected: (ShortcutAction, ShortcutAction) -> Void
+    let dropAcross: (ShortcutAction, ShortcutAction) -> Void
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+
+    func dropEntered(info: DropInfo) {
+        guard let source, source != target else { return }
+        moveWithinSelected(source, target)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        defer { source = nil }
+        guard let source, source != target else { return true }
+        dropAcross(source, target)
+        return true
     }
 }

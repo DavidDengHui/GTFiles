@@ -24,6 +24,8 @@ enum PendingAction: Equatable {
     case search
     case favorites
     case browse
+    case searchQuery(String)
+    case simulateLocation(latitude: Double, longitude: Double, name: String?)
 }
 
 @MainActor
@@ -34,7 +36,19 @@ final class AppRouter: ObservableObject {
     @Published var showAccessSetup = false
     @Published var showSettings = false
     @Published var pending: PendingAction?
+    @Published var pendingSearchQuery: String?
+    @Published var externalURL: URL?
     @Published var navigateToSettingsTab = false
+    private var lastExternal: (url: URL, at: Date)?
+
+    /// Deep-link 入口（onOpenURL 与 SceneDelegate 双通道共用），1.5 秒内同 URL 去重。
+    func handleExternalURL(_ url: URL) {
+        let now = Date()
+        if let last = lastExternal, last.url == url, now.timeIntervalSince(last.at) < 1.5 { return }
+        lastExternal = (url, now)
+        externalURL = url
+    }
+    @Published var relaunchToken = 0
 
     func enqueue(_ action: PendingAction) {
         pending = action
@@ -42,5 +56,11 @@ final class AppRouter: ObservableObject {
 
     func goToSettingsTab() {
         navigateToSettingsTab = true
+    }
+
+    /// Soft relaunch: rebuilds the entire tab tree in place (no process kill,
+    /// works inside LiveContainer where exit(0) would kill the host).
+    func relaunch() {
+        relaunchToken += 1
     }
 }

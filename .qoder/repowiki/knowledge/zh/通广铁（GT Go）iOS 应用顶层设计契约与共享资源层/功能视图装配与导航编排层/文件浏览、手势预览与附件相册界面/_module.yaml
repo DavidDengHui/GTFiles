@@ -9,9 +9,7 @@ source_files: []
 depends_on: []
 related_to:
     - path: data_services
-      reason: BrowserView 持有 @StateObject DirectoryStatsStore，并在行内调用 stats.request(id:) 拉取目录统计。
-    - path: sandbox
-      reason: BrowserView 调 model.listEntries(at:)（AppModel 内部每次构造 FileService(access:)）枚举容器目录，并调用 model.share 走同一文件服务。
+      reason: BrowserView 以 @StateObject 创建 DirectoryStatsStore，并按 entry.id 调用 stats.request 懒加载目录统计。
 kk_module_id: 1f8441c0-21c5-4f51-b965-b7dea38d908b
 kk_cards:
     architecture_design:

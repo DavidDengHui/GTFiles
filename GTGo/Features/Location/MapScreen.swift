@@ -190,8 +190,12 @@ struct MapScreen: View {
         .padding(.bottom, 8)
     }
 
+    private var searchActive: Bool {
+        searchFocused || !query.isEmpty || isSearching || !results.isEmpty || searchMessage != nil
+    }
+
     private var topBar: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 15, weight: .semibold))
@@ -218,7 +222,7 @@ struct MapScreen: View {
                         searchMessage = nil
                     } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("清空搜索")
@@ -227,7 +231,33 @@ struct MapScreen: View {
             .padding(.horizontal, 14)
             .frame(height: 50)
             .blinkGlassCapsule(tint: .white.opacity(0.10), interactive: true)
+
+            if searchActive {
+                Button {
+                    cancelSearch()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .frame(width: 36, height: 36)
+                        .background(.ultraThinMaterial, in: Circle())
+                        .overlay(Circle().strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("取消搜索")
+                .transition(.scale.combined(with: .opacity))
+            }
         }
+        .animation(.snappy(duration: 0.28), value: searchActive)
+    }
+
+    private func cancelSearch() {
+        searchFocused = false
+        searchTask?.cancel()
+        isSearching = false
+        query = ""
+        results = []
+        searchMessage = nil
     }
 
     @ViewBuilder

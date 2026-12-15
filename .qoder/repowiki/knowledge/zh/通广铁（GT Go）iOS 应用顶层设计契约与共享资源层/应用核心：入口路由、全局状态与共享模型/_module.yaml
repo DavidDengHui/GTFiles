@@ -9,11 +9,11 @@ source_files: []
 depends_on: []
 related_to:
     - path: support
-      reason: AppDelegate 调用 CrashReporter.install()，support 的 GTIntents 又通过 AppRouter.shared.enqueue 触发 app_core 路由。
-    - path: data_services
-      reason: AppModel.init 中创建并持有 FavoritesStore，并把其 objectWillChange 转发为全局 objectWillChange。
+      reason: GTIntents 通过 AppRouter.shared.enqueue(.latestChat/.browse/.search/.favorites) 将 Siri 快捷指令接入应用路由。
+    - path: location_features
+      reason: GTGoApp/RootView 创建 @StateObject BlinkModel 注入 MapScreen，并在 scenePhase 变为 active 时调用 blinkModel.refresh()。
     - path: sandbox
-      reason: AppModel.bootstrap 调用 SandboxEscape.shared() 做沙箱逃逸检测，并以 FileAccess/FileService 作为 subsequent 文件访问入口。
+      reason: AppModel 调用 SandboxEscape.shared() 选择逃逸通道，并用 FileAccess/FileService(access:) 读写广铁通容器。
 kk_module_id: 04b2f4bc-374d-4d36-916a-b9c70a9c6ef3
 kk_cards:
     architecture_design:

@@ -134,7 +134,11 @@ struct SearchView: View {
             scheduleSearch(newValue)
         }
         .onAppear {
-            if !query.isEmpty || browseAll {
+            if let pending = router.pendingSearchQuery, !pending.isEmpty {
+                router.pendingSearchQuery = nil
+                query = pending
+                scheduleSearch(pending, immediate: true)
+            } else if !query.isEmpty || browseAll {
                 scheduleSearch(query, immediate: true)
             }
         }

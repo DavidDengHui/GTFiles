@@ -1,10 +1,10 @@
+import CoreLocation
 import SwiftUI
 import WebKit
 
-/// 网页版考勤（底部独立 Tab）：可见 WKWebView 直接打开原始 HCM 站点，复用
-/// 隐藏引擎写入的登录 Cookie（同一 WKWebsiteDataStore），用于在应用内直接
-/// 操作网站或排查页面侧问题。与隐藏引擎相互独立：这里翻页不影响 API 签名
-/// 上下文。
+/// 考勤 Web Tab：可见 WKWebView 直接打开原始 HCM 站点，与网页登录态共享
+/// .default() Cookie 存储。页面无系统导航栏，刷新与打卡按钮以悬浮玻璃圆钮
+/// 融合在网页上方。
 struct HCMWebViewPage: View {
     @State private var loadError: String?
     @State private var isLoading = false
@@ -17,11 +17,15 @@ struct HCMWebViewPage: View {
                 loadError: $loadError,
                 isLoading: $isLoading
             )
+            .ignoresSafeArea(.container, edges: .top)
+
+            floatingBar
+
             if isLoading {
                 ProgressView()
                     .padding(10)
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .padding(.top, 8)
+                    .padding(.top, 64)
             }
             if let loadError {
                 Text(loadError)
@@ -30,29 +34,10 @@ struct HCMWebViewPage: View {
                     .padding(8)
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .padding(8)
+                    .padding(.top, 56)
             }
         }
-        .navigationTitle("人资系统")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button {
-                    NotificationCenter.default.post(name: .hcmWebReload, object: nil)
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                }
-                .accessibilityLabel("刷新")
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    showPunchSheet = true
-                } label: {
-                    Image(systemName: "clock.badge.checkmark")
-                        .font(.system(size: 15, weight: .semibold))
-                }
-                .accessibilityLabel("打卡签到")
-            }
-        }
+        .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $showPunchSheet) {
             HCMPunchSheetPage()
                 .presentationDetents([.large])
@@ -61,6 +46,20 @@ struct HCMWebViewPage: View {
         .onReceive(NotificationCenter.default.publisher(for: .hcmOpenPunchSheet)) { _ in
             showPunchSheet = true
         }
+    }
+
+    private var floatingBar: some View {
+        HStack {
+            GlassCircleButton(symbol: "arrow.clockwise", label: "刷新") {
+                NotificationCenter.default.post(name: .hcmWebReload, object: nil)
+            }
+            Spacer()
+            GlassCircleButton(symbol: "touchid", label: "打卡") {
+                showPunchSheet = true
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 6)
     }
 }
 
@@ -72,45 +71,62 @@ private struct HCMPunchSheetPage: View {
     @State private var isLoading = false
 
     var body: some View {
-        NavigationStack {
-            ZStack(alignment: .top) {
-                HCMWebViewHost(
-                    path: "/hcmservice#/time_punch",
-                    loadError: $loadError,
-                    isLoading: $isLoading,
-                    reloadToken: .hcmPunchSheetReload
-                )
-                if isLoading {
-                    ProgressView()
-                        .padding(10)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .padding(.top, 8)
-                }
-                if let loadError {
-                    Text(loadError)
-                        .font(.footnote)
-                        .foregroundStyle(Theme.red)
-                        .padding(8)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                        .padding(8)
+        ZStack(alignment: .top) {
+            HCMWebViewHost(
+                path: "/hcmservice#/time_punch",
+                loadError: $loadError,
+                isLoading: $isLoading,
+                reloadToken: .hcmPunchSheetReload
+            )
+            .ignoresSafeArea(.container, edges: .top)
+
+            HStack {
+                GlassCircleButton(symbol: "xmark", label: "关闭") { dismiss() }
+                Spacer()
+                GlassCircleButton(symbol: "arrow.clockwise", label: "刷新") {
+                    NotificationCenter.default.post(name: .hcmPunchSheetReload, object: nil)
                 }
             }
-            .navigationTitle("移动签到")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        NotificationCenter.default.post(name: .hcmPunchSheetReload, object: nil)
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                    }
-                    .accessibilityLabel("刷新")
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("关闭") { dismiss() }
-                }
+            .padding(.horizontal, 14)
+            .padding(.top, 6)
+
+            if isLoading {
+                ProgressView()
+                    .padding(10)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .padding(.top, 64)
+            }
+            if let loadError {
+                Text(loadError)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.red)
+                    .padding(8)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .padding(8)
+                    .padding(.top, 56)
             }
         }
+        .toolbar(.hidden, for: .navigationBar)
+    }
+}
+
+private struct GlassCircleButton: View {
+    let symbol: String
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(.primary)
+                .frame(width: 38, height: 38)
+                .background(.ultraThinMaterial, in: Circle())
+                .overlay(Circle().strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
+                .shadow(color: .black.opacity(0.15), radius: 6, y: 2)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 }
 
@@ -143,6 +159,11 @@ private struct HCMWebViewHost: UIViewRepresentable {
         webView.navigationDelegate = context.coordinator
         webView.uiDelegate = context.coordinator
         webView.allowsBackForwardNavigationGestures = true
+        webView.scrollView.contentInsetAdjustmentBehavior = .always
+        // Ask the system for location access up-front: WebKit's geolocation
+        // bridge stalls the page ("位置定位中…") until the host app holds
+        // permission, and the site never receives coordinates otherwise.
+        context.coordinator.requestLocationPermissionIfNeeded()
         NotificationCenter.default.addObserver(forName: reloadToken, object: nil, queue: .main) { [weak webView] _ in
             guard let webView else { return }
             if webView.url == nil {
@@ -163,9 +184,16 @@ private struct HCMWebViewHost: UIViewRepresentable {
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         var host: HCMWebViewHost
+        private let permissionManager = CLLocationManager()
 
         init(host: HCMWebViewHost) {
             self.host = host
+        }
+
+        func requestLocationPermissionIfNeeded() {
+            if permissionManager.authorizationStatus == .notDetermined {
+                permissionManager.requestWhenInUseAuthorization()
+            }
         }
 
         func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
@@ -189,7 +217,15 @@ private struct HCMWebViewHost: UIViewRepresentable {
             host.isLoading = false
         }
 
+        // iOS 27 SDK requirement. The older `initiatedBy:` selector below is
+        // still dispatched on iOS 18–26 runtimes.
+        func webView(_ webView: WKWebView, requestGeolocationPermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+            requestLocationPermissionIfNeeded()
+            decisionHandler(.grant)
+        }
+
         func webView(_ webView: WKWebView, requestGeolocationPermissionFor origin: WKSecurityOrigin, initiatedBy frame: WKFrameInfo, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+            requestLocationPermissionIfNeeded()
             decisionHandler(.grant)
         }
 

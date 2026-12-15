@@ -8,15 +8,10 @@ scope:
 source_files: []
 depends_on: []
 related_to:
-    - path: file_features/access_storage_settings
-      reason: SettingsView 读取 model.favorites.items.count 并在禁用态下调用 model.favorites.clear() 清空收藏。
     - path: file_features/home_search_favorites
-      reason: HomeView/FavoritesView 通过 model.favorites（FavoritesStore）读取、add/remove/clear 收藏项并监听其 objectWillChange。
-similar_to:
-    - path: location_features
-      reason: 两者都是本地文件持久化单例：FavoritesStore 将 favorites.json 写入 Application Support，PairingStore 经 LocalStore.directory 保存 rp_pairing_file.plist；结构相似但一管文件收藏、一管设备配对。
+      reason: FavoritesView 读取 AppModel.favorites（FavoritesStore 实例）并调用其 remove/clear 管理收藏项。
     - path: sandbox
-      reason: FileService 与 DirectoryStatsStore 都递归遍历容器目录，但前者枚举条目供浏览、后者按 entry.id 懒加载缓存聚合项目数与字节数，用途不同易混淆。
+      reason: FileService.swift 的打包/解压逻辑直接调用 data_services 的 ZipWriter.zip(directory:to:) 与 ZipReader.entries/extract。
 kk_module_id: 20d1cab7-2a97-461e-baca-e215bf489207
 kk_ordinal: 5
 kk_cards:

@@ -1,55 +1,188 @@
 import SwiftUI
-import UIKit
 
 struct SettingsDashboardView: View {
     @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var router: AppRouter
     @ObservedObject var blinkModel: BlinkModel
 
-    @AppStorage("hcm.devMode") private var hcmDevMode = false
-    @AppStorage("hcm.hostMode") private var hostMode = "auto"
-    @State private var confirmClearFavorites = false
+    @State private var orderedTabs: [AppTab] = TabFeatureFlags.orderedTabs
     @State private var tabFlags: [AppTab: Bool] = [:]
     @State private var showMinTabAlert = false
+    @State private var showPermissionSheet = false
+    @State private var confirmRestart = false
+    @State private var draggingTab: AppTab?
+    @AppStorage("gt.pendingRestart") private var pendingRestart = false
+
+    @ObservedObject private var updater = AppUpdateService.shared
 
     var body: some View {
-        NavigationStack {
-            List {
-                featureSection
-                accessSection
-                favoritesSection
-                attendanceSection
-                locationSection
-                aboutSection
-            }
-            .listStyle(.insetGrouped)
-            .navigationTitle("设置")
-            .navigationBarTitleDisplayMode(.inline)
-            .onAppear {
-                for tab in AppTab.allCases {
-                    tabFlags[tab] = tab.isEnabled()
+        List {
+            featureSection
+
+            Section {
+                if tabFlags[.files] ?? AppTab.files.isEnabled() {
+                    NavigationLink {
+                        FileSettingsView()
+                    } label: {
+                        settingsRow("文件设置", symbol: "folder", tint: Theme.accent)
+                    }
                 }
-            }
-            .confirmationDialog("清除全部收藏？", isPresented: $confirmClearFavorites, titleVisibility: .visible) {
-                Button("清除", role: .destructive) {
-                    model.favorites.clear()
+                if tabFlags[.attendance] ?? AppTab.attendance.isEnabled() {
+                    NavigationLink {
+                        AttendanceSettingsView()
+                    } label: {
+                        settingsRow("考勤设置", symbol: "calendar", tint: Theme.indigo)
+                    }
                 }
-                Button("取消", role: .cancel) {}
-            } message: {
-                Text("只删除收藏记录，不影响文件。")
+                if tabFlags[.location] ?? AppTab.location.isEnabled() {
+                    NavigationLink {
+                        BlinkSettingsView(model: blinkModel, pairing: blinkModel.pairing, embedded: true)
+                            .navigationTitle("位置设置")
+                    } label: {
+                        settingsRow("位置设置", symbol: "location", tint: Theme.teal)
+                    }
+                }
+                NavigationLink {
+                    ShortcutMenuSettingsView()
+                } label: {
+                    settingsRow("应用快捷菜单", symbol: "contextualmenu.and.cursorarrow", tint: Theme.purple)
+                }
+            } header: {
+                Text("功能设置")
+            } footer: {
+                Text("仅显示已启用功能的设置入口。")
             }
-            .alert("至少保留一个功能", isPresented: $showMinTabAlert) {
-                Button("好", role: .cancel) {}
-            } message: {
-                Text("需要至少启用一个功能标签，才能正常使用 App。")
+
+            Section {
+                Button {
+                    showPermissionSheet = true
+                } label: {
+                    settingsRow("权限设置", symbol: "hand.raised.fill", tint: Theme.amber)
+                }
+                .buttonStyle(.plain)
+                Button {
+                    Task { await updater.check() }
+                } label: {
+                    HStack {
+                        settingsRow("检查更新", symbol: "arrow.triangle.2.circlepath", tint: Theme.green)
+                        Spacer()
+                        if updater.state == .checking {
+                            ProgressView().controlSize(.small)
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+            } header: {
+                Text("应用")
+            }
+
+            Section("关于") {
+                LabeledContent("应用", value: "通广铁")
+                LabeledContent("英文名", value: "GT Go")
+                LabeledContent("版本", value: versionText)
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("设置")
+        .navigationBarTitleDisplayMode(.inline)
+        .overlay(alignment: .top) {
+            if pendingRestart {
+                restartBanner
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.snappy(duration: 0.3), value: pendingRestart)
+        .onAppear {
+            for tab in AppTab.allCases {
+                tabFlags[tab] = tab.isEnabled()
+            }
+            orderedTabs = TabFeatureFlags.orderedTabs
+        }
+        .sheet(isPresented: $showPermissionSheet) {
+            PermissionSheetView()
+        }
+        .confirmationDialog("重启应用？", isPresented: $confirmRestart, titleVisibility: .visible) {
+            Button("立即重启", role: .destructive) {
+                pendingRestart = false
+                router.relaunch()
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("标签栏会按新的功能开关与顺序重建，界面会短暂刷新。")
+        }
+        .alert("至少保留一个功能", isPresented: $showMinTabAlert) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text("需要至少启用一个功能标签，才能正常使用 App。")
+        }
+        .alert("发现新版本", isPresented: availableBinding) {
+            Button("立即更新") {
+                if let appcast = updater.latestAppcast {
+                    updater.install(ipaURLString: appcast.url)
+                }
+                updater.reset()
+            }
+            Button("稍后", role: .cancel) { updater.reset() }
+        } message: {
+            if case .available(let version, let note) = updater.state {
+                Text("v\(version)（当前 \(versionText)）" + (note.isEmpty ? "" : "\n\(note)"))
+            }
+        }
+        .alert("已是最新版本", isPresented: upToDateBinding) {
+            Button("好") { updater.reset() }
+        } message: {
+            Text("当前已是 v\(versionText)。")
+        }
+        .alert("检查更新失败", isPresented: failedBinding) {
+            Button("好") { updater.reset() }
+        } message: {
+            if case .failed(let message) = updater.state {
+                Text(message)
             }
         }
     }
 
-    // MARK: - 功能
+    // MARK: - 重启横幅
+
+    private var restartBanner: some View {
+        Button {
+            confirmRestart = true
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "exclamationmark.arrow.triangle.2.circlepath")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.white)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("功能设置已修改")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                    Text("重启应用后生效，点击立即重启")
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.85))
+                }
+                Spacer(minLength: 0)
+                Text("重启")
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(.white.opacity(0.22), in: Capsule())
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .background(Theme.amber.gradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .shadow(color: .black.opacity(0.2), radius: 10, y: 4)
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 14)
+        .padding(.top, 8)
+    }
+
+    // MARK: - 功能（开关 + 排序）
 
     private var featureSection: some View {
         Section {
-            ForEach(AppTab.allCases, id: \.self) { tab in
+            ForEach(orderedTabs) { tab in
                 HStack(spacing: 12) {
                     Image(systemName: tab.symbol)
                         .frame(width: 26)
@@ -62,152 +195,60 @@ struct SettingsDashboardView: View {
                             let onCount = flags.values.filter { $0 }.count
                             if !newValue && onCount == 0 {
                                 showMinTabAlert = true
+                                tabFlags[tab] = true
                                 return
                             }
                             tabFlags = flags
                             tab.setEnabled(newValue)
+                            pendingRestart = true
                         }
                     ))
+                    Image(systemName: "line.3.horizontal")
+                        .font(.system(size: 14))
+                        .foregroundStyle(.secondary)
                 }
-            }
-
-            NavigationLink {
-                ShortcutMenuSettingsView()
-            } label: {
-                Label("应用快捷菜单", systemImage: "contextualmenu.and.cursorarrow")
+                .contentShape(Rectangle())
+                .onDrag {
+                    draggingTab = tab
+                    return NSItemProvider(object: tab.rawValue as NSString)
+                }
+                .onDrop(of: [.text], delegate: TabOrderDropDelegate(
+                    target: tab,
+                    source: $draggingTab,
+                    onMove: moveTab
+                ))
             }
         } header: {
             Text("功能")
         } footer: {
-            Text("关闭的功能将从底部标签栏隐藏。未启用的功能无法加入快捷菜单。")
+            Text("拖拽可调整底部导航栏从左到右的顺序；关闭的功能将从导航栏隐藏。修改后需重启应用生效。")
         }
     }
 
-    // MARK: - 数据与访问
-
-    private var accessSection: some View {
-        Section {
-            HStack(spacing: 8) {
-                Circle()
-                    .fill(statusColor)
-                    .frame(width: 8, height: 8)
-                Text(model.accessLabel)
-            }
-            if model.isAuthorized {
-                LabeledContent("路径") {
-                    Text(model.accessDetail)
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                        .truncationMode(.middle)
-                }
-            }
-            Button("访问详情") {
-                AppRouter.shared.showAccessSetup = true
-            }
-            if !model.isAuthorized {
-                Button("重新检测") {
-                    model.retryBootstrap()
-                }
-                .disabled(model.mode == .searching)
-            }
-        } header: {
-            Text("数据与访问")
-        } footer: {
-            Text("文件修改会直接作用于广铁通 2.0。")
+    private func moveTab(_ source: AppTab, before target: AppTab) {
+        guard source != target,
+              let from = orderedTabs.firstIndex(of: source),
+              let toRow = orderedTabs.firstIndex(of: target) else { return }
+        withAnimation(.snappy(duration: 0.2)) {
+            var updated = orderedTabs
+            updated.remove(at: from)
+            let dest = from < toRow ? toRow - 1 : toRow
+            updated.insert(source, at: dest)
+            orderedTabs = updated
         }
+        TabFeatureFlags.setOrder(orderedTabs)
+        pendingRestart = true
     }
 
-    private var statusColor: Color {
-        switch model.mode {
-        case .direct: return Theme.green
-        case .escaped: return Theme.accent
-        case .searching: return Theme.amber
-        case .unavailable: return Theme.red
-        }
-    }
-
-    // MARK: - 收藏
-
-    private var favoritesSection: some View {
-        Section("收藏") {
-            LabeledContent("已收藏", value: "\(model.favorites.items.count) 项")
-            Button("清除全部收藏", role: .destructive) {
-                confirmClearFavorites = true
-            }
-            .disabled(model.favorites.items.isEmpty)
-        }
-    }
-
-    // MARK: - 考勤
-
-    private var hostModeLabel: String {
-        switch hostMode {
-        case "wx": return "微信正式域名"
-        case "railway": return "广铁镜像域名"
-        default: return "自动（失败切换）"
-        }
-    }
-
-    private var attendanceSection: some View {
-        Group {
-            Section {
-                Picker("服务器", selection: $hostMode) {
-                    Text("自动（失败切换）").tag("auto")
-                    Text("微信正式域名").tag("wx")
-                    Text("广铁镜像域名").tag("railway")
-                }
-                .onChange(of: hostMode) { _, mode in
-                    HCMClient.setHostMode(mode)
-                }
-            } header: {
-                Text("考勤")
-            } footer: {
-                Text("当前：\(hostModeLabel)。自动模式优先微信正式域名，网络异常时切换到镜像域名。")
-            }
-
-            Section {
-                Toggle("考勤接口诊断", isOn: $hcmDevMode)
-            } footer: {
-                Text("开启后记录每次接口调用的状态与返回摘要，便于排查考勤数据问题。")
-            }
-
-            Section("日志") {
-                NavigationLink {
-                    ApiLogView()
-                } label: {
-                    Label("接口调用日志", systemImage: "doc.text.magnifyingglass")
-                }
-                NavigationLink {
-                    CrashLogView()
-                } label: {
-                    Label("上次崩溃日志", systemImage: "ladybug")
-                }
-            }
-        }
-    }
-
-    // MARK: - 位置
-
-    private var locationSection: some View {
-        Section {
-            NavigationLink {
-                BlinkSettingsView(model: blinkModel, pairing: blinkModel.pairing, embedded: true)
-                    .navigationTitle("位置设置")
-            } label: {
-                Label("位置设置（配对/连接/蜂窝）", systemImage: "map")
-            }
-        } header: {
-            Text("位置模拟")
-        }
-    }
-
-    // MARK: - 关于
-
-    private var aboutSection: some View {
-        Section("关于") {
-            LabeledContent("应用", value: "通广铁")
-            LabeledContent("版本", value: versionText)
+    private func settingsRow(_ title: String, symbol: String, tint: Color) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 28, height: 28)
+                .background(tint.gradient, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            Text(title)
+                .foregroundStyle(.primary)
         }
     }
 
@@ -216,5 +257,49 @@ struct SettingsDashboardView: View {
             return "\(model.version) (\(build))"
         }
         return model.version
+    }
+
+    // MARK: - 更新状态绑定
+
+    private var availableBinding: Binding<Bool> {
+        Binding(
+            get: { if case .available = updater.state { return true } else { return false } },
+            set: { if !$0 { updater.reset() } }
+        )
+    }
+
+    private var upToDateBinding: Binding<Bool> {
+        Binding(
+            get: { updater.state == .upToDate },
+            set: { if !$0 { updater.reset() } }
+        )
+    }
+
+    private var failedBinding: Binding<Bool> {
+        Binding(
+            get: { if case .failed = updater.state { return true } else { return false } },
+            set: { if !$0 { updater.reset() } }
+        )
+    }
+}
+
+/// 功能排序的行级拖放代理（与快捷菜单一致，不依赖编辑模式）。
+private struct TabOrderDropDelegate: DropDelegate {
+    let target: AppTab
+    @Binding var source: AppTab?
+    let onMove: (AppTab, AppTab) -> Void
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+
+    func dropEntered(info: DropInfo) {
+        guard let source, source != target else { return }
+        onMove(source, target)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        source = nil
+        return true
     }
 }

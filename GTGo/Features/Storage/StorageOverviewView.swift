@@ -9,9 +9,18 @@ struct StorageOverviewView: View {
     @State private var isLoading = true
     @State private var showCleanConfirm = false
     @State private var showTempConfirm = false
+    @State private var cleanResult: String?
 
     private var totalBytes: Int64 {
         categories.reduce(0) { $0 + $1.bytes }
+    }
+
+    private var downloadCacheBytes: Int64 {
+        categories.first { $0.id == "downloadCache" }?.bytes ?? 0
+    }
+
+    private var appCacheBytes: Int64 {
+        categories.first { $0.id == "caches" }?.bytes ?? 0
     }
 
     var body: some View {
@@ -29,24 +38,38 @@ struct StorageOverviewView: View {
         .alert("清理下载缓存？", isPresented: $showCleanConfirm) {
             Button("清理", role: .destructive) {
                 Task {
-                    _ = await model.cleanDownloadCache()
+                    let result = await model.cleanDownloadCache()
                     await load()
+                    if let result {
+                        cleanResult = "已删除 \(result.removedFolders) 个账户下载缓存目录，释放 \(Format.bytes(result.removedBytes))。"
+                    }
                 }
             }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("删除 Resource 下全部 <IP>_<orgId> 下载缓存目录：各账户的文档下载副本、重复副本与 documentFiles 索引库。不删除聊天缓存与流程/邮件原件，也不动系统运行缓存。")
+            Text("将删除 \(Format.bytes(downloadCacheBytes))：Resource 下全部 <IP>_<orgId> 下载缓存目录（各账户的文档下载副本、重复副本与 documentFiles 索引库）。不删除聊天缓存与流程/邮件原件。")
         }
         .alert("清理临时缓存？", isPresented: $showTempConfirm) {
             Button("清理", role: .destructive) {
                 Task {
-                    _ = await model.cleanTempCaches()
+                    let result = await model.cleanTempCaches()
                     await load()
+                    if let result {
+                        cleanResult = "已清理 \(result.removedItems) 个缓存项目，释放 \(Format.bytes(result.removedBytes))。"
+                    }
                 }
             }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("清空广铁通的 Library/Caches 与 tmp：网页、图片等运行缓存和临时文件。应用会按需重建，不影响聊天与附件原件。")
+            Text("将清空 \(Format.bytes(appCacheBytes))：广铁通 Library/Caches 与 tmp 中的网页、图片等运行缓存和临时文件。应用会按需重建，不影响聊天与附件原件。")
+        }
+        .alert("清理完成", isPresented: Binding(
+            get: { cleanResult != nil },
+            set: { if !$0 { cleanResult = nil } }
+        )) {
+            Button("好", role: .cancel) { cleanResult = nil }
+        } message: {
+            Text(cleanResult ?? "")
         }
     }
 
@@ -75,16 +98,32 @@ struct StorageOverviewView: View {
                 Button {
                     showCleanConfirm = true
                 } label: {
-                    Label("清理下载缓存", systemImage: "trash")
-                        .foregroundStyle(Theme.red)
+                    HStack {
+                        Label("清理下载缓存", systemImage: "trash")
+                            .foregroundStyle(Theme.red)
+                        Spacer()
+                        Text(Format.bytes(downloadCacheBytes))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
                 }
+                .disabled(downloadCacheBytes == 0)
 
                 Button {
                     showTempConfirm = true
                 } label: {
-                    Label("清理临时缓存", systemImage: "xmark.bin")
-                        .foregroundStyle(Theme.red)
+                    HStack {
+                        Label("清理临时缓存", systemImage: "xmark.bin")
+                            .foregroundStyle(Theme.red)
+                        Spacer()
+                        Text(Format.bytes(appCacheBytes))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
                 }
+                .disabled(appCacheBytes == 0)
 
                 Button {
                     model.exportFileList()
@@ -154,6 +193,7 @@ struct StorageOverviewView: View {
         case "chatImages": return Theme.purple
         case "chatFiles": return Theme.indigo
         case "resource": return Theme.teal
+        case "downloadCache": return Theme.brown
         case "caches": return Theme.amber
         default: return Theme.accent
         }

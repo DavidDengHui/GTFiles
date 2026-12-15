@@ -8,7 +8,7 @@ source_files: []
 depends_on: []
 related_to:
     - path: file_features/access_storage_settings
-      reason: CrashLogView 调 CrashReporter 读取/清除崩溃栈，展示于设置页。
+      reason: CrashLogView 在 onAppear 调用 CrashReporter.lastReport()，清理时调用 CrashReporter.clear() 展示崩溃日志。
 kk_module_id: 14f19322-b7e9-4545-a831-82c9c7ff929c
 kk_ordinal: 6
 kk_cards:
@@ -20,4 +20,7 @@ kk_cards:
         title: 应用支持与快捷指令
     overview:
         id: 526f73b3-cca6-4ac2-aed0-4a0be104fcc6
+        title: 应用支持与快捷指令
+    tech_stack:
+        id: 121422f0-d3f8-4ff0-a545-917899edcc31
         title: 应用支持与快捷指令

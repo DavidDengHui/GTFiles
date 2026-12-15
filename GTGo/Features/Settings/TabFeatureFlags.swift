@@ -1,14 +1,15 @@
 import SwiftUI
 
-enum AppTab: String, CaseIterable {
-    case files, attendance, web, location
+enum AppTab: String, CaseIterable, Identifiable {
+    case files, attendance, location
+
+    var id: String { rawValue }
 
     var storageKey: String { "gt.tab.\(rawValue).enabled" }
     var title: String {
         switch self {
         case .files: return "文件"
         case .attendance: return "考勤"
-        case .web: return "人资"
         case .location: return "位置"
         }
     }
@@ -16,7 +17,6 @@ enum AppTab: String, CaseIterable {
         switch self {
         case .files: return "folder"
         case .attendance: return "calendar"
-        case .web: return "safari"
         case .location: return "location"
         }
     }
@@ -24,8 +24,7 @@ enum AppTab: String, CaseIterable {
         switch self {
         case .files: return 0
         case .attendance: return 1
-        case .web: return 2
-        case .location: return 3
+        case .location: return 2
         }
     }
 
@@ -40,11 +39,34 @@ enum AppTab: String, CaseIterable {
 
 enum TabFeatureFlags {
     static let settingsTabTag = 4
+    private static let orderKey = "gt.tabOrder"
 
-    /// Returns the first enabled tab tag, or 0 if none (should never happen due to validation).
+    /// User-defined tab order (drag in settings). Unknown values dropped, new tabs appended.
+    static var orderedTabs: [AppTab] {
+        let saved = UserDefaults.standard.stringArray(forKey: orderKey) ?? []
+        var result = saved.compactMap(AppTab.init(rawValue:))
+        for tab in AppTab.allCases where !result.contains(tab) {
+            result.append(tab)
+        }
+        return result
+    }
+
+    static func setOrder(_ tabs: [AppTab]) {
+        UserDefaults.standard.set(tabs.map(\.rawValue), forKey: orderKey)
+    }
+
+    static var enabledOrderedTabs: [AppTab] {
+        orderedTabs.filter { $0.isEnabled() }
+    }
+
+    /// Returns the first enabled tab tag in display order.
     static var firstEnabledTag: Int {
-        for tab in AppTab.allCases where tab.isEnabled() { return tab.tag }
-        return 0
+        enabledOrderedTabs.first?.tag ?? 0
+    }
+
+    static func isEnabled(tag: Int) -> Bool {
+        guard let tab = AppTab.allCases.first(where: { $0.tag == tag }) else { return false }
+        return tab.isEnabled()
     }
 
     static func validateAtLeastOneEnabled() -> Bool {

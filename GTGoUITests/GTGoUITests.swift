@@ -79,49 +79,6 @@ final class GTGoUITests: XCTestCase {
         XCTAssertEqual(shareCount(), 3)
     }
 
-    func testAttendanceLoginRendersCaptcha() throws {
-        launch(screen: "attendance")
-        let request = app.buttons["hcmRequestCode"]
-        if request.waitForExistence(timeout: 60) {
-            XCTAssertTrue(app.images["hcmCaptcha"].waitForExistence(timeout: 60),
-                          "hidden web engine must clear the anti-bot challenge and load the captcha")
-        } else if app.buttons["退出登录"].waitForExistence(timeout: 10) {
-            // persisted session restored the home instead of the login form
-        } else {
-            throw XCTSkip("anti-bot challenge did not complete in the simulator")
-        }
-    }
-
-    func testAttendanceFeatureScreensOpen() throws {
-        let spring = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        if spring.buttons["使用App时允许"].waitForExistence(timeout: 3) {
-            spring.buttons["使用App时允许"].tap()
-        }
-        launch(screen: "attendance")
-        if !app.buttons["退出登录"].waitForExistence(timeout: 20) {
-            guard let pwd = ProcessInfo.processInfo.environment["GT_PWD"], !pwd.isEmpty else {
-                throw XCTSkip("no persisted session and no GT_PWD provided")
-            }
-            app.buttons["密码"].tap()
-            let mobile = app.textFields["hcmMobile"]
-            XCTAssertTrue(mobile.waitForExistence(timeout: 10))
-            mobile.tap()
-            mobile.typeText("13107015844")
-            let pass = app.secureTextFields["hcmPassword"]
-            XCTAssertTrue(pass.waitForExistence(timeout: 10))
-            pass.tap()
-            pass.typeText(pwd)
-            app.buttons["hcmPasswordLogin"].tap()
-            XCTAssertTrue(app.buttons["退出登录"].waitForExistence(timeout: 40), "password login should succeed")
-        }
-        for title in ["考勤日历", "打卡签到", "补签申请", "修改密码"] {
-            app.staticTexts[title].tap()
-            XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 15), "\(title) screen should open")
-            app.navigationBars[title].buttons.firstMatch.tap()
-            sleep(1)
-        }
-    }
-
     func testPreviewDragDismissAndInfo() throws {
         launch(screen: "gallery")
         let tiles = elements("tile-")

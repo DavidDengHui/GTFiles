@@ -1,0 +1,6 @@
+{
+  "version": "3.0-beta.74",
+  "build": 74,
+  "url": "https://cdn.gh-proxy.org/https://github.com/DavidDengHui/GTGo/releases/download/v3.0-beta.74/GTGo-beta-3.0-74.ipa",
+  "note": "删除原生考勤页、人资改名考勤；设置按功能分组并可排序；权限自检与检查更新；打卡定位修复与悬浮按钮"
+}

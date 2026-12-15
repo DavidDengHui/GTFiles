@@ -363,11 +363,30 @@ struct FileService: Sendable {
             id: "chatFiles", name: "聊天文件", symbol: "doc.text",
             dirs: chatFileDirs
         ))
+
+        // 下载缓存：Resource 下 <IP>_<orgId> 账户目录，即「清理下载缓存」会删除的内容。
+        var downloadDirs: [URL] = []
+        let resourceChildren = (try? fileManager.contentsOfDirectory(
+            at: resourceURL,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        )) ?? []
+        for child in resourceChildren {
+            guard GuangtieAccess.isIPNamedFolder(child.lastPathComponent),
+                  (try? child.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { continue }
+            downloadDirs.append(child)
+        }
+        categories.append(accumulateCategory(
+            id: "downloadCache", name: "下载缓存", symbol: "arrow.down.circle",
+            dirs: downloadDirs
+        ))
+
         categories.append(measureCategory(
             id: "resource", name: "附件资源", symbol: "tray.full", url: resourceURL
         ))
-        categories.append(measureCategory(
-            id: "caches", name: "应用缓存", symbol: "internaldrive", url: libraryCaches
+        categories.append(accumulateCategory(
+            id: "caches", name: "应用缓存", symbol: "internaldrive",
+            dirs: [libraryCaches, containerURL.appendingPathComponent("tmp", isDirectory: true)]
         ))
         return categories.filter { $0.bytes > 0 || $0.itemCount > 0 }
     }

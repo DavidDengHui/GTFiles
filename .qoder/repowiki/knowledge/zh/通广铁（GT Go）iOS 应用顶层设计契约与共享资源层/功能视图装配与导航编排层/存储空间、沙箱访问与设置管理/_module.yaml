@@ -8,8 +8,10 @@ scope:
 source_files: []
 depends_on: []
 related_to:
+    - path: hcm_services
+      reason: HCMClient.log 写入 Documents/api_log.txt，而 ApiLogView 从同一路径读取并清空该接口日志文件。
     - path: sandbox
-      reason: AccessSetupView 直接读 SandboxEscape.shared().statusDescription，StorageOverviewView 调 model.cleanDownloadCache/cleanTempCaches 由 FileService 删容器缓存。
+      reason: HotdogSupport 调用 SandboxEscape.shared() 的 hotdogStatus/setCarrier/resetHotdog 配置 hotd0g 备用通道。
 kk_module_id: 4928fed5-f676-4715-b955-669bcf0b6736
 kk_ordinal: 2
 kk_cards:

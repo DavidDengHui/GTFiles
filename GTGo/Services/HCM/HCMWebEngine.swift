@@ -366,6 +366,11 @@ final class HCMWebEngine: NSObject, WKNavigationDelegate, WKUIDelegate {
     private let gate = APIGate()
     private var captureInstalled = false
 
+    // iOS 27 SDK requirement; the older initiatedBy: selector still serves iOS 18–26.
+    func webView(_ webView: WKWebView, requestGeolocationPermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        decisionHandler(.grant)
+    }
+
     func webView(_ webView: WKWebView, requestGeolocationPermissionFor origin: WKSecurityOrigin, initiatedBy frame: WKFrameInfo, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
         decisionHandler(.grant)
     }

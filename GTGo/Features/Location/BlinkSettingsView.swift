@@ -124,7 +124,6 @@ struct BlinkSettingsView: View {
                 }
 
                 Section {
-                    LabeledContent("版本", value: appVersion)
                     LabeledContent("地图", value: "Apple MapKit")
                     LabeledContent("定位协议", value: "Aurora Location / idevice (MIT)")
                     Text("不收集数据，不包含授权、订阅或广告。")
@@ -276,12 +275,6 @@ struct BlinkSettingsView: View {
                 .font(.subheadline)
                 .fixedSize(horizontal: false, vertical: true)
         }
-    }
-
-    private var appVersion: String {
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
-        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
-        return "\(version) (\(build))"
     }
 
     private var tunnelColor: Color {

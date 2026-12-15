@@ -7,7 +7,10 @@ source_files: []
 depends_on: []
 related_to:
     - path: build
-      reason: GTGo.xcodeproj 的构建设置把 HEADER/LIBRARY/SWIFT_INCLUDE_SEARCH_PATHS 指向 Vendor/idevice 并链接 -lidevice_ffi，打包脚本据此产出含静态库的未签名 IPA。
+      reason: GTGo.xcodeproj 设置 HEADER_SEARCH_PATHS/SWIFT_INCLUDE_PATHS 指向 Vendor/idevice，并在 iphoneos 下链接 -lidevice_ffi。
+similar_to:
+    - path: sandbox
+      reason: 两者都是以 C 头文件向 Swift 暴露底层能力的桥接层（GTGo-Bridging-Header.h 导出 SandboxEscape/Hotdog，module.modulemap 导出 idevice.h），但分别用于文件系统逃逸与 DVT 定位/配对。
 kk_module_id: 7b181650-2dce-4db5-9e98-377eabed2fdc
 kk_ordinal: 9
 kk_cards:

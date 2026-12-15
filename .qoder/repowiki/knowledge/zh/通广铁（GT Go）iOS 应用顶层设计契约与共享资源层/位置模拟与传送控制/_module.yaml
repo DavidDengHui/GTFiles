@@ -7,7 +7,7 @@ source_files: []
 depends_on: []
 related_to:
     - path: vendor_idevice
-      reason: LocationEngine/PairingService/PairingStore 通过 `import idevice` 调用 idevice_set_global_timeout、rp_pairing_file_to_bytes、idevice_data_free 等 C ABI。
+      reason: LocationEngine/PairingService 通过 import idevice 调用 idevice_set_global_timeout、rp_pairing_file_read 与 dvt.* 等 C ABI 下发定位。
 kk_module_id: 6d488b33-ef43-481c-b4c5-104f2c7bd8c9
 kk_ordinal: 8
 kk_cards:

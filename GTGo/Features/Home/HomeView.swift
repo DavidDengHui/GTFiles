@@ -296,58 +296,63 @@ struct FavoriteChip: View {
     @EnvironmentObject private var router: AppRouter
 
     let item: FavoriteItem
+    @State private var showMenu = false
 
     var body: some View {
         let entry = model.favoriteEntry(item)
 
-        Button {
-            if let entry {
-                if entry.isDirectory {
-                    router.path.append(.browser(entry.url))
-                } else {
-                    model.preview(entry)
-                }
-            } else {
-                model.alert = AlertPayload(title: "收藏已失效", message: item.name)
+        chipLabel(entry: entry)
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .onTapGesture { open(entry) }
+            .onLongPressGesture(minimumDuration: 0.45) {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                showMenu = true
             }
-        } label: {
-            HStack(spacing: 8) {
+            .confirmationDialog(item.name, isPresented: $showMenu, titleVisibility: .visible) {
                 if let entry {
-                    FileIcon(entry: entry, size: 30)
-                } else {
-                    Image(systemName: "questionmark.folder")
-                        .foregroundStyle(.secondary)
-                        .frame(width: 34, height: 30)
+                    Button("分享") {
+                        model.share([entry])
+                    }
+                    Button("简介") {
+                        model.showInfo(entry)
+                    }
                 }
-                Text(item.name)
-                    .font(.footnote)
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .frame(maxWidth: 132, alignment: .leading)
+                Button("取消收藏", role: .destructive) {
+                    model.favorites.remove(relativePath: item.relativePath)
+                }
+                Button("取消", role: .cancel) {}
             }
-            .padding(.horizontal, 11)
-            .padding(.vertical, 8)
-            .background(Color(.tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .contextMenu {
+    }
+
+    private func chipLabel(entry: FileEntry?) -> some View {
+        HStack(spacing: 8) {
             if let entry {
-                Button {
-                    model.share([entry])
-                } label: {
-                    Label("分享", systemImage: "square.and.arrow.up")
-                }
-                Button {
-                    model.showInfo(entry)
-                } label: {
-                    Label("简介", systemImage: "info.circle")
-                }
+                FileIcon(entry: entry, size: 30)
+            } else {
+                Image(systemName: "questionmark.folder")
+                    .foregroundStyle(.secondary)
+                    .frame(width: 34, height: 30)
             }
-            Button(role: .destructive) {
-                model.favorites.remove(relativePath: item.relativePath)
-            } label: {
-                Label("取消收藏", systemImage: "star.slash")
+            Text(item.name)
+                .font(.footnote)
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .frame(maxWidth: 132, alignment: .leading)
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 8)
+        .background(Color(.tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    private func open(_ entry: FileEntry?) {
+        if let entry {
+            if entry.isDirectory {
+                router.path.append(.browser(entry.url))
+            } else {
+                model.preview(entry)
             }
+        } else {
+            model.alert = AlertPayload(title: "收藏已失效", message: item.name)
         }
     }
 }
