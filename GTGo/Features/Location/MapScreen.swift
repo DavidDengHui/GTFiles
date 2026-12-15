@@ -75,7 +75,8 @@ struct MapScreen: View {
             if !model.pairing.hasPairing {
                 var stay = false
                 #if DEBUG
-                stay = ProcessInfo.processInfo.environment["GT_SEARCH_FOCUS"] != nil
+                let env = ProcessInfo.processInfo.environment
+                stay = env["GT_SEARCH_FOCUS"] != nil || env["GT_LOCATE_ICONS"] != nil
                 #endif
                 if !stay {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
@@ -483,7 +484,7 @@ struct MapScreen: View {
                     searchFocused = false
                     showRoutePlanning = true
                 }
-                MapCircleButton(icon: "location.fill", label: "回到我的位置") { locateMe() }
+                MapCircleButton(icon: "scope", label: "回到我的位置") { locateMe() }
                 MapCircleButton(icon: "number", label: "输入坐标") {
                     searchFocused = false
                     showCoordinateEntry = true
