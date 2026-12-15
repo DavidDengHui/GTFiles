@@ -141,6 +141,14 @@ final class HCMModelService {
         )
     }
 
+    /// Materializes the monthly attendance summary sheet like the web page
+    /// does before listing it (private action, best effort).
+    func refreshSummarySheet(month: String) async throws {
+        _ = try await client.call("private.auto_fresh_attendance_summary_sheet_new", [
+            "month": month, "u_month": month,
+        ])
+    }
+
     func get(model: String, id: Int) async throws -> [String: Any] {
         let value = try await client.call("hcm.model.get", ["model": model, "id_": id])
         return (value as? [String: Any]) ?? [:]

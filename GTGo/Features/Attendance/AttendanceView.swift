@@ -56,14 +56,16 @@ struct AttendanceView: View {
         case "sign", "fieldwork", "punch": HCMPunchView()
         case "password": HCMAccountView()
         case "account": HCMAccountView()
-        default: HCMModelListView(feature: HCMFeature(rawValue: route) ?? .unusual)
+        case "history", "workflow": HCMHistoryView()
+        case "message": HCMMessageView()
+        default: HCMModelListView(feature: HCMFeature(rawValue: route) ?? .confirm)
         }
     }
 
     private func applyDebugRoute() {
         #if DEBUG
         guard let screen = ProcessInfo.processInfo.environment["GT_DEMO_SCREEN"] else { return }
-        let map = ["hcmCalendar": "calendar", "hcmSign": "punch", "hcmFieldwork": "punch", "hcmPunch": "punch", "hcmPassword": "password", "hcmUnusual": "unusual", "hcmConfirm": "confirm", "hcmLeave": "leave", "hcmTrip": "trip", "hcmAccount": "account"]
+        let map = ["hcmCalendar": "calendar", "hcmSign": "punch", "hcmFieldwork": "punch", "hcmPunch": "punch", "hcmPassword": "password", "hcmUnusual": "unusual", "hcmConfirm": "confirm", "hcmLeave": "leave", "hcmTrip": "trip", "hcmAccount": "account", "hcmHistory": "history", "hcmMessage": "message"]
         if let route = map[screen] {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { debugPath = [route] }
         }
@@ -114,12 +116,10 @@ struct AttendanceView: View {
             }
 
             Section("申请与确认") {
-                ForEach(HCMFeature.allCases) { feature in
-                    NavigationLink { HCMModelListView(feature: feature).environmentObject(session) } label: {
-                        Label(feature.title, systemImage: feature.symbol)
-                    }
+                NavigationLink { HCMModelListView(feature: .confirm).environmentObject(session) } label: {
+                    Label("考勤确认", systemImage: "checkmark.seal")
                 }
-                NavigationLink { HCMWorkflowView().environmentObject(session) } label: { Label("我的申请", systemImage: "doc.text") }
+                NavigationLink { HCMHistoryView().environmentObject(session) } label: { Label("我的申请", systemImage: "doc.text") }
                 NavigationLink { HCMMessageView().environmentObject(session) } label: { Label("消息", systemImage: "bell") }
             }
 

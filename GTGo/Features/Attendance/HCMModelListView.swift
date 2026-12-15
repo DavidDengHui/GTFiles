@@ -58,9 +58,14 @@ struct HCMModelListView: View {
                 let f = DateFormatter()
                 f.dateFormat = "yyyy-MM"
                 let current = f.string(from: Date())
+                // The web page materializes the monthly sheet first; the list
+                // stays empty for months it never ran on.
+                try? await HCMModelService.shared.refreshSummarySheet(month: current)
                 rows = try await HCMModelService.shared.applyList(model: feature.model, metaState: feature.metaState ?? "personal", month: current)
                 if rows.isEmpty, let prev = Calendar.current.date(byAdding: .month, value: -1, to: Date()) {
-                    rows = try await HCMModelService.shared.applyList(model: feature.model, metaState: feature.metaState ?? "personal", month: f.string(from: prev))
+                    let prevKey = f.string(from: prev)
+                    try? await HCMModelService.shared.refreshSummarySheet(month: prevKey)
+                    rows = try await HCMModelService.shared.applyList(model: feature.model, metaState: feature.metaState ?? "personal", month: prevKey)
                 }
             } else {
                 rows = try await HCMModelService.shared.applyList(model: feature.model, metaState: feature.metaState ?? "personal")
