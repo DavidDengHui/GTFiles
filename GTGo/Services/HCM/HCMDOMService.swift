@@ -192,9 +192,25 @@ extension HCMDOMService {
         } else {
             _ = try await engine.eval("(function(){var b=document.querySelector('.el-button--primary');if(!b)return 'nobutton';b.click();return 'clicked';})()")
         }
-        try? await Task.sleep(nanoseconds: 4_000_000_000)
-        let out = try await engine.eval("(document.body.innerText || '').slice(0, 400)")
-        return (out as? String) ?? ""
+        // The page may still be resolving the address through its own
+        // (edge-flaky) geocode call — give it up to ~18s to finish before
+        // reading the outcome.
+        let deadline = Date().addingTimeInterval(18)
+        var out = ""
+        while Date() < deadline {
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            out = ((try? await engine.eval("(document.body.innerText || '').slice(0, 400)")) as? String) ?? ""
+            if out.contains("正在获取地理信息") || out.contains("请稍候") {
+                if let again = try? await engine.eval("(function(){var b=document.querySelector('.el-button--primary');if(b&&!/is-disabled/.test(b.className)){b.click();return 'reclicked';}return 'waiting';})()") as? String, again == "reclicked" {
+                    continue
+                }
+                continue
+            }
+            if out.contains("成功") || out.contains("已提交") || out.contains("失败") || out.contains("错误") || out.contains("不在") {
+                break
+            }
+        }
+        return out
     }
 }
 

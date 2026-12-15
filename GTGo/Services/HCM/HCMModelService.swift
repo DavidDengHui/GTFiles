@@ -221,6 +221,13 @@ final class HCMModelService {
     /// with the full geo_location object. All calls go through the WebView
     /// XHR channel (client.call) because the WAF token is minted there.
     func signInSubmit(fieldwork: Bool, latitude: Double, longitude: Double, accuracy: Double, address: String, remark: String) async throws -> [String: Any] {
+        // The WeChat shell arms the edge by fetching a JS-SDK signature right
+        // before punching; without it the create endpoint treats the client
+        // as a bot and the edge answers 403/5xx.
+        let pageURL = HCMClient.host + "/hcm/v/"
+        if let encoded = pageURL.addingPercentEncoding(withAllowedCharacters: .alphanumerics) {
+            _ = try? await client.get("wx_js_sign?url=" + encoded)
+        }
         _ = try? await geoCheck(latitude: latitude, longitude: longitude, accuracy: accuracy)
         let checkRoot = try await fieldGeoCheck(fieldwork: fieldwork, latitude: latitude, longitude: longitude, accuracy: accuracy, address: address)
         let checkResult = (checkRoot["result"] as? [String: Any]) ?? checkRoot

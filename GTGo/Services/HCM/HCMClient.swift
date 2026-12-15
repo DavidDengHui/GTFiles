@@ -143,7 +143,7 @@ final class HCMClient {
 
     // MARK: - Requests
 
-    func call(_ action: String, _ params: [String: Any] = [:], method: String = "POST", retryOnBlock: Bool = true, allowRefresh: Bool = true, failoverRetried: Bool = false, reloadRetried: Bool = false) async throws -> Any {
+    func call(_ action: String, _ params: [String: Any] = [:], method: String = "POST", retryOnBlock: Bool = true, allowRefresh: Bool = true, failoverRetried: Bool = false, reloadRetries: Int = 0) async throws -> Any {
         // Business actions are served on the bare /hcm/api/<action> route; the
         // WAF JS signs (and appends its HKPQZIqe token to) whatever URL the
         // page requests. ?app_type=service, ?model= and api_name in the body
@@ -158,22 +158,22 @@ final class HCMClient {
             if status == 412 {
                 if retryOnBlock {
                     await recoverClearance()
-                    return try await call(action, params, method: method, retryOnBlock: false, allowRefresh: allowRefresh, failoverRetried: failoverRetried, reloadRetried: reloadRetried)
+                    return try await call(action, params, method: method, retryOnBlock: false, allowRefresh: allowRefresh, failoverRetried: failoverRetried, reloadRetries: reloadRetries)
                 }
                 throw HCMError.blocked
             }
             // Edge flakiness: after the first 4xx/5xx the whole HTTP/2
             // connection tends to keep failing. Reload the business page to
-            // get a fresh connection, then try once more.
-            if !reloadRetried, [403, 404, 500, 501, 502, 503, 504, 505].contains(status), let reloadPage {
+            // get a fresh connection, then try again (twice at most).
+            if reloadRetries < 2, [403, 404, 500, 501, 502, 503, 504, 505].contains(status), let reloadPage {
                 await reloadPage()
-                return try await call(action, params, method: method, retryOnBlock: false, allowRefresh: false, failoverRetried: failoverRetried, reloadRetried: true)
+                return try await call(action, params, method: method, retryOnBlock: false, allowRefresh: false, failoverRetried: failoverRetried, reloadRetries: reloadRetries + 1)
             }
             if status == 0 && !failoverRetried && Self.failoverHost() {
                 // Network-level failure (engine XHR error): try the mirror host
                 // once, minting clearance for it through the engine reload.
                 await recoverClearance()
-                return try await call(action, params, method: method, retryOnBlock: false, allowRefresh: false, failoverRetried: true, reloadRetried: reloadRetried)
+                return try await call(action, params, method: method, retryOnBlock: false, allowRefresh: false, failoverRetried: true, reloadRetries: reloadRetries)
             }
             await syncCookies?()
             return try unwrap(data: Data(text.utf8), action: action)
