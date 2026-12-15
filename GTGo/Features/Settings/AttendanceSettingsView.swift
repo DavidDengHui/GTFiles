@@ -60,7 +60,7 @@ struct AttendanceSettingsView: View {
                      : "清除 Cookie 与缓存后，考勤网页需要重新登录。")
             }
         }
-        .navigationTitle("考勤设置")
+        .navigationTitle("人资设置")
         .navigationBarTitleDisplayMode(.inline)
         .confirmationDialog("清除网页数据？", isPresented: $confirmClearWeb, titleVisibility: .visible) {
             Button("清除", role: .destructive) {

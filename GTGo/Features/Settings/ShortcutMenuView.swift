@@ -23,7 +23,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .search: return "广铁通搜索"
         case .favorites: return "我的收藏"
         case .browse: return "浏览目录"
-        case .web: return "考勤"
+        case .web: return "人资"
         case .punch: return "打卡"
         case .location: return "位置模拟"
         }

@@ -34,7 +34,7 @@ struct SettingsDashboardView: View {
                     NavigationLink {
                         AttendanceSettingsView()
                     } label: {
-                        settingsRow("考勤设置", symbol: "calendar", tint: Theme.indigo)
+                        settingsRow("人资设置", symbol: "calendar", tint: Theme.indigo)
                     }
                 }
                 if tabFlags[.location] ?? AppTab.location.isEnabled() {

@@ -150,7 +150,7 @@ private struct HCMLoginChooserOverlay: View {
                     Image(systemName: "person.crop.circle.badge.key.fill")
                         .font(.system(size: 40, weight: .semibold))
                         .foregroundStyle(Theme.accent.gradient)
-                    Text("登录广铁通考勤")
+                    Text("登录广铁集团人力资源")
                         .font(.headline)
                     Text("选择登录方式，页面会自动打开对应入口")
                         .font(.caption)

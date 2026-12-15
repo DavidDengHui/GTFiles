@@ -9,7 +9,7 @@ enum AppTab: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .files: return "文件"
-        case .attendance: return "考勤"
+        case .attendance: return "人资"
         case .location: return "位置"
         }
     }
