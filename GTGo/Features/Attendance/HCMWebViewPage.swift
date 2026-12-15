@@ -7,12 +7,16 @@ import WebKit
 /// 上下文。
 struct HCMWebViewPage: View {
     @State private var loadError: String?
-    @State private var started = false
     @State private var isLoading = false
+    @State private var showPunchSheet = false
 
     var body: some View {
         ZStack(alignment: .top) {
-            HCMWebViewContainer(loadError: $loadError, isLoading: $isLoading, started: started)
+            HCMWebViewHost(
+                path: "/hcm/v/",
+                loadError: $loadError,
+                isLoading: $isLoading
+            )
             if isLoading {
                 ProgressView()
                     .padding(10)
@@ -31,7 +35,7 @@ struct HCMWebViewPage: View {
         .navigationTitle("网页版考勤")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .topBarLeading) {
                 Button {
                     NotificationCenter.default.post(name: .hcmWebReload, object: nil)
                 } label: {
@@ -39,28 +43,90 @@ struct HCMWebViewPage: View {
                 }
                 .accessibilityLabel("刷新")
             }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    showPunchSheet = true
+                } label: {
+                    Image(systemName: "clock.badge.checkmark")
+                        .font(.system(size: 15, weight: .semibold))
+                }
+                .accessibilityLabel("打卡签到")
+            }
         }
-        .onAppear {
-            // TabView prebuilds every tab; only start the site load once this
-            // tab is actually shown. State (not notification) so the order of
-            // onAppear vs makeUIView does not matter.
-            started = true
+        .sheet(isPresented: $showPunchSheet) {
+            HCMPunchSheetPage()
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+        }
+    }
+}
+
+/// 上浮抽屉：直接打开移动签到页（/hcmservice#/time_punch）。
+/// 与主网页共享 .default() Cookie 存储 —— 不需要重复登录。
+private struct HCMPunchSheetPage: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var loadError: String?
+    @State private var isLoading = false
+
+    var body: some View {
+        NavigationStack {
+            ZStack(alignment: .top) {
+                HCMWebViewHost(
+                    path: "/hcmservice#/time_punch",
+                    loadError: $loadError,
+                    isLoading: $isLoading,
+                    reloadToken: .hcmPunchSheetReload
+                )
+                if isLoading {
+                    ProgressView()
+                        .padding(10)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .padding(.top, 8)
+                }
+                if let loadError {
+                    Text(loadError)
+                        .font(.footnote)
+                        .foregroundStyle(Theme.red)
+                        .padding(8)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .padding(8)
+                }
+            }
+            .navigationTitle("移动签到")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        NotificationCenter.default.post(name: .hcmPunchSheetReload, object: nil)
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    .accessibilityLabel("刷新")
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("关闭") { dismiss() }
+                }
+            }
         }
     }
 }
 
 extension Notification.Name {
     static let hcmWebReload = Notification.Name("hcm.web.reload")
+    static let hcmPunchSheetReload = Notification.Name("hcm.web.punch.reload")
 }
 
-private struct HCMWebViewContainer: UIViewRepresentable {
+/// 通用可见 WebView：状态驱动加载（与 Tab 生命周期顺序无关），共享登录
+/// Cookie，支持页内跳转与定位授权。
+private struct HCMWebViewHost: UIViewRepresentable {
+    let path: String
     @Binding var loadError: String?
     @Binding var isLoading: Bool
-    var started: Bool
+    var reloadToken: Notification.Name = .hcmWebReload
 
-    private var initialURL: URL { URL(string: HCMClient.host + "/hcm/v/")! }
+    private var initialURL: URL { URL(string: HCMClient.host + path)! }
 
-    func makeCoordinator() -> Coordinator { Coordinator(container: self) }
+    func makeCoordinator() -> Coordinator { Coordinator(host: self) }
 
     func makeUIView(context: Context) -> WKWebView {
         let cfg = WKWebViewConfiguration()
@@ -73,10 +139,10 @@ private struct HCMWebViewContainer: UIViewRepresentable {
         webView.navigationDelegate = context.coordinator
         webView.uiDelegate = context.coordinator
         webView.allowsBackForwardNavigationGestures = true
-        NotificationCenter.default.addObserver(forName: .hcmWebReload, object: nil, queue: .main) { [weak webView] _ in
+        NotificationCenter.default.addObserver(forName: reloadToken, object: nil, queue: .main) { [weak webView] _ in
             guard let webView else { return }
             if webView.url == nil {
-                webView.load(URLRequest(url: URL(string: HCMClient.host + "/hcm/v/")!))
+                webView.load(URLRequest(url: URL(string: HCMClient.host + path)!))
             } else {
                 webView.reload()
             }
@@ -85,38 +151,38 @@ private struct HCMWebViewContainer: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: WKWebView, context: Context) {
-        context.coordinator.container = self
-        if started, uiView.url == nil, !uiView.isLoading {
+        context.coordinator.host = self
+        if uiView.url == nil, !uiView.isLoading {
             uiView.load(URLRequest(url: initialURL))
         }
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
-        var container: HCMWebViewContainer
+        var host: HCMWebViewHost
 
-        init(container: HCMWebViewContainer) {
-            self.container = container
+        init(host: HCMWebViewHost) {
+            self.host = host
         }
 
         func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-            container.loadError = nil
-            container.isLoading = true
+            host.loadError = nil
+            host.isLoading = true
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-            container.loadError = nil
-            container.isLoading = false
+            host.loadError = nil
+            host.isLoading = false
         }
 
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-            container.loadError = error.localizedDescription
-            container.isLoading = false
+            host.loadError = error.localizedDescription
+            host.isLoading = false
         }
 
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
             if (error as NSError).code == NSURLErrorCancelled { return }
-            container.loadError = error.localizedDescription
-            container.isLoading = false
+            host.loadError = error.localizedDescription
+            host.isLoading = false
         }
 
         func webView(_ webView: WKWebView, requestGeolocationPermissionFor origin: WKSecurityOrigin, initiatedBy frame: WKFrameInfo, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
