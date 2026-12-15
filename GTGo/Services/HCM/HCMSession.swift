@@ -214,21 +214,29 @@ final class HCMSession: ObservableObject {
     ]
 
     private func restoreSession() async -> Bool {
-        do {
-            let info = try await client.fetchAuth()
-            if isLoggedIn(info) {
-                auth = info
-                client.dynamicKey = info["dk"] as? String
-                phase = .ready
-                Task { await loadAvatar() }
-                #if DEBUG
-                HCMClient.dump("auth", info)
-                Task { await captureContracts() }
-                #endif
-                return true
+        for attempt in 0..<2 {
+            do {
+                let info = try await client.fetchAuth()
+                if isLoggedIn(info) {
+                    auth = info
+                    client.dynamicKey = info["dk"] as? String
+                    phase = .ready
+                    Task { await loadAvatar() }
+                    #if DEBUG
+                    HCMClient.dump("auth", info)
+                    Task { await captureContracts() }
+                    #endif
+                    return true
+                }
+            } catch {
+                // A 412 here just means the anti-bot clearance expired; mint a
+                // fresh one in the hidden engine and retry before giving up.
+                if attempt == 0 {
+                    await engine.loadLogin()
+                    await client.recover()
+                    continue
+                }
             }
-        } catch {
-            // fall through to login
         }
         return false
     }
