@@ -1,6 +1,6 @@
 {
-  "version": "4.0.0-beta.104",
-  "build": 104,
-  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.0.0-beta.104/GTGo-beta-4.0.0-104.ipa",
-  "note": "深链直达成为默认：右上角图标按 <scheme>://WidgetExtension?<web路径> 直接打开广铁通考勤打卡（/mobile/attend）；设置可选跳转目标（考勤打卡/工作台/我的/通讯录/自定义路径）与方式（深链/快捷指令/仅打开广铁通）"
+  "version": "4.1.0-beta.105",
+  "build": 105,
+  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.1.0-beta.105/GTGo-beta-4.1.0-105.ipa",
+  "note": "版本号规则校正版（4.0.0 后新增打卡跳转属小功能→次版本+1）：右上角图标默认深链直达广铁通考勤打卡；跳转方式/目标可配（考勤打卡/工作台/我的/通讯录/自定义路径）；快捷指令通道保留"
 }
