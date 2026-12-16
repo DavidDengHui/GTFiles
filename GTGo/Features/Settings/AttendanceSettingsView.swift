@@ -9,7 +9,9 @@ struct AttendanceSettingsView: View {
     @State private var confirmClearWeb = false
     @State private var clearDone = false
     @AppStorage("punch.shortcutName") private var punchShortcutName = "广铁通快捷指令"
-    @AppStorage("punch.mode") private var punchMode = "shortcut"
+    @AppStorage("punch.mode") private var punchMode = "deeplink"
+    @AppStorage("punch.target") private var punchTarget = "attend"
+    @AppStorage("punch.customPath") private var punchCustomPath = "/mobile/attend"
     @AppStorage("tunnel.server") private var tunnelServer = TunnelLocalDefaults.server
     @AppStorage("tunnel.user") private var tunnelUser = TunnelLocalDefaults.user
     @State private var tunnelPassword = TunnelLocalDefaults.password
@@ -43,9 +45,24 @@ struct AttendanceSettingsView: View {
 
             Section {
                 Picker("跳转方式", selection: $punchMode) {
-                    Text("快捷指令（推荐）").tag("shortcut")
-                    Text("深链（实验）").tag("deeplink")
+                    Text("深链直达（默认）").tag("deeplink")
+                    Text("快捷指令").tag("shortcut")
                     Text("仅打开广铁通").tag("app")
+                }
+                if punchMode == "deeplink" {
+                    Picker("跳转目标", selection: $punchTarget) {
+                        Text("考勤打卡").tag("attend")
+                        Text("工作台").tag("workbench")
+                        Text("我的").tag("me")
+                        Text("通讯录").tag("contacts")
+                        Text("自定义路径").tag("custom")
+                    }
+                    if punchTarget == "custom" {
+                        TextField("Web 路径（如 /mobile/attend）", text: $punchCustomPath)
+                            .font(.footnote)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                    }
                 }
                 if punchMode == "shortcut" {
                     TextField("快捷指令名称", text: $punchShortcutName)
@@ -54,9 +71,9 @@ struct AttendanceSettingsView: View {
                         .autocorrectionDisabled()
                 }
             } header: {
-                Text("考勤打卡快捷方式")
+                Text("右上角按钮跳转")
             } footer: {
-                Text("快捷指令：运行指定名称的快捷指令（动作应为「广铁通2.0 → 考勤打卡」，官方 App Intent WVAttendanceIntent）。深链（实验）：尝试 emobile10://WidgetExtension?/mobile/attend（广铁通小组件的考勤跳转形态），若真机可用则无需快捷指令。")
+                Text("深链直达：按广铁通小组件同款形态 <scheme>://WidgetExtension?<web路径> 唤起并打开对应页面（默认考勤打卡 /mobile/attend）。快捷指令：运行指定名称的快捷指令（广铁通官方 App Intent WVAttendanceIntent）。均不可用时回退为仅打开广铁通。")
             }
 
             Section {

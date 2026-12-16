@@ -174,15 +174,21 @@ struct HCMWebViewPage: View {
     /// 打开广铁通「考勤打卡」：运行快捷指令（默认名称可配，动作应为
     /// 广铁通2.0 的 WVAttendanceIntent）；快捷指令不可用时回退打开广铁通本体。
     private func openEmobileApp() {
-        let mode = UserDefaults.standard.string(forKey: "punch.mode") ?? "shortcut"
-        if mode == "deeplink",
-           let deep = URL(string: "emobile10://WidgetExtension?/mobile/attend"),
-           UIApplication.shared.canOpenURL(deep) {
-            UIApplication.shared.open(deep)
-            return
+        let defaults = UserDefaults.standard
+        let mode = defaults.string(forKey: "punch.mode") ?? "deeplink"
+        if mode == "deeplink" {
+            let path = Self.punchTargetPath(defaults: defaults)
+            // 小组件深链形态：<scheme>://WidgetExtension?<web 路径>
+            for scheme in ["com.weaver.emobile10", "emobile10"] {
+                if let deep = URL(string: scheme + "://WidgetExtension?" + path),
+                   UIApplication.shared.canOpenURL(deep) {
+                    UIApplication.shared.open(deep)
+                    return
+                }
+            }
         }
-        if mode != "app" {
-            let name = UserDefaults.standard.string(forKey: "punch.shortcutName") ?? "广铁通快捷指令"
+        if mode == "shortcut" {
+            let name = defaults.string(forKey: "punch.shortcutName") ?? "广铁通快捷指令"
             var comps = URLComponents()
             comps.scheme = "shortcuts"
             comps.host = "run-shortcut"
@@ -193,10 +199,25 @@ struct HCMWebViewPage: View {
             }
         }
         guard let app = URL(string: "emobile10://"), UIApplication.shared.canOpenURL(app) else {
-            loadError = "未检测到快捷指令或广铁通：请安装「快捷指令」与「广铁通2.0」"
+            loadError = "未检测到广铁通：请安装「广铁通2.0」"
             return
         }
         UIApplication.shared.open(app)
+    }
+
+    /// 深链目标路径：punch.target 预设或自定义路径。
+    static func punchTargetPath(defaults: UserDefaults) -> String {
+        let target = defaults.string(forKey: "punch.target") ?? "attend"
+        switch target {
+        case "attend": return "/mobile/attend"
+        case "workbench": return "/mobile/uk/application"
+        case "me": return "/mobile/uk/me"
+        case "contacts": return "/mobile/hrm/addressBook/main"
+        case "custom":
+            let custom = defaults.string(forKey: "punch.customPath") ?? "/mobile/attend"
+            return custom.hasPrefix("/") ? custom : "/" + custom
+        default: return "/mobile/attend"
+        }
     }
 }
 
