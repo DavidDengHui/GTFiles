@@ -90,14 +90,6 @@ struct RootView: View {
             consumePending()
             #if DEBUG
             applyDebugRouteIfNeeded()
-            if ProcessInfo.processInfo.environment["GT_TUNNEL_PROBE"] != nil {
-                Task {
-                    let text = UserDefaults.standard.string(forKey: "vpn.testURL") ?? "http://10.160.15.80/hcm/v/"
-                    guard let url = URL(string: text), let scheme = url.scheme, let host = url.host else { return }
-                    let result = await TunnelHTTPProbe.run(url: url, scheme: scheme, host: host, interface: nil)
-                    model.alert = AlertPayload(title: "隧道探测", message: result)
-                }
-            }
             #endif
         }
         .onChange(of: router.pending) { _ in
@@ -153,8 +145,6 @@ struct RootView: View {
             }
         case .attendance:
             HCMWebViewPage()
-        case .intranet:
-            TunnelProbeView()
         case .location:
             NavigationStack {
                 MapScreen()
@@ -300,7 +290,6 @@ struct RootView: View {
             case "latestChatImage": model.previewLatestChatImage()
             case "attendance", "hcmWeb": selectedTab = AppTab.attendance.tag
             case "blinkLocation": selectedTab = AppTab.location.tag
-            case "intranet", "tunnel": selectedTab = AppTab.intranet.tag
             default: break
             }
         }

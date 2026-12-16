@@ -1,6 +1,6 @@
 {
-  "version": "3.9.1-beta.97",
-  "build": 97,
-  "url": "https://cdn.gh-proxy.org/https://github.com/DavidDengHui/GTGo/releases/download/v3.9.1-beta.97/GTGo-beta-3.9.1-97.ipa",
-  "note": "修复「真实隧道识别」把回环 utun 的 fallback 结果误判为承载隧道（物理口一致即判直连）；「内网」页面加前置可达性检查，内网 HCM 不通时直接提示原因"
+  "version": "3.10.0-beta.98",
+  "build": 98,
+  "url": "https://cdn.gh-proxy.org/https://github.com/DavidDengHui/GTGo/releases/download/v3.10.0-beta.98/GTGo-beta-3.10.0-98.ipa",
+  "note": "彻底移除隧道功能（含人资页内网按钮）；人资设置新增「广铁通深链」实验区：emobile10 Scheme 探测与多格式候选唤起，探索用广铁通自身 SDK 环境打开内网页面"
 }

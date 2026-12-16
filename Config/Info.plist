@@ -52,6 +52,9 @@
 		<string>sidestore</string>
 		<string>altstore</string>
 		<string>weixin</string>
+		<string>emobile10</string>
+		<string>eteams</string>
+		<string>weaver</string>
 	</array>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>

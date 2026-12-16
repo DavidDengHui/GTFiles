@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import WebKit
 
 /// 考勤（人资网页）功能的设置入口（设置 Tab → 考勤设置）。
@@ -6,14 +7,37 @@ struct AttendanceSettingsView: View {
     @AppStorage("hcm.hostMode") private var hostMode = "auto"
     @AppStorage("hcm.webUA") private var webUA = "browser"
     @AppStorage("hcm.punchDiag") private var punchDiag = false
+    @AppStorage("deep.targetURL") private var deepTarget = "http://10.160.15.80/hcm/v/"
     @State private var confirmClearWeb = false
     @State private var clearDone = false
+    @State private var deepLinkStatus: String?
 
     private var hostModeLabel: String {
         switch hostMode {
         case "wx": return "微信正式域名"
         case "railway": return "广铁镜像域名"
         default: return "自动（失败切换）"
+        }
+    }
+
+    private var emobileInstalled: Bool {
+        guard let url = URL(string: "emobile10://") else { return false }
+        return UIApplication.shared.canOpenURL(url)
+    }
+
+    private var encodedTarget: String {
+        deepTarget.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? deepTarget
+    }
+
+    private func openDeep(_ urlString: String) {
+        guard let url = URL(string: urlString) else {
+            deepLinkStatus = "URL 构造失败：\(urlString)"
+            return
+        }
+        UIApplication.shared.open(url, options: [:]) { ok in
+            DispatchQueue.main.async {
+                deepLinkStatus = (ok ? "已唤起广铁通：" : "系统拒绝打开：") + String(urlString.prefix(140))
+            }
         }
     }
 
@@ -47,6 +71,38 @@ struct AttendanceSettingsView: View {
                 Text("打卡页")
             } footer: {
                 Text("兼容浏览器：定位与图片上传走系统通道，打卡更稳；微信内置沿用微信 UA。切换后重新打开考勤页生效。")
+            }
+
+            Section {
+                HStack {
+                    Text("emobile10 Scheme")
+                    Spacer()
+                    Text(emobileInstalled ? "可用" : "未检测到")
+                        .foregroundStyle(emobileInstalled ? Theme.green : Color.secondary)
+                }
+                TextField("目标页面 URL", text: $deepTarget)
+                    .font(.footnote)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                Button("① 仅唤起广铁通") { openDeep("emobile10://") }
+                Button("② url=目标") { openDeep("emobile10://url=" + encodedTarget) }
+                Button("③ openurl=目标") { openDeep("emobile10://openurl=" + encodedTarget) }
+                Button("④ webview=目标") { openDeep("emobile10://webview=" + encodedTarget) }
+                Button("⑤ kv 拼接式（wakeUpPcClient 同款）") {
+                    let kv = "url=" + deepTarget
+                    let enc = kv.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? kv
+                    openDeep("emobile10://" + enc)
+                }
+                if let deepLinkStatus {
+                    Text(deepLinkStatus)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                }
+            } header: {
+                Text("广铁通深链（实验）")
+            } footer: {
+                Text("Scheme 由广铁通 WebView 的 wakeUpPcClient 代码确认：emobile10，参数为逐段百分号编码的 key=value 直接拼接。逐一尝试候选格式，观察广铁通是否拉起并打开目标页；若其内部路由接受，可让广铁通以自己的 SDK 网络环境打开内网打卡页。")
             }
 
             Section {
