@@ -21,9 +21,15 @@ struct TunnelProbeView: View {
     struct InterfaceItem: Identifiable, Equatable {
         let name: String
         let kind: String
-        let interface: NWInterface
+        let interface: NWInterface?
+        let addrs: [String]
         var id: String { name }
-        static func == (lhs: InterfaceItem, rhs: InterfaceItem) -> Bool { lhs.name == rhs.name }
+        var detail: String {
+            addrs.isEmpty ? kind : kind + " · " + addrs.joined(separator: " / ")
+        }
+        static func == (lhs: InterfaceItem, rhs: InterfaceItem) -> Bool {
+            lhs.name == rhs.name && lhs.addrs == rhs.addrs
+        }
     }
 
     enum ProbeState {
@@ -83,7 +89,7 @@ struct TunnelProbeView: View {
                     // 系统默认路由（aTrust 激活时内网即走它）
                     row(name: "", label: "系统默认路由", detail: "不指定接口，跟随当前 VPN/网络策略")
                     ForEach(interfaces) { item in
-                        row(name: item.name, label: item.name, detail: item.kind)
+                        row(name: item.name, label: item.name, detail: item.detail, pinnable: item.interface != nil)
                     }
                     HStack {
                         Text("系统路径含隧道接口")
@@ -102,31 +108,6 @@ struct TunnelProbeView: View {
                     }
                 } footer: {
                     Text("utun 前缀即隧道接口（aTrust 激活后会出现专用 utun）。「接口探测」会把连接钉死在所选接口上；网页加载无法指定接口，走系统路由。")
-                }
-
-                Section {
-                    ForEach(Self.presets) { preset in
-                        HStack(spacing: 10) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(preset.title)
-                                    .font(.subheadline.weight(.semibold))
-                                Text(preset.detail)
-                                    .font(.caption.monospaced())
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            presetStatus(preset)
-                        }
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            urlText = "http://\(preset.host):\(preset.port)/"
-                        }
-                    }
-                    Button("全部检测") { runPresets() }
-                } header: {
-                    Text("默认检测（内网服务 TCP 连通）")
-                } footer: {
-                    Text("来自广铁通运行日志：应用服务 10.160.11.239:8000（eteams 网页与 SSO 入口）、人资 HCM 10.160.15.80（打卡页面本体）、消息服务 10.160.16.190:6006。进入本页会按所选隧道自动检测，轻点行可填入地址栏。")
                 }
 
                 Section {
@@ -152,6 +133,31 @@ struct TunnelProbeView: View {
                     Text("真实隧道识别")
                 } footer: {
                     Text("对照系统默认路由与各接口的出口公网 IP：出口与默认路由一致的隧道即当前真实承载流量的隧道（全隧道 VPN 会改写公网出口；分流模式下本机公网流量可能仍直连，结论仅供参考）。")
+                }
+
+                Section {
+                    ForEach(Self.presets) { preset in
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(preset.title)
+                                    .font(.subheadline.weight(.semibold))
+                                Text(preset.detail)
+                                    .font(.caption.monospaced())
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            presetStatus(preset)
+                        }
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            urlText = "http://\(preset.host):\(preset.port)/"
+                        }
+                    }
+                    Button("全部检测") { runPresets() }
+                } header: {
+                    Text("默认检测（内网服务 TCP 连通）")
+                } footer: {
+                    Text("来自广铁通运行日志：应用服务 10.160.11.239:8000（eteams 网页与 SSO 入口）、人资 HCM 10.160.15.80（打卡页面本体）、消息服务 10.160.16.190:6006。进入本页会按所选隧道自动检测，切换接口后自动重测，轻点行可填入地址栏。")
                 }
 
                 Section {
@@ -221,10 +227,13 @@ struct TunnelProbeView: View {
                 #endif
             }
             .onDisappear { stopScan() }
+            .onChange(of: selectedName) { _, _ in
+                runPresets()
+            }
         }
     }
 
-    private func row(name: String, label: String, detail: String) -> some View {
+    private func row(name: String, label: String, detail: String, pinnable: Bool = true) -> some View {
         Button {
             selectedName = name
         } label: {
@@ -234,19 +243,19 @@ struct TunnelProbeView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(label)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(pinnable ? .primary : .secondary)
                     Text(detail)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                if name.hasPrefix("utun") {
-                    Text("隧道")
+                if name.hasPrefix("utun") || name.hasPrefix("ipsec") || name.hasPrefix("ppp") {
+                    Text(pinnable ? "隧道" : "路径外")
                         .font(.caption2.weight(.semibold))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
-                        .background(Color.blue.opacity(0.12), in: Capsule())
-                        .foregroundStyle(Color.blue)
+                        .background((pinnable ? Color.blue : Color.gray).opacity(0.12), in: Capsule())
+                        .foregroundStyle(pinnable ? Color.blue : Color.gray)
                 } else if name.isEmpty {
                     Text("默认")
                         .font(.caption2.weight(.semibold))
@@ -259,6 +268,7 @@ struct TunnelProbeView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .disabled(!pinnable)
     }
 
     private var isEgressRunning: Bool {
@@ -328,23 +338,73 @@ struct TunnelProbeView: View {
         let monitor = NWPathMonitor()
         self.monitor = monitor
         monitor.pathUpdateHandler = { path in
-            let items = path.availableInterfaces.map { iface in
-                InterfaceItem(name: iface.name, kind: Self.describe(iface.type), interface: iface)
-            }
-            let usesTunnel = path.usesInterfaceType(.other)
             DispatchQueue.main.async {
-                interfaces = items
-                scanSettled = true
-                pathUsesTunnel = usesTunnel
-                if !items.contains(where: { $0.name == selectedName }) {
-                    selectedName = ""
-                }
+                self.applyScannedPath(path)
             }
         }
         monitor.start(queue: DispatchQueue(label: "gtgo.tunnel.scan"))
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
             scanSettled = true
+            // 兜底：个别环境下首次路径回调会迟到，主动取一次当前路径。
+            if interfaces.isEmpty {
+                let path = monitor.currentPath
+                if !path.availableInterfaces.isEmpty {
+                    applyScannedPath(path)
+                }
+            }
         }
+    }
+
+    private func applyScannedPath(_ path: NWPath) {
+        let addrs = Self.interfaceAddrs()
+        var seen = Set<String>()
+        var items: [InterfaceItem] = []
+        // 路径内接口（可钉连接）；同名去重（availableInterfaces 可能重复）。
+        for iface in path.availableInterfaces {
+            if seen.contains(iface.name) { continue }
+            seen.insert(iface.name)
+            items.append(InterfaceItem(name: iface.name, kind: Self.describe(iface.type), interface: iface, addrs: addrs[iface.name] ?? []))
+        }
+        // 补充 getifaddrs 全量里有 IPv4 地址、但不在当前路径上的隧道接口（仅展示 IP，不可选）。
+        for (name, list) in addrs.sorted(by: { $0.key < $1.key }) where !seen.contains(name) {
+            guard name.hasPrefix("utun") || name.hasPrefix("ipsec") || name.hasPrefix("ppp") else { continue }
+            let v4 = list.filter { $0.contains(".") }
+            if v4.isEmpty { continue }
+            items.append(InterfaceItem(name: name, kind: "其他 / 隧道", interface: nil, addrs: list))
+        }
+        interfaces = items
+        scanSettled = true
+        pathUsesTunnel = path.usesInterfaceType(.other)
+        if !items.contains(where: { $0.name == selectedName && ($0.interface != nil || $0.name.isEmpty) }) {
+            selectedName = ""
+        }
+    }
+
+    /// BSD 接口地址表（name → 本机 IPv4/IPv6 列表），用于展示每条隧道/网卡
+    /// 自身获得的地址（例如 aTrust 分配给 utun 的内网 IP）。
+    private static func interfaceAddrs() -> [String: [String]] {
+        var result: [String: [String]] = [:]
+        var ifaddr: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&ifaddr) == 0, let first = ifaddr else { return result }
+        defer { freeifaddrs(ifaddr) }
+        var ptr: UnsafeMutablePointer<ifaddrs>? = first
+        while let current = ptr {
+            let name = String(cString: current.pointee.ifa_name)
+            if let sa = current.pointee.ifa_addr {
+                let family = sa.pointee.sa_family
+                if family == UInt8(AF_INET) || family == UInt8(AF_INET6) {
+                    var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+                    if getnameinfo(sa, socklen_t(sa.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 {
+                        let ip = String(cString: host)
+                        if !ip.isEmpty, !ip.hasPrefix("fe80") {
+                            result[name, default: []].append(ip)
+                        }
+                    }
+                }
+            }
+            ptr = current.pointee.ifa_next
+        }
+        return result
     }
 
     private func stopScan() {
@@ -369,7 +429,7 @@ struct TunnelProbeView: View {
             return
         }
         probeState = .running
-        let iface = interfaces.first { $0.name == selectedName }?.interface
+        let iface: NWInterface? = interfaces.first { $0.name == selectedName }?.interface
         let target = selectedName.isEmpty ? "系统默认路由" : selectedName
         Task {
             let result = await TunnelHTTPProbe.run(url: url, scheme: scheme, host: host, interface: iface)
@@ -398,7 +458,7 @@ struct TunnelProbeView: View {
     }
 
     private func runPresets() {
-        let iface = interfaces.first { $0.name == selectedName }?.interface
+        let iface: NWInterface? = interfaces.first { $0.name == selectedName }?.interface
         for preset in Self.presets {
             if case .some(.running) = presetStates[preset.id] { continue }
             presetStates[preset.id] = .running

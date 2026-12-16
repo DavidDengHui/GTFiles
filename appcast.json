@@ -1,6 +1,6 @@
 {
-  "version": "3.5.0-beta.92",
-  "build": 92,
-  "url": "https://cdn.gh-proxy.org/https://github.com/DavidDengHui/GTGo/releases/download/v3.5.0-beta.92/GTGo-beta-3.5.0-92.ipa",
-  "note": "隧道 Tab 新增「识别实际出口隧道」：对照系统默认路由与各接口的出口公网 IP，识别当前真实承载流量的隧道；隧道状态即时显示系统路径是否经过隧道接口"
+  "version": "3.6.0-beta.93",
+  "build": 93,
+  "url": "https://cdn.gh-proxy.org/https://github.com/DavidDengHui/GTGo/releases/download/v3.6.0-beta.93/GTGo-beta-3.6.0-93.ipa",
+  "note": "隧道 Tab 增强：接口列表去重合并全量接口并显示每条隧道本机 IP（aTrust 的 utun 地址可直接看到）；选中接口后默认检测自动重测；「识别实际出口隧道」上移；新增系统路径是否经过隧道的实时指示"
 }
