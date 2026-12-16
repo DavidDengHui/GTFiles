@@ -1,6 +1,6 @@
 {
-  "version": "4.2.1-beta.107",
-  "build": 107,
-  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.2.1-beta.107/GTGo-beta-4.2.1-107.ipa",
-  "note": "人资页内容底部留白加大（按导航高度追加滚动区 padding，内容不再被遮挡）；悬浮按钮滚动自动隐藏、停手或上滚恢复；人资页不再顶到状态栏，站内翻页动画期间状态栏区域不再闪黑；「快捷人资」长按启动即静默跳转广铁通（启动瞬间置空界面，不再闪现 GTGo）；文件设置的访问详情平铺进设置页，取消三级页面"
+  "version": "4.2.2-beta.108",
+  "build": 108,
+  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.2.2-beta.108/GTGo-beta-4.2.2-108.ipa",
+  "note": "人资页悬浮按钮改为停手 4 秒自动隐藏、轻点或上滚唤出（不可滚动的短页面也能避让内容）；WebView 开启 scrollsToTop，点选中的 Tab 或状态栏可回到页面顶部；上一版全部修复（底部留白、状态栏闪黑、快捷人资静默启动、文件设置平铺）均包含"
 }

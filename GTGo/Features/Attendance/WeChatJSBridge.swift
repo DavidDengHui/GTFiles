@@ -86,8 +86,8 @@ enum WeChatJSBridge {
     })();
     """
 
-    /// 滚动方向上报：悬浮按钮按「下滚隐藏、上滚/停手恢复」自动避让内容。
-    /// 以捕获阶段监听 document 滚动，SPA 内部滚动容器同样生效。
+    /// 悬浮按钮避让上报：下滚「down」隐藏、上滚「up」恢复、轻点「tap」唤出。
+    /// 以捕获阶段监听，SPA 内部滚动容器与不可滚动的短页面都覆盖。
     static let scrollGuardJS = """
     (function () {
       try {
@@ -95,6 +95,9 @@ enum WeChatJSBridge {
         window.__gtgoScrollGuard = true;
         var records = [];
         var lastSend = 0;
+        var send = function (msg) {
+          try { window.webkit.messageHandlers.gtScroll.postMessage(msg); } catch (e) {}
+        };
         var record = function (target) {
           for (var i = 0; i < records.length; i++) {
             if (records[i].t === target) { return records[i]; }
@@ -117,11 +120,27 @@ enum WeChatJSBridge {
           var now = Date.now();
           if (now - lastSend < 140) { return; }
           lastSend = now;
-          try {
-            window.webkit.messageHandlers.gtScroll.postMessage(dy > 0 ? 'down' : 'up');
-          } catch (e) {}
+          send(dy > 0 ? 'down' : 'up');
         };
         document.addEventListener('scroll', onScroll, true);
+        var tapStart = null;
+        document.addEventListener('touchstart', function (e) {
+          var t = e.touches && e.touches[0];
+          if (!t) { return; }
+          tapStart = { x: t.clientX, y: t.clientY, at: Date.now() };
+        }, true);
+        document.addEventListener('touchend', function (e) {
+          var start = tapStart;
+          tapStart = null;
+          var t = e.changedTouches && e.changedTouches[0];
+          if (!start || !t) { return; }
+          if (Math.abs(t.clientX - start.x) < 10 &&
+              Math.abs(t.clientY - start.y) < 10 &&
+              Date.now() - start.at < 350) {
+            send('tap');
+          }
+        }, true);
+        document.addEventListener('touchcancel', function () { tapStart = null; }, true);
       } catch (e) {}
     })();
     """

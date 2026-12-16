@@ -256,6 +256,8 @@ private struct HCMWebViewHost: UIViewRepresentable {
         webView.uiDelegate = context.coordinator
         webView.allowsBackForwardNavigationGestures = true
         webView.scrollView.contentInsetAdjustmentBehavior = .always
+        // 与原生列表一致：点选中的 Tab / 点状态栏时页面回顶。
+        webView.scrollView.scrollsToTop = true
         webView.isOpaque = false
         webView.backgroundColor = .clear
         webView.scrollView.backgroundColor = .clear
@@ -333,20 +335,29 @@ private struct HCMWebViewHost: UIViewRepresentable {
             self.lastUA = uaMode
         }
 
-        private var showBarWork: DispatchWorkItem?
+        private var hideBarWork: DispatchWorkItem?
+
+        /// 悬浮按钮停手自动隐藏：不可滚动的短页面靠它避让内容。
+        private func scheduleHideBar() {
+            hideBarWork?.cancel()
+            let work = DispatchWorkItem { [weak self] in
+                self?.host.onScrollDirection?(true)
+            }
+            hideBarWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4.0, execute: work)
+        }
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
             if message.name == WeChatJSBridge.scrollHandlerName {
-                showBarWork?.cancel()
-                if (message.body as? String) == "down" {
+                switch (message.body as? String) ?? "" {
+                case "down":
+                    hideBarWork?.cancel()
                     host.onScrollDirection?(true)
-                    let work = DispatchWorkItem { [weak self] in
-                        self?.host.onScrollDirection?(false)
-                    }
-                    showBarWork = work
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.6, execute: work)
-                } else {
+                case "up", "tap":
                     host.onScrollDirection?(false)
+                    scheduleHideBar()
+                default:
+                    break
                 }
                 return
             }
@@ -452,6 +463,7 @@ private struct HCMWebViewHost: UIViewRepresentable {
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             host.loadError = nil
             host.isLoading = false
+            scheduleHideBar()
             if let lastDark { applyColorScheme(dark: lastDark, force: true) }
             let fixed = WeChatJSBridge.fixedCoordinate
             webView.evaluateJavaScript("window.__gtgoSetFixedLocation && window.__gtgoSetFixedLocation(\(fixed.latitude),\(fixed.longitude),60)")
