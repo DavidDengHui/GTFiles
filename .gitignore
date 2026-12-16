@@ -14,3 +14,7 @@ GITHUB_TOKEN.txt
 * ?.json
 * ?.md
 * ?.yaml
+
+# 4.0 自建隧道（私有，不入库）
+Vendor/sangfor/
+GTGo/Services/Tunnel/TunnelLocalDefaults.swift

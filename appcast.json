@@ -1,6 +1,6 @@
 {
-  "version": "3.10.0",
-  "build": 99,
-  "url": "https://cdn.gh-proxy.org/https://github.com/DavidDengHui/GTGo/releases/download/v3.10.0/GTGo-release-3.10.0-99.ipa",
-  "note": "正式版：清理全部实验性与调试界面；人资页右上角改为直接打开广铁通；默认 Tab 顺序为文件/位置/人资（人资默认不启用）；默认快捷菜单为最新聊天文件、最新流程附件、最新图片媒体、位置模拟"
+  "version": "4.0.0-beta.100",
+  "build": 100,
+  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.0.0-beta.100/GTGo-beta-4.0.0-100.ipa",
+  "note": "4.0 beta：自建 aTrust 隧道（SangforSDK 集成，账号认证+隧道启停+状态），人资页「内网」按钮恢复——隧道连通后免密直达内网打卡页"
 }

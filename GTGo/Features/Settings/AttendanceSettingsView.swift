@@ -8,6 +8,11 @@ struct AttendanceSettingsView: View {
     @AppStorage("hcm.punchDiag") private var punchDiag = false
     @State private var confirmClearWeb = false
     @State private var clearDone = false
+    @AppStorage("tunnel.server") private var tunnelServer = TunnelLocalDefaults.server
+    @AppStorage("tunnel.user") private var tunnelUser = TunnelLocalDefaults.user
+    @State private var tunnelPassword = TunnelLocalDefaults.password
+    @State private var tunnelSms = ""
+    @ObservedObject private var tunnel = TunnelManager.shared
 
     private var hostModeLabel: String {
         switch hostMode {
@@ -47,6 +52,65 @@ struct AttendanceSettingsView: View {
                 Text("打卡页")
             } footer: {
                 Text("兼容浏览器：定位与图片上传走系统通道，打卡更稳；微信内置沿用微信 UA。切换后重新打开考勤页生效。")
+            }
+
+
+            Section {
+                TextField("服务器", text: $tunnelServer)
+                    .font(.footnote)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                TextField("账号", text: $tunnelUser)
+                    .font(.footnote)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                SecureField("密码", text: $tunnelPassword)
+                    .font(.footnote)
+                Button("认证并启动隧道") {
+                    tunnel.auth(server: tunnelServer, user: tunnelUser, password: tunnelPassword)
+                }
+                if case .awaitingSms = tunnel.phase {
+                    TextField("短信验证码", text: $tunnelSms)
+                        .font(.footnote)
+                        .keyboardType(.numberPad)
+                    Button("提交验证码") {
+                        tunnel.submitSms(tunnelSms)
+                        tunnelSms = ""
+                    }
+                }
+                HStack {
+                    Text("隧道状态")
+                    Spacer()
+                    Text(tunnel.statusText)
+                        .foregroundStyle(tunnel.tunnelStatus == 1 ? Theme.green : Color.secondary)
+                }
+                HStack {
+                    Text("认证状态")
+                    Spacer()
+                    Text(tunnel.phaseText)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.trailing)
+                }
+                HStack {
+                    Button("刷新状态") { tunnel.refreshStatus() }
+                    Spacer()
+                    Button("停止隧道", role: .destructive) { tunnel.stopTunnel() }
+                }
+                if !tunnel.logTail.isEmpty {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(tunnel.logTail.prefix(6), id: \.self) { line in
+                            Text(line)
+                                .font(.caption2.monospaced())
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            } header: {
+                Text("自建隧道（4.0 · 实验）")
+            } footer: {
+                Text("仅真机可用：认证成功后隧道自动启动，人资页右上「内网」按钮将直连 10.160.15.80；与广铁通/移动安全防护的登录可能互踢，请在同一时间只保留一个客户端在线。")
             }
 
             Section {
