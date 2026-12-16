@@ -1,9 +1,9 @@
 # 知识卡导出索引文件
 schema_version: 1
 locale: zh-CN
-commit: 0a3bda34d1147d4368791259d8341cfc0d9e7131
+commit: fd174fd31163788d20b5dd932558f160965b3de6
 branch: main
-exported_at: "2026-12-15T18:23:04Z"
+exported_at: "2026-12-15T23:59:57Z"
 modules:
     app_core:
         dir_name: 应用核心：入口路由、全局状态与共享模型
@@ -17,19 +17,11 @@ modules:
         depends_on: []
         related_to:
             - path: support
-              reason: GTIntents 的 AppIntent 统一调用 AppRouter.shared.enqueue(.latestChat/.search/.simulateLocation 等)，AppDelegate 启动时调用 CrashReporter.install()。
-            - path: data_services
-              reason: AppModel 初始化持有 FavoritesStore 并转发其 objectWillChange，收藏增删改查均经 AppModel 转发到 FavoritesStore。
-            - path: file_features/access_storage_settings
-              reason: RootView/AppDelegate 读 TabFeatureFlags 决定三功能 Tab 与固定设置 Tab，并调用 ShortcutMenuStore.apply() 与 SettingsDashboardView 装配设置入口。
+              reason: GTIntents 的多个 AppIntent 调用 AppRouter.shared.enqueue(PendingAction) 将快捷指令分发到应用入口路由。
             - path: location_features
-              reason: RootView 消费 PendingAction.simulateLocation 并调用 BlinkModel.select/apply，BlinkModel 又经 AppRouter.goToSettingsTab 回到设置 Tab。
+              reason: GTGoApp 持有 BlinkModel，并在 consumePending 的 .simulateLocation 分支调用 blinkModel.select/apply 触发坐标下发。
             - path: sandbox
-              reason: AppModel.bootstrap() 调用 SandboxEscape.shared().findContainer 并以 FileAccess 包装逃逸容器，列表与写操作均经 FileService。
-            - path: file_features
-              reason: GTGoApp/RootView（app_core）实例化 HomeView/BrowserView/SearchView 等 file_features 视图并注册 Route 目标，Features 视图反向消费 AppModel/AppRouter。
-            - path: build
-              reason: Config/Info.plist 声明 gtgo/blink URL scheme 与 weixin 查询白名单，GTGoApp.handleOpenURL 按 scheme 分发外部深链。
+              reason: AppModel.bootstrap() 调用 SandboxEscape.shared().findContainer(forBundleID:) 并以 FileAccess/FileService 建立容器访问。
     attendance_features:
         dir_name: 广铁考勤 WebView Tab 与微信定位_页面接口桥接层
         title: 广铁考勤 WebView Tab 与微信定位/页面接口桥接层
@@ -62,9 +54,9 @@ modules:
         depends_on: []
         related_to:
             - path: file_features/home_search_favorites
-              reason: HomeView 与 FavoritesView 直接读取、增删 model.favorites（FavoritesStore）并展示收藏列表与收藏计数。
+              reason: FavoritesView 通过 model.favorites 读取、删除与清空 FavoritesStore 的持久化收藏项。
             - path: sandbox
-              reason: FileService.zip(directory:to:) 调 ZipWriter.zip，extractZip 调 ZipReader.entries/extract，把打包解压委托给 data_services。
+              reason: sandbox 的 FileService 调用 data_services 的 ZipWriter.zip(directory:to:) 与 ZipReader.extract 完成压缩和解压。
     file_features:
         dir_name: 功能视图装配与导航编排层
         title: 功能视图装配与导航编排层
@@ -89,9 +81,9 @@ modules:
         depends_on: []
         related_to:
             - path: hcm_services
-              reason: AttendanceSettingsView 调 HCMClient.setHostMode(mode) 切换考勤域名，并用 WKWebsiteDataStore 清除与人资 Tab 共享的登录 Cookie。
+              reason: AttendanceSettingsView 通过 HCMClient.setHostMode(mode) 切换 HCM 服务层的主机域名模式。
             - path: sandbox
-              reason: AccessSetupView 调 SandboxEscape.shared()/HotdogSupport.setRoutePreference 后 retryBootstrap，StorageOverviewView 经 FileService 清理下载与临时缓存。
+              reason: HotdogSupport 与 AccessSetupView 调用 SandboxEscape.shared() 的 probeHotdogService/setHotdogCarrierURL/resetHotdog，并共用路由键 sandbox.accessRoute。
     file_features/browsing_preview_attachments:
         dir_name: 文件浏览、手势预览与附件相册界面
         title: 文件浏览、手势预览与附件相册界面
@@ -104,9 +96,10 @@ modules:
         depends_on: []
         related_to:
             - path: data_services
-              reason: BrowserView 以 @StateObject 构造 DirectoryStatsStore 并逐项 stats.request 计算目录大小，FileInfoView 展示同一统计数据。
-            - path: sandbox
-              reason: BrowserView 的复制/移动/解压/新建/重命名经 AppModel 转调 sandbox 的 FileService，DestinationPickerView 也用 listEntries 浏览容器。
+              reason: BrowserView 以 @StateObject DirectoryStatsStore() 直接使用数据服务层的目录统计懒加载缓存。
+        similar_to:
+            - path: file_features/home_search_favorites
+              reason: 两者均为基于 AppModel/FileEntry 的 SwiftUI 叶级视图组且按清单并列拆分，但前者负责浏览/预览/附件，后者负责主页/搜索/收藏，业务用途不同。
     file_features/home_search_favorites:
         dir_name: 主页搜索与收藏功能模块
         title: 主页搜索与收藏功能模块
@@ -128,10 +121,7 @@ modules:
         depends_on: []
         related_to:
             - path: attendance_features
-              reason: HCMWebViewPage.armEngine 调 HCMClient.shared.adopt/HCMSession.shared.bootstrap，gtAPI 消息处理调 HCMClient.shared.proxyRaw 代理 /hcm/api/ 请求。
-        similar_to:
-            - path: sandbox
-              reason: 两者都把私有平台能力封成 shared 单例多通道桥：SandboxEscape 在 worse_query/hotd0g 间回退，HCMClient 在隐藏 WebView 引擎与 URLSession 间回退；但一为容器文件访问、一为考勤接口，用途不同。
+              reason: 考勤 Tab 的 HCMWebViewPage.armEngine() 调用 HCMClient.shared.adopt(cookies:) 与 HCMSession.bootstrap()/ensureEngineParked()，直接驱动 HCM 原生通信栈。
     location_features:
         dir_name: 位置模拟与传送控制
         title: 位置模拟与传送控制
@@ -142,9 +132,9 @@ modules:
         depends_on: []
         related_to:
             - path: vendor_idevice
-              reason: LocationEngine/PairingStore/PairingService 以 import idevice 调用 location_simulation_new/set/clear 与 rp_pairing_file_read 等 C ABI。
+              reason: LocationEngine/PairingService import idevice，并调用 location_simulation_set/clear、rsd.connect、idevice_error_free 等 C ABI。
             - path: attendance_features
-              reason: WeChatJSBridge 读取 location_features 写入的 UserDefaults 键 fakeLocation.lastCoordinate，并复用其 Coordinate/CoordinateTransform 作为打卡兜底坐标。
+              reason: WeChatJSBridge 读取 UserDefaults 键 fakeLocation.lastCoordinate（由位置模块 BlinkModel 写入）并调用 CoordinateTransform.gcj02ToWgs84 生成打卡兜底坐标。
     root:
         dir_name: 通广铁（GT Go）iOS 应用顶层设计契约与共享资源层
         title: 通广铁（GT Go）iOS 应用顶层设计契约与共享资源层
@@ -180,9 +170,7 @@ modules:
         source_files: []
         children: []
         depends_on: []
-        related_to:
-            - path: build
-              reason: Config/GTGo.entitlements 声明 group.com.ddh.GTGo，SandboxEscape.m 用 containerURLForSecurityApplicationGroupIdentifier 读该组，打包脚本负责嵌入此权限。
+        related_to: []
     support:
         dir_name: 应用支持与快捷指令
         title: 应用支持与快捷指令
@@ -203,4 +191,4 @@ modules:
         depends_on: []
         related_to:
             - path: build
-              reason: project.pbxproj 的 HEADER/LIBRARY_SEARCH_PATHS 与 OTHER_LDFLAGS(-lidevice_ffi) 指向 Vendor/idevice，链接其静态库与 modulemap。
+              reason: project.pbxproj 通过 SWIFT_INCLUDE_PATHS、LIBRARY_SEARCH_PATHS 与 OTHER_LDFLAGS -lidevice_ffi 链接 Vendor/idevice 的静态库与 module.modulemap。

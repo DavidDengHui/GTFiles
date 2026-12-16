@@ -1,0 +1,28 @@
+schema_version: 1
+module_path: vendor_idevice
+title: idevice C FFI 预编译依赖（DVT 位置模拟与远程配对桥接）
+scope:
+    - Vendor/idevice/
+source_files: []
+depends_on: []
+related_to:
+    - path: build
+      reason: project.pbxproj 的 HEADER/LIBRARY_SEARCH_PATHS 与 OTHER_LDFLAGS(-lidevice_ffi) 指向 Vendor/idevice，链接其静态库与 modulemap。
+kk_module_id: 7b181650-2dce-4db5-9e98-377eabed2fdc
+kk_ordinal: 9
+kk_cards:
+    architecture_design:
+        id: fc342e6f-09a1-4b52-8a2b-e393d71a624b
+        title: idevice C FFI 预编译依赖（DVT 位置模拟与远程配对桥接）
+    coding_conventions:
+        id: 63e845cd-3fac-4baa-96f9-7f4380a6c7a4
+        title: idevice C FFI 预编译依赖（DVT 位置模拟与远程配对桥接）
+    overview:
+        id: 7552de8d-3d81-4e60-84c6-50d1af9d02a8
+        title: idevice C FFI 预编译依赖（DVT 位置模拟与远程配对桥接）
+    tech_stack:
+        id: aa1e7bc0-de19-4e55-aedb-79fd7ee0ec33
+        title: idevice C FFI 预编译依赖（DVT 位置模拟与远程配对桥接）
+    unique_setup_and_commands:
+        id: 341bb275-5f99-4dfb-8252-fc5c94460922
+        title: idevice C FFI 预编译依赖（DVT 位置模拟与远程配对桥接）

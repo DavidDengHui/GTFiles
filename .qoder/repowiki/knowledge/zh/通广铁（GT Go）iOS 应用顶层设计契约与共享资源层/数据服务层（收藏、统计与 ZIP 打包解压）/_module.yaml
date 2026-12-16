@@ -9,9 +9,9 @@ source_files: []
 depends_on: []
 related_to:
     - path: file_features/home_search_favorites
-      reason: HomeView 与 FavoritesView 直接读取、增删 model.favorites（FavoritesStore）并展示收藏列表与收藏计数。
+      reason: FavoritesView 通过 model.favorites 读取、删除与清空 FavoritesStore 的持久化收藏项。
     - path: sandbox
-      reason: FileService.zip(directory:to:) 调 ZipWriter.zip，extractZip 调 ZipReader.entries/extract，把打包解压委托给 data_services。
+      reason: sandbox 的 FileService 调用 data_services 的 ZipWriter.zip(directory:to:) 与 ZipReader.extract 完成压缩和解压。
 kk_module_id: 20d1cab7-2a97-461e-baca-e215bf489207
 kk_ordinal: 5
 kk_cards:

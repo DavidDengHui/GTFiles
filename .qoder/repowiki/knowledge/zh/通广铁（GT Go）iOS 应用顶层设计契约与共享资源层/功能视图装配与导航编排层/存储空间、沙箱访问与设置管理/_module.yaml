@@ -9,9 +9,9 @@ source_files: []
 depends_on: []
 related_to:
     - path: hcm_services
-      reason: AttendanceSettingsView 调 HCMClient.setHostMode(mode) 切换考勤域名，并用 WKWebsiteDataStore 清除与人资 Tab 共享的登录 Cookie。
+      reason: AttendanceSettingsView 通过 HCMClient.setHostMode(mode) 切换 HCM 服务层的主机域名模式。
     - path: sandbox
-      reason: AccessSetupView 调 SandboxEscape.shared()/HotdogSupport.setRoutePreference 后 retryBootstrap，StorageOverviewView 经 FileService 清理下载与临时缓存。
+      reason: HotdogSupport 与 AccessSetupView 调用 SandboxEscape.shared() 的 probeHotdogService/setHotdogCarrierURL/resetHotdog，并共用路由键 sandbox.accessRoute。
 kk_module_id: 4928fed5-f676-4715-b955-669bcf0b6736
 kk_ordinal: 2
 kk_cards:

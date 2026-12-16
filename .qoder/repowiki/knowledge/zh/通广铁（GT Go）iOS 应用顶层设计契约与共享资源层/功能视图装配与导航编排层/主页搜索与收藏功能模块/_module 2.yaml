@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: file_features/home_search_favorites
+title: 主页搜索与收藏功能模块
+scope:
+    - GTGo/Features/Home/
+    - GTGo/Features/Search/
+    - GTGo/Features/Favorites/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: aee66eba-8ec5-49e2-adee-009beeb44ba1
+kk_ordinal: 1
+kk_cards:
+    architecture_design:
+        id: 86f958d1-1f9e-433c-9616-78104c313017
+        title: 主页搜索与收藏功能模块
+    coding_conventions:
+        id: 7b68555b-b14c-4e4d-ae95-66aeaa0558f7
+        title: 主页搜索与收藏功能模块
+    overview:
+        id: 0dccaf9e-cfda-460d-b4f9-feccfb23dffd
+        title: 主页搜索与收藏功能模块
+    unique_setup_and_commands:
+        id: 93fac9c8-62ab-4bf4-b026-46b5aa7b80fb
+        title: 主页搜索与收藏功能模块

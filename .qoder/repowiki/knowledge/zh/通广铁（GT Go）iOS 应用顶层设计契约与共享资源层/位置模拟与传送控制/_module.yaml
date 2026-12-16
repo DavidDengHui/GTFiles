@@ -7,9 +7,9 @@ source_files: []
 depends_on: []
 related_to:
     - path: vendor_idevice
-      reason: LocationEngine/PairingStore/PairingService 以 import idevice 调用 location_simulation_new/set/clear 与 rp_pairing_file_read 等 C ABI。
+      reason: LocationEngine/PairingService import idevice，并调用 location_simulation_set/clear、rsd.connect、idevice_error_free 等 C ABI。
     - path: attendance_features
-      reason: WeChatJSBridge 读取 location_features 写入的 UserDefaults 键 fakeLocation.lastCoordinate，并复用其 Coordinate/CoordinateTransform 作为打卡兜底坐标。
+      reason: WeChatJSBridge 读取 UserDefaults 键 fakeLocation.lastCoordinate（由位置模块 BlinkModel 写入）并调用 CoordinateTransform.gcj02ToWgs84 生成打卡兜底坐标。
 kk_module_id: 6d488b33-ef43-481c-b4c5-104f2c7bd8c9
 kk_ordinal: 8
 kk_cards:

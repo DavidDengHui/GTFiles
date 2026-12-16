@@ -1,0 +1,28 @@
+schema_version: 1
+module_path: file_features/browsing_preview_attachments
+title: 文件浏览、手势预览与附件相册界面
+scope:
+    - GTGo/Features/Browser/
+    - GTGo/Features/Preview/
+    - GTGo/Features/Attachments/
+source_files: []
+depends_on: []
+related_to:
+    - path: data_services
+      reason: BrowserView 以 @StateObject 构造 DirectoryStatsStore 并逐项 stats.request 计算目录大小，FileInfoView 展示同一统计数据。
+    - path: sandbox
+      reason: BrowserView 的复制/移动/解压/新建/重命名经 AppModel 转调 sandbox 的 FileService，DestinationPickerView 也用 listEntries 浏览容器。
+kk_module_id: 1f8441c0-21c5-4f51-b965-b7dea38d908b
+kk_cards:
+    architecture_design:
+        id: 154b92ec-c880-4465-9e98-3dd7ccd4ca12
+        title: 文件浏览、手势预览与附件相册界面
+    coding_conventions:
+        id: e39a0cbc-8335-4e0f-a635-ca15a468524b
+        title: 文件浏览、手势预览与附件相册界面
+    overview:
+        id: a3a151d4-287b-4d50-a2f8-fa4fe0a1ebad
+        title: 文件浏览、手势预览与附件相册界面
+    tech_stack:
+        id: a18403b0-b05d-4845-82c4-de41de42b808
+        title: 文件浏览、手势预览与附件相册界面

@@ -1,0 +1,41 @@
+schema_version: 1
+module_path: app_core
+title: 应用核心：入口路由、全局状态与共享模型
+scope:
+    - GTGo/App/
+    - GTGo/Design/
+    - GTGo/Models/
+source_files: []
+depends_on: []
+related_to:
+    - path: support
+      reason: GTIntents 的 AppIntent 统一调用 AppRouter.shared.enqueue(.latestChat/.search/.simulateLocation 等)，AppDelegate 启动时调用 CrashReporter.install()。
+    - path: data_services
+      reason: AppModel 初始化持有 FavoritesStore 并转发其 objectWillChange，收藏增删改查均经 AppModel 转发到 FavoritesStore。
+    - path: file_features/access_storage_settings
+      reason: RootView/AppDelegate 读 TabFeatureFlags 决定三功能 Tab 与固定设置 Tab，并调用 ShortcutMenuStore.apply() 与 SettingsDashboardView 装配设置入口。
+    - path: location_features
+      reason: RootView 消费 PendingAction.simulateLocation 并调用 BlinkModel.select/apply，BlinkModel 又经 AppRouter.goToSettingsTab 回到设置 Tab。
+    - path: sandbox
+      reason: AppModel.bootstrap() 调用 SandboxEscape.shared().findContainer 并以 FileAccess 包装逃逸容器，列表与写操作均经 FileService。
+    - path: file_features
+      reason: GTGoApp/RootView（app_core）实例化 HomeView/BrowserView/SearchView 等 file_features 视图并注册 Route 目标，Features 视图反向消费 AppModel/AppRouter。
+    - path: build
+      reason: Config/Info.plist 声明 gtgo/blink URL scheme 与 weixin 查询白名单，GTGoApp.handleOpenURL 按 scheme 分发外部深链。
+kk_module_id: 04b2f4bc-374d-4d36-916a-b9c70a9c6ef3
+kk_cards:
+    architecture_design:
+        id: 3924ddab-a610-4e4e-8564-352f080fdaa0
+        title: 应用核心：入口路由、全局状态与共享模型
+    coding_conventions:
+        id: d42b4f83-757a-4ceb-aeef-bb98de520285
+        title: 应用核心：入口路由、全局状态与共享模型
+    overview:
+        id: 165111a1-7277-4b48-a084-104f6f67ce00
+        title: 应用核心：入口路由、全局状态与共享模型
+    tech_stack:
+        id: a013ccd2-4e25-4b67-9570-d4c6859d24de
+        title: 应用核心：入口路由、全局状态与共享模型
+    unique_setup_and_commands:
+        id: f535bb2b-8558-4374-81b5-2134e4151f6c
+        title: 应用核心：入口路由、全局状态与共享模型

@@ -1,0 +1,28 @@
+schema_version: 1
+module_path: build
+title: 构建配置与未签名 IPA 打包
+scope:
+    - scripts/
+    - GTGo.xcodeproj/
+    - Config/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: f774fcc3-3d47-4b6d-872f-86cb5f7faee4
+kk_ordinal: 7
+kk_cards:
+    architecture_design:
+        id: 2126e814-d498-443e-acf5-9b7e021b8885
+        title: 构建配置与未签名 IPA 打包
+    coding_conventions:
+        id: 59e04dbe-7c58-4088-88bf-ea73eb1b569a
+        title: 构建配置与未签名 IPA 打包
+    overview:
+        id: 35fbd73b-e520-4876-882b-825992a04637
+        title: 构建配置与未签名 IPA 打包
+    tech_stack:
+        id: b155b6ad-ef54-4ee8-9dd0-1904bbc79a44
+        title: 构建配置与未签名 IPA 打包
+    unique_setup_and_commands:
+        id: 6becb62d-005b-4fe8-878f-a8645ae9fb20
+        title: 构建配置与未签名 IPA 打包

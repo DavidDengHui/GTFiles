@@ -1,0 +1,24 @@
+schema_version: 1
+module_path: support
+title: 应用支持与快捷指令
+scope:
+    - GTGo/Support/
+    - GTGo/Intents/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 14f19322-b7e9-4545-a831-82c9c7ff929c
+kk_ordinal: 6
+kk_cards:
+    architecture_design:
+        id: 58207baf-38e6-4f69-a223-eac40c87d922
+        title: 应用支持与快捷指令
+    coding_conventions:
+        id: 66abeb55-ba82-4639-b264-4ca7e12d7b64
+        title: 应用支持与快捷指令
+    overview:
+        id: 526f73b3-cca6-4ac2-aed0-4a0be104fcc6
+        title: 应用支持与快捷指令
+    tech_stack:
+        id: 121422f0-d3f8-4ff0-a545-917899edcc31
+        title: 应用支持与快捷指令

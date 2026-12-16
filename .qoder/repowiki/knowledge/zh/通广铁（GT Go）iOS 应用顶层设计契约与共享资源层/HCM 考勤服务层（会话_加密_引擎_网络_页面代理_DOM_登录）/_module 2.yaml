@@ -1,0 +1,31 @@
+schema_version: 1
+module_path: hcm_services
+title: HCM 考勤服务层（会话/加密/引擎/网络/页面代理/DOM/登录）
+scope:
+    - GTGo/Services/HCM/
+source_files: []
+depends_on: []
+related_to:
+    - path: attendance_features
+      reason: HCMWebViewPage.armEngine 调 HCMClient.shared.adopt/HCMSession.shared.bootstrap，gtAPI 消息处理调 HCMClient.shared.proxyRaw 代理 /hcm/api/ 请求。
+similar_to:
+    - path: sandbox
+      reason: 两者都把私有平台能力封成 shared 单例多通道桥：SandboxEscape 在 worse_query/hotd0g 间回退，HCMClient 在隐藏 WebView 引擎与 URLSession 间回退；但一为容器文件访问、一为考勤接口，用途不同。
+kk_module_id: 5e348e06-363e-430d-82dd-d33a02249164
+kk_ordinal: 3
+kk_cards:
+    architecture_design:
+        id: c460e7b1-d3d4-4916-b48f-c3f9a65bf084
+        title: HCM 考勤服务层（会话/加密/引擎/网络/页面代理/DOM/登录）
+    coding_conventions:
+        id: de5840aa-e225-4260-b380-e180b5d00447
+        title: HCM 考勤服务层（会话/加密/引擎/网络/页面代理/DOM/登录）
+    overview:
+        id: 08947653-c838-4671-98e8-96e9719292d5
+        title: HCM 考勤服务层（会话/加密/引擎/网络/页面代理/DOM/登录）
+    tech_stack:
+        id: cb0fee23-c817-47db-86db-3fd99d9cd391
+        title: HCM 考勤服务层（会话/加密/引擎/网络/页面代理/DOM/登录）
+    unique_setup_and_commands:
+        id: 3d41fd2b-d4ee-43a9-a550-4d2ba2cab29d
+        title: HCM 考勤服务层（会话/加密/引擎/网络/页面代理/DOM/登录）

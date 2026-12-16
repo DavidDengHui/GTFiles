@@ -9,9 +9,10 @@ source_files: []
 depends_on: []
 related_to:
     - path: data_services
-      reason: BrowserView 以 @StateObject 构造 DirectoryStatsStore 并逐项 stats.request 计算目录大小，FileInfoView 展示同一统计数据。
-    - path: sandbox
-      reason: BrowserView 的复制/移动/解压/新建/重命名经 AppModel 转调 sandbox 的 FileService，DestinationPickerView 也用 listEntries 浏览容器。
+      reason: BrowserView 以 @StateObject DirectoryStatsStore() 直接使用数据服务层的目录统计懒加载缓存。
+similar_to:
+    - path: file_features/home_search_favorites
+      reason: 两者均为基于 AppModel/FileEntry 的 SwiftUI 叶级视图组且按清单并列拆分，但前者负责浏览/预览/附件，后者负责主页/搜索/收藏，业务用途不同。
 kk_module_id: 1f8441c0-21c5-4f51-b965-b7dea38d908b
 kk_cards:
     architecture_design:

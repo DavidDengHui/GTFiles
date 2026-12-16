@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum AppTab: String, CaseIterable, Identifiable {
-    case files, attendance, location
+    case files, attendance, location, intranet
 
     var id: String { rawValue }
 
@@ -11,6 +11,7 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .files: return "文件"
         case .attendance: return "人资"
         case .location: return "位置"
+        case .intranet: return "隧道"
         }
     }
     var symbol: String {
@@ -18,6 +19,7 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .files: return "folder"
         case .attendance: return "calendar"
         case .location: return "location"
+        case .intranet: return "network"
         }
     }
     var tag: Int {
@@ -25,6 +27,7 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .files: return 0
         case .attendance: return 1
         case .location: return 2
+        case .intranet: return 3
         }
     }
 

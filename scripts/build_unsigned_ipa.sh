@@ -36,13 +36,15 @@ if [ ! -d "$APP" ]; then
   exit 1
 fi
 
-xattr -cr "$APP"
-# Embed entitlements (App Groups) via ad-hoc signature so sideload signers
-# preserve/register them; without this the sandbox escape has no group.
-codesign -f -s - --entitlements "$ROOT/Config/GTGo.entitlements" "$APP/GTGo"
 STAGE="$(mktemp -d)"
 mkdir -p "$STAGE/Payload"
 cp -R "$APP" "$STAGE/Payload/"
+# 新版 macOS 会给 DerivedData 里的可执行文件附着 com.apple.provenance 等
+# 来源追踪属性，codesign 直接拒绝；在暂存副本上清属性并签名可正常通过。
+xattr -cr "$STAGE/Payload/GTGo.app"
+# Embed entitlements (App Groups) via ad-hoc signature so sideload signers
+# preserve/register them; without this the sandbox escape has no group.
+codesign -f -s - --entitlements "$ROOT/Config/GTGo.entitlements" "$STAGE/Payload/GTGo.app/GTGo"
 
 mkdir -p build
 rm -f "$OUT"
