@@ -141,6 +141,47 @@ enum WeChatJSBridge {
           }
         }, true);
         document.addEventListener('touchcancel', function () { tapStart = null; }, true);
+        window.__gtgoScrollTop = function () {
+          try {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            var els = document.querySelectorAll('div,main,section,article,ul');
+            for (var i = 0; i < els.length && i < 800; i++) {
+              var n = els[i];
+              if (n.scrollTop > 0) {
+                try { n.scrollTo({ top: 0, behavior: 'smooth' }); } catch (err) { n.scrollTop = 0; }
+              }
+            }
+          } catch (e) {}
+        };
+        var chainAtTop = function (target) {
+          var node = target;
+          while (node && node !== document && node !== document.body && node !== document.documentElement) {
+            if (node.scrollTop !== undefined && node.scrollTop > 0) { return false; }
+            node = node.parentNode;
+          }
+          var doc = document.scrollingElement || document.documentElement;
+          return !doc || doc.scrollTop <= 0;
+        };
+        var pullStart = null;
+        document.addEventListener('touchstart', function (e) {
+          if (e.touches && e.touches.length > 1) { pullStart = null; return; }
+          var t = e.touches && e.touches[0];
+          if (!t) { return; }
+          pullStart = { x: t.clientX, y: t.clientY, ok: chainAtTop(e.target) };
+        }, true);
+        document.addEventListener('touchmove', function (e) {
+          if (!pullStart || !pullStart.ok) { return; }
+          var t = e.touches && e.touches[0];
+          if (!t) { return; }
+          var dy = t.clientY - pullStart.y;
+          var dx = Math.abs(t.clientX - pullStart.x);
+          if (dy > 90 && dx < dy) {
+            pullStart = null;
+            send('refresh');
+          }
+        }, true);
+        document.addEventListener('touchend', function () { pullStart = null; }, true);
+        document.addEventListener('touchcancel', function () { pullStart = null; }, true);
       } catch (e) {}
     })();
     """

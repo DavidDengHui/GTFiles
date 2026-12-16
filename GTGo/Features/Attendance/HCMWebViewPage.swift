@@ -30,6 +30,8 @@ struct HCMWebViewPage: View {
             )
             .ignoresSafeArea(.container, edges: [.bottom])
 
+            statusBarTapArea
+
             floatingBar
 
             if isLoading {
@@ -81,6 +83,20 @@ struct HCMWebViewPage: View {
 
     static func openLogin(mode: String) {
         NotificationCenter.default.post(name: .hcmWebNavigate, object: nil, userInfo: ["url": loginURL(mode: mode)])
+    }
+
+    /// 状态栏区域点击 → 页面回顶（WebView 不参与系统状态栏手势的兜底通道）。
+    private var statusBarTapArea: some View {
+        GeometryReader { proxy in
+            Color.clear
+                .frame(height: max(24, proxy.safeAreaInsets.top))
+                .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    NotificationCenter.default.post(name: .hcmWebScrollTop, object: nil)
+                }
+        }
+        .ignoresSafeArea(edges: .top)
     }
 
     private var floatingBar: some View {
@@ -177,6 +193,7 @@ private struct GlassCircleButton: View {
 extension Notification.Name {
     static let hcmWebReload = Notification.Name("hcm.web.reload")
     static let hcmWebNavigate = Notification.Name("hcm.web.navigate")
+    static let hcmWebScrollTop = Notification.Name("hcm.web.scrollTop")
 }
 
 /// 通用可见 WebView：状态驱动加载（与 Tab 生命周期顺序无关），共享登录
@@ -285,6 +302,9 @@ private struct HCMWebViewHost: UIViewRepresentable {
                   let url = URL(string: string) else { return }
             webView.load(URLRequest(url: url))
         }
+        NotificationCenter.default.addObserver(forName: .hcmWebScrollTop, object: nil, queue: .main) { [weak webView] _ in
+            webView?.evaluateJavaScript("window.__gtgoScrollTop && window.__gtgoScrollTop()")
+        }
         return webView
     }
 
@@ -323,6 +343,28 @@ private struct HCMWebViewHost: UIViewRepresentable {
 
         private var lastDark: Bool?
         var lastUA: String = "browser"
+        private var scrollObs: NSKeyValueObservation?
+        private var scrollTopArmed = false
+        private var lastOffsetY: CGFloat = 0
+        private var lastTopFireAt = Date.distantPast
+        private var lastRefreshAt = Date.distantPast
+
+        private func refreshPage() {
+            guard Date().timeIntervalSince(lastRefreshAt) > 2.0 else { return }
+            lastRefreshAt = Date()
+            host.loadError = nil
+            host.isLoading = true
+            webView?.reload()
+        }
+
+        /// 不满屏页面垫 1pt 可滚动量：让系统「点选中的 Tab/状态栏回顶」能命中本 WebView，
+        /// 再由 contentOffset 观察转发为页面内滚动容器回顶。
+        private func armScrollTopNudge(_ webView: WKWebView) {
+            let sv = webView.scrollView
+            guard sv.contentSize.height <= sv.bounds.height + 0.5 else { return }
+            sv.contentInset.bottom = max(sv.contentInset.bottom, 1)
+            sv.setContentOffset(CGPoint(x: 0, y: 0.8), animated: false)
+        }
 
         func applyColorScheme(dark: Bool, force: Bool = false) {
             guard force || lastDark != dark else { return }
@@ -333,6 +375,20 @@ private struct HCMWebViewHost: UIViewRepresentable {
         func attach(_ webView: WKWebView, uaMode: String) {
             self.webView = webView
             self.lastUA = uaMode
+            scrollObs?.invalidate()
+            scrollObs = webView.scrollView.observe(\.contentOffset, options: [.new]) { [weak self, weak webView] sv, _ in
+                guard let self, let webView, self.scrollTopArmed else { return }
+                let y = sv.contentOffset.y + sv.adjustedContentInset.top
+                let prev = self.lastOffsetY
+                self.lastOffsetY = y
+                // 系统回顶是一次上行跳变；手动拖动/惯性滚动均有对应标志位，不会误触。
+                guard prev - y > 1, y < 1.2,
+                      !sv.isDragging, !sv.isDecelerating, !sv.isTracking,
+                      Date().timeIntervalSince(self.lastTopFireAt) > 1 else { return }
+                self.lastTopFireAt = Date()
+                webView.evaluateJavaScript("window.__gtgoScrollTop && window.__gtgoScrollTop()")
+                self.armScrollTopNudge(webView)
+            }
         }
 
         private var hideBarWork: DispatchWorkItem?
@@ -344,7 +400,7 @@ private struct HCMWebViewHost: UIViewRepresentable {
                 self?.host.onScrollDirection?(true)
             }
             hideBarWork = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + 4.0, execute: work)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3.0, execute: work)
         }
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -356,6 +412,8 @@ private struct HCMWebViewHost: UIViewRepresentable {
                 case "up", "tap":
                     host.onScrollDirection?(false)
                     scheduleHideBar()
+                case "refresh":
+                    refreshPage()
                 default:
                     break
                 }
@@ -458,12 +516,20 @@ private struct HCMWebViewHost: UIViewRepresentable {
         func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
             host.loadError = nil
             host.isLoading = true
+            scrollTopArmed = false
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             host.loadError = nil
             host.isLoading = false
             scheduleHideBar()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self, weak webView] in
+                guard let self, let webView else { return }
+                self.scrollTopArmed = true
+                let sv = webView.scrollView
+                self.lastOffsetY = sv.contentOffset.y + sv.adjustedContentInset.top
+                self.armScrollTopNudge(webView)
+            }
             if let lastDark { applyColorScheme(dark: lastDark, force: true) }
             let fixed = WeChatJSBridge.fixedCoordinate
             webView.evaluateJavaScript("window.__gtgoSetFixedLocation && window.__gtgoSetFixedLocation(\(fixed.latitude),\(fixed.longitude),60)")
