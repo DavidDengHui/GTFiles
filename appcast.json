@@ -1,6 +1,6 @@
 {
-  "version": "3.8.0-beta.95",
-  "build": 95,
-  "url": "https://cdn.gh-proxy.org/https://github.com/DavidDengHui/GTGo/releases/download/v3.8.0-beta.95/GTGo-beta-3.8.0-95.ipa",
-  "note": "人资页新增「内网」模式：读取广铁通 eteams 会话，走官方 SSO 链（setToken → login_by_sso）免密打开内网打卡页（aTrust 隧道或办公内网直连时可用，绕开公网 WAF）；隧道 Tab 挖掘与默认检测保留"
+  "version": "3.9.0-beta.96",
+  "build": 96,
+  "url": "https://cdn.gh-proxy.org/https://github.com/DavidDengHui/GTGo/releases/download/v3.9.0-beta.96/GTGo-beta-3.9.0-96.ipa",
+  "note": "隧道 Tab 新增「内网可达巡检」与「本地代理探测」：一键逐一试连内网 HCM 找出承载隧道；扫描 127.0.0.1 代理端口并做 SOCKS5/HTTP CONNECT 握手验证内网可达（应对 aTrust 应用内 SDK 模式）"
 }

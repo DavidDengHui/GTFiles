@@ -16,6 +16,8 @@ struct TunnelProbeView: View {
     @State private var presetStates: [String: PresetProbe] = [:]
     @State private var egressState: EgressState = .idle
     @State private var vpnScanState: VpnScanState = .idle
+    @State private var patrolState: PatrolState = .idle
+    @State private var proxyScanState: ProxyScanState = .idle
     @State private var pathUsesTunnel = false
     @State private var reloadToken = UUID()
 
@@ -55,6 +57,24 @@ struct TunnelProbeView: View {
         case idle
         case running(String)
         case done([VpnConfigHit], String)
+    }
+
+    struct PatrolRow: Identifiable {
+        let id = UUID()
+        let name: String
+        let result: String
+    }
+
+    enum PatrolState {
+        case idle
+        case running(String)
+        case done([PatrolRow])
+    }
+
+    enum ProxyScanState {
+        case idle
+        case running(String)
+        case done([PatrolRow])
     }
 
     /// 广铁通日志暴露的内网服务（应用服务/人资 HCM/消息服务），进入本页
@@ -116,6 +136,68 @@ struct TunnelProbeView: View {
                     }
                 } footer: {
                     Text("utun 前缀即隧道接口（aTrust 激活后会出现专用 utun）。「接口探测」会把连接钉死在所选接口上；网页加载无法指定接口，走系统路由。")
+                }
+
+                Section {
+                    Button("巡检各接口 → 内网 HCM（10.160.15.80:80）") { runPatrol() }
+                        .disabled(isPatrolling)
+                    switch patrolState {
+                    case .idle:
+                        EmptyView()
+                    case .running(let stage):
+                        HStack(spacing: 8) {
+                            ProgressView()
+                            Text(stage)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    case .done(let rows):
+                        ForEach(rows) { row in
+                            HStack {
+                                Text(row.name)
+                                    .font(.subheadline)
+                                Spacer()
+                                Text(row.result)
+                                    .font(.caption.monospaced())
+                                    .foregroundStyle(row.result.hasPrefix("可达") ? Color.green : Color.red)
+                            }
+                        }
+                    }
+                } header: {
+                    Text("内网可达巡检")
+                } footer: {
+                    Text("系统默认路由与每个可钉接口依次尝试连接内网 HCM（TCP 80），找出真正打通内网的隧道；单条超时 12 秒。")
+                }
+
+                Section {
+                    Button("扫描本地代理（127.0.0.1）") { runProxyScan() }
+                        .disabled(isProxyScanning)
+                    switch proxyScanState {
+                    case .idle:
+                        EmptyView()
+                    case .running(let stage):
+                        HStack(spacing: 8) {
+                            ProgressView()
+                            Text(stage)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    case .done(let rows):
+                        ForEach(rows) { row in
+                            HStack {
+                                Text(row.name)
+                                    .font(.subheadline.monospaced())
+                                Spacer()
+                                Text(row.result)
+                                    .font(.caption.monospaced())
+                                    .foregroundStyle(row.result.contains("✓") ? Color.green : Color.secondary)
+                            }
+                        }
+                    }
+                } header: {
+                    Text("本地代理探测（SDK 型客户端）")
+                } footer: {
+                    Text("aTrust 若为应用内 SDK 模式，可能在本机开 HTTP/SOCKS 代理（广铁通缓存中出现过 127.0.0.1:19588 痕迹）。扫描常见端口并对开放者做 SOCKS5 / HTTP CONNECT 握手，验证能否代理到内网 HCM。")
                 }
 
                 Section {
@@ -277,6 +359,10 @@ struct TunnelProbeView: View {
                     try? await Task.sleep(nanoseconds: 4_500_000_000)
                     runVpnScan()
                 }
+                if ProcessInfo.processInfo.environment["GT_PATROL"] != nil {
+                    try? await Task.sleep(nanoseconds: 5_500_000_000)
+                    runPatrol()
+                }
                 #endif
             }
             .onDisappear { stopScan() }
@@ -383,6 +469,58 @@ struct TunnelProbeView: View {
             return String(text[range])
         }
         return nil
+    }
+
+    private var isPatrolling: Bool {
+        if case .running = patrolState { return true }
+        return false
+    }
+
+    /// 逐接口巡检：对系统默认路由与每个可钉接口依次试连内网 HCM，
+    /// 找出真正打通内网的隧道（aTrust 形态判定用）。
+    private func runPatrol() {
+        guard !isPatrolling else { return }
+        let snapshot = interfaces
+        patrolState = .running("系统默认路由…")
+        Task {
+            var rows: [PatrolRow] = []
+            var result = await TunnelHTTPProbe.tcpConnect(host: "10.160.15.80", port: 80, interface: nil)
+            rows.append(PatrolRow(name: "系统默认路由", result: result))
+            for item in snapshot {
+                guard let iface = item.interface else { continue }
+                patrolState = .running("\(item.name)…")
+                result = await TunnelHTTPProbe.tcpConnect(host: "10.160.15.80", port: 80, interface: iface)
+                rows.append(PatrolRow(name: item.name, result: result))
+            }
+            patrolState = .done(rows)
+        }
+    }
+
+    private var isProxyScanning: Bool {
+        if case .running = proxyScanState { return true }
+        return false
+    }
+
+    /// 扫描本机（127.0.0.1）常见代理端口，并对开放端口做 SOCKS5 / HTTP
+    /// CONNECT 握手，验证能否代理到内网 HCM（10.160.15.80:80）。
+    private func runProxyScan() {
+        guard !isProxyScanning else { return }
+        let ports: [UInt16] = [19588, 1080, 8888, 8866, 8118, 7890, 18080, 6152, 18330]
+        proxyScanState = .running("准备…")
+        Task {
+            var rows: [PatrolRow] = []
+            for port in ports {
+                proxyScanState = .running("127.0.0.1:\(port)…")
+                let result = await TunnelHTTPProbe.probeLocalProxy(port: port)
+                if result != "关闭" {
+                    rows.append(PatrolRow(name: "127.0.0.1:\(port)", result: result))
+                }
+            }
+            if rows.isEmpty {
+                rows.append(PatrolRow(name: "（全部关闭）", result: "未发现本地代理端口"))
+            }
+            proxyScanState = .done(rows)
+        }
     }
 
     private var isVpnScanning: Bool {
@@ -694,6 +832,81 @@ enum TunnelHTTPProbe {
             body = String(text[range.upperBound...])
         }
         return (status, body)
+    }
+
+    private static func openLocal(_ port: UInt16, timeout: Double = 3) async -> NWConnection? {
+        guard let nwPort = NWEndpoint.Port(rawValue: port) else { return nil }
+        let connection = NWConnection(host: NWEndpoint.Host("127.0.0.1"), port: nwPort, using: .tcp)
+        let box = ConnectBox()
+        let ok = await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
+            connection.stateUpdateHandler = { state in
+                switch state {
+                case .ready:
+                    if box.claim() { cont.resume(returning: true) }
+                case .failed, .cancelled:
+                    if box.claim() { cont.resume(returning: false) }
+                default:
+                    break
+                }
+            }
+            connection.start(queue: DispatchQueue(label: "gtgo.tunnel.localproxy"))
+            DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
+                if box.claim() { cont.resume(returning: false) }
+            }
+        }
+        if !ok {
+            connection.cancel()
+            return nil
+        }
+        return connection
+    }
+
+    private static func sendAll(_ connection: NWConnection, _ data: Data) async -> Bool {
+        await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
+            connection.send(content: data, completion: .contentProcessed { error in
+                cont.resume(returning: error == nil)
+            })
+        }
+    }
+
+    private static func recvSome(_ connection: NWConnection, max: Int, timeout: Double = 3) async -> Data? {
+        let box = ConnectBox()
+        return await withCheckedContinuation { (cont: CheckedContinuation<Data?, Never>) in
+            connection.receive(minimumIncompleteLength: 1, maximumLength: max) { data, _, _, _ in
+                if box.claim() { cont.resume(returning: data) }
+            }
+            DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
+                if box.claim() { cont.resume(returning: nil) }
+            }
+        }
+    }
+
+    /// 探测本机端口：关闭返回「关闭」；开放则依次尝试 SOCKS5 与 HTTP CONNECT，
+    /// 验证能否代理到内网 HCM（10.160.15.80:80）。
+    static func probeLocalProxy(port: UInt16) async -> String {
+        guard let c1 = await openLocal(port) else { return "关闭" }
+        _ = await sendAll(c1, Data([0x05, 0x01, 0x00]))
+        if let reply = await recvSome(c1, max: 2), reply == Data([0x05, 0x00]) {
+            let req = Data([0x05, 0x01, 0x00, 0x01, 10, 160, 15, 80, 0x00, 0x50])
+            _ = await sendAll(c1, req)
+            if let resp = await recvSome(c1, max: 10), resp.count >= 2, resp[0] == 0x05 {
+                c1.cancel()
+                return resp[1] == 0x00 ? "SOCKS5 ✓ 可代理到内网 HCM" : "SOCKS5 拒绝（rep=\(resp[1])）"
+            }
+        }
+        c1.cancel()
+        guard let c2 = await openLocal(port) else { return "开放（二次连接失败）" }
+        _ = await sendAll(c2, Data("CONNECT 10.160.15.80:80 HTTP/1.1\r\nHost: 10.160.15.80:80\r\nProxy-Connection: keep-alive\r\n\r\n".utf8))
+        if let head = await recvSome(c2, max: 256) {
+            c2.cancel()
+            let text = String(data: head, encoding: .utf8) ?? ""
+            if text.hasPrefix("HTTP/"), text.contains(" 200") {
+                return "HTTP 代理 ✓ 可代理到内网 HCM"
+            }
+            return "开放（非代理：\(text.prefix(40))）"
+        }
+        c2.cancel()
+        return "开放（握手无响应）"
     }
 
     static func run(url: URL, scheme: String, host: String, interface: NWInterface?) async -> String {
