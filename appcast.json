@@ -1,6 +1,6 @@
 {
-  "version": "3.10.0-beta.98",
-  "build": 98,
-  "url": "https://cdn.gh-proxy.org/https://github.com/DavidDengHui/GTGo/releases/download/v3.10.0-beta.98/GTGo-beta-3.10.0-98.ipa",
-  "note": "彻底移除隧道功能（含人资页内网按钮）；人资设置新增「广铁通深链」实验区：emobile10 Scheme 探测与多格式候选唤起，探索用广铁通自身 SDK 环境打开内网页面"
+  "version": "3.10.0",
+  "build": 99,
+  "url": "https://cdn.gh-proxy.org/https://github.com/DavidDengHui/GTGo/releases/download/v3.10.0/GTGo-release-3.10.0-99.ipa",
+  "note": "正式版：清理全部实验性与调试界面；人资页右上角改为直接打开广铁通；默认 Tab 顺序为文件/位置/人资（人资默认不启用）；默认快捷菜单为最新聊天文件、最新流程附件、最新图片媒体、位置模拟"
 }

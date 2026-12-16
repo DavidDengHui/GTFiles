@@ -149,12 +149,20 @@ struct HCMWebViewPage: View {
                 NotificationCenter.default.post(name: .hcmWebReload, object: nil)
             }
             Spacer()
-            GlassCircleButton(symbol: "location.viewfinder", label: "打卡") {
-                showPunchSheet = true
+            GlassCircleButton(symbol: "arrow.up.forward.app", label: "打开广铁通") {
+                openEmobileApp()
             }
         }
         .padding(.horizontal, 14)
         .padding(.top, 6)
+    }
+
+    private func openEmobileApp() {
+        guard let url = URL(string: "emobile10://"), UIApplication.shared.canOpenURL(url) else {
+            loadError = "未检测到广铁通：请确认已安装「广铁通2.0」"
+            return
+        }
+        UIApplication.shared.open(url)
     }
 }
 

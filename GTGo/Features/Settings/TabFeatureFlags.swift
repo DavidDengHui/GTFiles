@@ -29,8 +29,11 @@ enum AppTab: String, CaseIterable, Identifiable {
     }
 
     func isEnabled() -> Bool {
-        UserDefaults.standard.object(forKey: storageKey) as? Bool ?? true
+        UserDefaults.standard.object(forKey: storageKey) as? Bool ?? defaultEnabled
     }
+
+    /// 新装默认值：文件/位置启用，人资默认不启用。
+    var defaultEnabled: Bool { self != .attendance }
 
     func setEnabled(_ value: Bool) {
         UserDefaults.standard.set(value, forKey: storageKey)
@@ -41,11 +44,14 @@ enum TabFeatureFlags {
     static let settingsTabTag = 4
     private static let orderKey = "gt.tabOrder"
 
+    /// 新装默认顺序：文件、位置、人资（设置固定末尾）。
+    static let defaultOrder: [AppTab] = [.files, .location, .attendance]
+
     /// User-defined tab order (drag in settings). Unknown values dropped, new tabs appended.
     static var orderedTabs: [AppTab] {
         let saved = UserDefaults.standard.stringArray(forKey: orderKey) ?? []
         var result = saved.compactMap(AppTab.init(rawValue:))
-        for tab in AppTab.allCases where !result.contains(tab) {
+        for tab in defaultOrder where !result.contains(tab) {
             result.append(tab)
         }
         return result

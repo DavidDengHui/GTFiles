@@ -98,7 +98,7 @@ enum ShortcutMenuStore {
     }
 
     static var defaultActions: [ShortcutAction] {
-        [.latestChat, .latestProcess, .search, .favorites]
+        [.latestChat, .latestProcess, .latestMedia, .location]
     }
 
     /// Apply the current selection as UIApplicationShortcutItems.
