@@ -1,6 +1,6 @@
 {
-  "version": "4.0.0-beta.101",
-  "build": 101,
-  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.0.0-beta.101/GTGo-beta-4.0.0-101.ipa",
-  "note": "4.0 beta 修复：SDK 调用全部加异常护栏（认证闪退修复方向1，异常转为界面错误文案）；新增设置/内网调试直达；界面全量模拟器验证"
+  "version": "4.0.0-beta.103",
+  "build": 103,
+  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.0.0-beta.103/GTGo-beta-4.0.0-103.ipa",
+  "note": "考勤打卡跳转三模式：快捷指令（默认，WVAttendanceIntent）/ 深链（实验，emobile10://WidgetExtension?/mobile/attend，依据广铁通小组件实现）/ 仅打开广铁通；人资设置可切换"
 }

@@ -8,6 +8,8 @@ struct AttendanceSettingsView: View {
     @AppStorage("hcm.punchDiag") private var punchDiag = false
     @State private var confirmClearWeb = false
     @State private var clearDone = false
+    @AppStorage("punch.shortcutName") private var punchShortcutName = "广铁通快捷指令"
+    @AppStorage("punch.mode") private var punchMode = "shortcut"
     @AppStorage("tunnel.server") private var tunnelServer = TunnelLocalDefaults.server
     @AppStorage("tunnel.user") private var tunnelUser = TunnelLocalDefaults.user
     @State private var tunnelPassword = TunnelLocalDefaults.password
@@ -37,6 +39,24 @@ struct AttendanceSettingsView: View {
                 Text("考勤服务器")
             } footer: {
                 Text("当前：\(hostModeLabel)。切换后重新打开考勤页生效。")
+            }
+
+            Section {
+                Picker("跳转方式", selection: $punchMode) {
+                    Text("快捷指令（推荐）").tag("shortcut")
+                    Text("深链（实验）").tag("deeplink")
+                    Text("仅打开广铁通").tag("app")
+                }
+                if punchMode == "shortcut" {
+                    TextField("快捷指令名称", text: $punchShortcutName)
+                        .font(.footnote)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                }
+            } header: {
+                Text("考勤打卡快捷方式")
+            } footer: {
+                Text("快捷指令：运行指定名称的快捷指令（动作应为「广铁通2.0 → 考勤打卡」，官方 App Intent WVAttendanceIntent）。深链（实验）：尝试 emobile10://WidgetExtension?/mobile/attend（广铁通小组件的考勤跳转形态），若真机可用则无需快捷指令。")
             }
 
             Section {

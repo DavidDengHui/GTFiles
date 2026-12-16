@@ -163,7 +163,7 @@ struct HCMWebViewPage: View {
             GlassCircleButton(symbol: "network", label: "内网") {
                 showIntranetSheet = true
             }
-            GlassCircleButton(symbol: "arrow.up.forward.app", label: "打开广铁通") {
+            GlassCircleButton(symbol: "checkmark.seal", label: "考勤打卡") {
                 openEmobileApp()
             }
         }
@@ -171,12 +171,32 @@ struct HCMWebViewPage: View {
         .padding(.top, 6)
     }
 
+    /// 打开广铁通「考勤打卡」：运行快捷指令（默认名称可配，动作应为
+    /// 广铁通2.0 的 WVAttendanceIntent）；快捷指令不可用时回退打开广铁通本体。
     private func openEmobileApp() {
-        guard let url = URL(string: "emobile10://"), UIApplication.shared.canOpenURL(url) else {
-            loadError = "未检测到广铁通：请确认已安装「广铁通2.0」"
+        let mode = UserDefaults.standard.string(forKey: "punch.mode") ?? "shortcut"
+        if mode == "deeplink",
+           let deep = URL(string: "emobile10://WidgetExtension?/mobile/attend"),
+           UIApplication.shared.canOpenURL(deep) {
+            UIApplication.shared.open(deep)
             return
         }
-        UIApplication.shared.open(url)
+        if mode != "app" {
+            let name = UserDefaults.standard.string(forKey: "punch.shortcutName") ?? "广铁通快捷指令"
+            var comps = URLComponents()
+            comps.scheme = "shortcuts"
+            comps.host = "run-shortcut"
+            comps.queryItems = [URLQueryItem(name: "name", value: name)]
+            if let shortcutURL = comps.url, UIApplication.shared.canOpenURL(shortcutURL) {
+                UIApplication.shared.open(shortcutURL)
+                return
+            }
+        }
+        guard let app = URL(string: "emobile10://"), UIApplication.shared.canOpenURL(app) else {
+            loadError = "未检测到快捷指令或广铁通：请安装「快捷指令」与「广铁通2.0」"
+            return
+        }
+        UIApplication.shared.open(app)
     }
 }
 

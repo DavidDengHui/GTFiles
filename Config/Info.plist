@@ -55,6 +55,7 @@
 		<string>emobile10</string>
 		<string>eteams</string>
 		<string>weaver</string>
+		<string>shortcuts</string>
 	</array>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
