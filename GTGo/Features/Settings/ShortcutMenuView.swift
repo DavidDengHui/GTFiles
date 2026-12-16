@@ -9,7 +9,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
     case favorites
     case browse
     case web
-    case punch
+    case quickAttendance
     case location
 
     var id: String { rawValue }
@@ -23,8 +23,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .search: return "广铁通搜索"
         case .favorites: return "我的收藏"
         case .browse: return "浏览目录"
-        case .web: return "人资"
-        case .punch: return "打卡"
+        case .web: return "人资主页"
+        case .quickAttendance: return "快捷人资"
         case .location: return "位置模拟"
         }
     }
@@ -39,7 +39,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .favorites: return "star.fill"
         case .browse: return "folder"
         case .web: return "calendar"
-        case .punch: return "location.viewfinder"
+        case .quickAttendance: return "checkmark.seal"
         case .location: return "location"
         }
     }
@@ -48,7 +48,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         switch self {
         case .latestChat, .latestProcess, .latestChatImage, .latestMedia, .browse: return .files
         case .search, .favorites: return .files
-        case .web, .punch: return .attendance
+        case .web: return .attendance
+        case .quickAttendance: return nil
         case .location: return .location
         }
     }
@@ -71,7 +72,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .search: return .search
         case .favorites: return .favorites
         case .browse: return .browse
-        case .web, .punch, .location: return nil
+        case .web, .location, .quickAttendance: return nil
         }
     }
 

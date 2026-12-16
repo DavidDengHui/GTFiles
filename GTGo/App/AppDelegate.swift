@@ -44,7 +44,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         let path: String
         switch action {
         case .web: path = "web"
-        case .punch: path = "punch"
+        case .quickAttendance:
+            EmobileDeepLinks.openSaved()
+            return
         case .location: path = "location"
         default: return
         }

@@ -87,6 +87,7 @@ struct SettingsDashboardView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .contentMargins(.bottom, 64, for: .scrollContent)
         .navigationTitle("设置")
         .navigationBarTitleDisplayMode(.inline)
         .overlay(alignment: .top) {

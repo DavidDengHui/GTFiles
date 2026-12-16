@@ -193,11 +193,6 @@ struct RootView: View {
             switchToTab(.files); openBrowse()
         case "attendance", "web":
             switchToTab(.attendance)
-        case "punch":
-            switchToTab(.attendance)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                NotificationCenter.default.post(name: .hcmOpenPunchSheet, object: nil)
-            }
         case "location", "cellular":
             switchToTab(.location)
             blinkModel.handleOpenURL(url)
@@ -207,7 +202,8 @@ struct RootView: View {
     }
 
     private func promptAccessIfNeeded() {
-        guard !didAutoPrompt, model.isResolved, model.mode == .unavailable else { return }
+        guard !didAutoPrompt else { return }
+        guard model.isResolved, model.mode == .unavailable else { return }
         didAutoPrompt = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
             router.showAccessSetup = true
@@ -215,34 +211,24 @@ struct RootView: View {
     }
 
     private func consumePending() {
-        guard let action = router.pending, model.isResolved else { return }
+        guard model.isResolved, let pending = router.pending else { return }
         router.pending = nil
-        switch action {
+        switch pending {
         case .latestChat:
-            switchToTab(.files)
-            router.path = []
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { model.shareLatestChat() }
+            switchToTab(.files); router.path = []; model.shareLatestChat()
         case .latestProcess:
-            switchToTab(.files)
-            router.path = []
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { model.shareLatestProcess() }
+            switchToTab(.files); router.path = []; model.shareLatestProcess()
         case .latestChatImage:
-            switchToTab(.files)
-            router.path = []
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { model.previewLatestChatImage() }
+            switchToTab(.files); router.path = []; model.previewLatestChatImage()
         case .latestMedia:
-            switchToTab(.files)
-            router.path = []
+            switchToTab(.files); router.path = []
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { model.previewLatestMedia() }
         case .search:
-            switchToTab(.files)
-            router.path = [.search]
+            switchToTab(.files); router.path = [.search]
         case .favorites:
-            switchToTab(.files)
-            router.path = [.favorites]
+            switchToTab(.files); router.path = [.favorites]
         case .browse:
-            switchToTab(.files)
-            openBrowse()
+            switchToTab(.files); openBrowse()
         case .searchQuery(let query):
             switchToTab(.files)
             router.pendingSearchQuery = query
@@ -252,7 +238,6 @@ struct RootView: View {
             let coordinate = Coordinate(latitude: latitude, longitude: longitude)
             guard coordinate.isValid else { return }
             blinkModel.select(coordinate, name: name)
-            // 等标签切换与地图更新后再开始下发，避免被视图重建打断。
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
                 blinkModel.apply()
             }
@@ -261,6 +246,7 @@ struct RootView: View {
 
     private func openBrowse() {
         if let root = model.rootURL {
+            switchToTab(.files)
             router.path = [.browser(root)]
         } else if !model.isResolved {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { openBrowse() }
