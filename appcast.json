@@ -1,6 +1,6 @@
 {
-  "version": "3.7.0-beta.94",
-  "build": 94,
-  "url": "https://cdn.gh-proxy.org/https://github.com/DavidDengHui/GTGo/releases/download/v3.7.0-beta.94/GTGo-beta-3.7.0-94.ipa",
-  "note": "隧道 Tab 新增「挖掘 aTrust/VPN 配置」：扫描广铁通与 aTrust（guangtie.com.sangfor.atrust）容器配置文件找 VPN 服务器地址等线索；默认检测新增 aTrust 网关 gtapp.gzrailway.com.cn:7443；接口显示本机 IP 与选择后自动重测"
+  "version": "3.8.0-beta.95",
+  "build": 95,
+  "url": "https://cdn.gh-proxy.org/https://github.com/DavidDengHui/GTGo/releases/download/v3.8.0-beta.95/GTGo-beta-3.8.0-95.ipa",
+  "note": "人资页新增「内网」模式：读取广铁通 eteams 会话，走官方 SSO 链（setToken → login_by_sso）免密打开内网打卡页（aTrust 隧道或办公内网直连时可用，绕开公网 WAF）；隧道 Tab 挖掘与默认检测保留"
 }

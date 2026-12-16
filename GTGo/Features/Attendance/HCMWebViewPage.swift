@@ -12,6 +12,7 @@ struct HCMWebViewPage: View {
     @State private var loadError: String?
     @State private var isLoading = false
     @State private var showPunchSheet = false
+    @State private var showIntranetSheet = false
     @State private var isGuest = false
     @State private var showLoginChooser = false
     @State private var chooserShownForGuest = false
@@ -59,6 +60,11 @@ struct HCMWebViewPage: View {
         .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $showPunchSheet) {
             HCMPunchSheetPage()
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $showIntranetSheet) {
+            HCMIntranetPage()
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
         }
@@ -149,6 +155,9 @@ struct HCMWebViewPage: View {
                 NotificationCenter.default.post(name: .hcmWebReload, object: nil)
             }
             Spacer()
+            GlassCircleButton(symbol: "network", label: "内网") {
+                showIntranetSheet = true
+            }
             GlassCircleButton(symbol: "location.viewfinder", label: "打卡") {
                 showPunchSheet = true
             }
@@ -444,6 +453,78 @@ private final class PunchFlag {
     }
 }
 
+/// 内网直连：aTrust 隧道（或办公内网 Wi-Fi）就绪时，用广铁通容器里的
+/// eteams 会话走官方 SSO 链（setToken → login_by_sso）免密进入内网打卡页，
+/// 与广铁通内置流程一致，绕开公网瑞数 WAF。
+private struct HCMIntranetPage: View {
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("hcm.webUA") private var webUA = "wechat"
+    @State private var loadError: String?
+    @State private var isLoading = false
+    @State private var isGuest = false
+    @State private var entryURL: String?
+    @State private var preparing = true
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            if let entryURL {
+                HCMWebViewHost(
+                    path: "/hcm/v/",
+                    uaMode: webUA,
+                    isGuest: $isGuest,
+                    loadError: $loadError,
+                    isLoading: $isLoading,
+                    absoluteURL: entryURL
+                )
+                .ignoresSafeArea(.container, edges: .top)
+            }
+
+            HStack {
+                GlassCircleButton(symbol: "xmark", label: "关闭") { dismiss() }
+                Spacer()
+                GlassCircleButton(symbol: "arrow.clockwise", label: "刷新") {
+                    NotificationCenter.default.post(name: .hcmWebReload, object: nil)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 6)
+
+            if preparing {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("读取 eteams 会话并构造 SSO 入口…")
+                        .font(.footnote)
+                }
+                .padding(12)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .padding(.top, 70)
+            }
+            if let loadError {
+                Text(loadError)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.red)
+                    .padding(8)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .padding(8)
+                    .padding(.top, 56)
+            }
+        }
+        .task { await prepare() }
+    }
+
+    private func prepare() async {
+        preparing = true
+        defer { preparing = false }
+        guard let cookie = IntranetSSO.readEteamsCookie() else {
+            loadError = "未找到 eteams 会话：请先在广铁通完成登录；或容器访问不可用"
+            return
+        }
+        await IntranetSSO.seed(cookie)
+        entryURL = IntranetSSO.ssoEntryURL()
+        loadError = nil
+    }
+}
+
 private struct GlassCircleButton: View {
     let symbol: String
     let label: String
@@ -484,6 +565,8 @@ private struct HCMWebViewHost: UIViewRepresentable {
     /// 打卡抽屉：加载 /hcm/v/ 后自动点击「移动签到」，进入真实外勤打卡表单页
     /// （/hcm/v/#/common_model_nav/info?…meta_state=fieldwork_vue…）。
     var autoOpenFieldwork: Bool = false
+    /// 内网直连模式：直接使用绝对 URL（SSO 链入口），不拼 HCMClient.host。
+    var absoluteURL: String? = nil
 
     /// 浏览器模式 UA：打卡页走 navigator.geolocation（带固定坐标兜底）与
     /// input file 图片上传，绕开微信 JSSDK。微信模式保留 MicroMessenger UA。
@@ -493,7 +576,7 @@ private struct HCMWebViewHost: UIViewRepresentable {
         uaMode == "wechat" ? HCMWebEngine.wechatUA : Self.safariUA
     }
 
-    private var initialURL: URL { URL(string: HCMClient.host + path)! }
+    private var initialURL: URL { URL(string: absoluteURL ?? (HCMClient.host + path))! }
 
     func makeCoordinator() -> Coordinator { Coordinator(host: self) }
 
@@ -571,10 +654,11 @@ private struct HCMWebViewHost: UIViewRepresentable {
         // bridge stalls the page ("位置定位中…") until the host app holds
         // permission, and the site never receives coordinates otherwise.
         context.coordinator.requestLocationPermissionIfNeeded()
+        let startURL = initialURL
         NotificationCenter.default.addObserver(forName: reloadToken, object: nil, queue: .main) { [weak webView] _ in
             guard let webView else { return }
             if webView.url == nil {
-                webView.load(URLRequest(url: URL(string: HCMClient.host + path)!))
+                webView.load(URLRequest(url: startURL))
             } else {
                 webView.reload()
             }
