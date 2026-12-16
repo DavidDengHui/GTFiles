@@ -519,6 +519,14 @@ private struct HCMIntranetPage: View {
             loadError = "未找到 eteams 会话：请先在广铁通完成登录；或容器访问不可用"
             return
         }
+        // 前置可达性检查：内网 HCM 不通时直接给出原因，避免白屏。
+        let reach = await TunnelHTTPProbe.tcpConnect(host: IntranetSSO.hcmHost, port: 80, interface: nil, timeout: 5)
+        guard reach.hasPrefix("可达") else {
+            loadError = "内网 HCM（\(IntranetSSO.hcmHost)）不可达：请连接办公内网 Wi-Fi，或确认 aTrust 隧道形态。已尝试打开页面，若白屏即为网络不通。"
+            await IntranetSSO.seed(cookie)
+            entryURL = IntranetSSO.ssoEntryURL()
+            return
+        }
         await IntranetSSO.seed(cookie)
         entryURL = IntranetSSO.ssoEntryURL()
         loadError = nil

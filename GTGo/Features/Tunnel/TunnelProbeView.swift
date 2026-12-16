@@ -416,7 +416,9 @@ struct TunnelProbeView: View {
     }
 
     /// 出口 IP 对照：默认路由与各接口分别请求公网 IP 回显服务，
-    /// 出口一致的隧道即当前真实承载流量的隧道。
+    /// 出口一致的隧道即当前真实承载流量的隧道。判定要点：若默认出口与
+    /// 物理接口直连出口一致，即为直连（不能再把回环 utun 的 fallback
+    /// 结果当作承载隧道）。
     private func runEgressCheck() {
         guard !isEgressRunning else { return }
         egressState = .running
@@ -430,21 +432,25 @@ struct TunnelProbeView: View {
                 }
                 return nil
             }
-            var lines: [String] = []
             let defaultIP = await fetchIP(nil)
-            var matched = ""
-            for item in items where item.name != "lo0" {
+            var lines: [String] = []
+            var results: [(name: String, ip: String?)] = []
+            for item in items where item.name != "lo0" && item.interface != nil {
                 let ip = await fetchIP(item.interface)
+                results.append((item.name, ip))
                 let same = (defaultIP != nil && ip == defaultIP)
                 lines.append("\(item.name) 出口：\(ip ?? "失败")" + (same ? "（与默认一致）" : ""))
-                if same && matched.isEmpty { matched = item.name }
             }
-            if defaultIP != nil {
-                lines.insert("默认路由出口：\(defaultIP!)", at: 0)
-                if matched.hasPrefix("utun") || matched.hasPrefix("ipsec") || matched.hasPrefix("ppp") {
-                    lines.insert("结论：当前真实承载流量的是隧道 \(matched)", at: 0)
-                } else if !matched.isEmpty {
-                    lines.insert("结论：默认出口与 \(matched) 一致，公网流量直连（未经过隧道）", at: 0)
+            let isTunnelLike: (String) -> Bool = { name in
+                name.hasPrefix("utun") || name.hasPrefix("ipsec") || name.hasPrefix("ppp")
+            }
+            if let defaultIP {
+                lines.insert("默认路由出口：\(defaultIP)", at: 0)
+                let physical = results.first { !isTunnelLike($0.name) && $0.ip == defaultIP }?.name
+                if let physical {
+                    lines.insert("结论：默认出口与 \(physical) 一致，公网流量直连（未经过隧道）", at: 0)
+                } else if let tunnel = results.first(where: { isTunnelLike($0.name) && $0.ip == defaultIP })?.name {
+                    lines.insert("结论：当前真实承载流量的是隧道 \(tunnel)", at: 0)
                 } else {
                     lines.insert("结论：未识别到承载接口（可能为分流模式或探测失败）", at: 0)
                 }
@@ -730,7 +736,7 @@ struct TunnelProbeView: View {
 /// 基于 NWConnection 的最小 HTTP/1.1 探测：支持把连接钉在指定接口上
 /// （requiredInterface），用于验证“走某条隧道能否到达目标”。
 enum TunnelHTTPProbe {
-    static func tcpConnect(host: String, port: UInt16, interface: NWInterface?) async -> String {
+    static func tcpConnect(host: String, port: UInt16, interface: NWInterface?, timeout: Double = 12) async -> String {
         guard let nwPort = NWEndpoint.Port(rawValue: port) else { return "端口无效" }
         let params = NWParameters.tcp
         if let interface {
@@ -752,7 +758,7 @@ enum TunnelHTTPProbe {
                 }
             }
             connection.start(queue: DispatchQueue(label: "gtgo.tunnel.tcp"))
-            DispatchQueue.global().asyncAfter(deadline: .now() + 12) {
+            DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
                 if box.claim() { cont.resume(returning: false) }
             }
         }

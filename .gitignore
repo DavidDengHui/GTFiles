@@ -4,3 +4,9 @@ DerivedData/
 *.ipa
 GITHUB_TOKEN.txt
 *.token
+
+# 知识库同步幽灵重复文件
+* 2.swift
+* 2.json
+* 2.md
+* 2.yaml

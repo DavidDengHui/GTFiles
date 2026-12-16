@@ -4,6 +4,10 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
+# 知识库同步偶发产生「 2」幽灵重复源文件（同名类型重复定义会毁掉构建），打包前清理
+find GTGo -name "* 2.swift" -delete 2>/dev/null || true
+rm -f "appcast 2.json" 2>/dev/null || true
+
 PROJECT="GTGo.xcodeproj"
 SCHEME="GTGo"
 CONFIG="Release"
