@@ -14,6 +14,8 @@ struct TunnelProbeView: View {
     @State private var scanSettled = false
     @State private var probeState: ProbeState = .idle
     @State private var presetStates: [String: PresetProbe] = [:]
+    @State private var egressState: EgressState = .idle
+    @State private var pathUsesTunnel = false
     @State private var reloadToken = UUID()
 
     struct InterfaceItem: Identifiable, Equatable {
@@ -34,6 +36,12 @@ struct TunnelProbeView: View {
         case running
         case ok(String)
         case fail(String)
+    }
+
+    enum EgressState {
+        case idle
+        case running
+        case done([String])
     }
 
     /// 广铁通日志暴露的内网服务（应用服务/人资 HCM/消息服务），进入本页
@@ -77,6 +85,14 @@ struct TunnelProbeView: View {
                     ForEach(interfaces) { item in
                         row(name: item.name, label: item.name, detail: item.kind)
                     }
+                    HStack {
+                        Text("系统路径含隧道接口")
+                            .font(.subheadline)
+                        Spacer()
+                        Text(pathUsesTunnel ? "是" : "否")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(pathUsesTunnel ? Color.green : Color.secondary)
+                    }
                 } header: {
                     HStack {
                         Text("选择隧道 / 接口")
@@ -111,6 +127,31 @@ struct TunnelProbeView: View {
                     Text("默认检测（内网服务 TCP 连通）")
                 } footer: {
                     Text("来自广铁通运行日志：应用服务 10.160.11.239:8000（eteams 网页与 SSO 入口）、人资 HCM 10.160.15.80（打卡页面本体）、消息服务 10.160.16.190:6006。进入本页会按所选隧道自动检测，轻点行可填入地址栏。")
+                }
+
+                Section {
+                    Button("识别实际出口隧道") { runEgressCheck() }
+                        .disabled(isEgressRunning)
+                    switch egressState {
+                    case .idle:
+                        EmptyView()
+                    case .running:
+                        HStack(spacing: 8) {
+                            ProgressView()
+                            Text("对照各接口的出口公网 IP…")
+                                .font(.footnote)
+                        }
+                    case .done(let lines):
+                        ForEach(lines, id: \.self) { line in
+                            Text(line)
+                                .font(.footnote.monospaced())
+                                .textSelection(.enabled)
+                        }
+                    }
+                } header: {
+                    Text("真实隧道识别")
+                } footer: {
+                    Text("对照系统默认路由与各接口的出口公网 IP：出口与默认路由一致的隧道即当前真实承载流量的隧道（全隧道 VPN 会改写公网出口；分流模式下本机公网流量可能仍直连，结论仅供参考）。")
                 }
 
                 Section {
@@ -173,6 +214,10 @@ struct TunnelProbeView: View {
                     try? await Task.sleep(nanoseconds: 2_500_000_000)
                     probe()
                 }
+                if ProcessInfo.processInfo.environment["GT_EGRESS_CHECK"] != nil {
+                    try? await Task.sleep(nanoseconds: 3_500_000_000)
+                    runEgressCheck()
+                }
                 #endif
             }
             .onDisappear { stopScan() }
@@ -216,6 +261,67 @@ struct TunnelProbeView: View {
         .buttonStyle(.plain)
     }
 
+    private var isEgressRunning: Bool {
+        if case .running = egressState { return true }
+        return false
+    }
+
+    /// 出口 IP 对照：默认路由与各接口分别请求公网 IP 回显服务，
+    /// 出口一致的隧道即当前真实承载流量的隧道。
+    private func runEgressCheck() {
+        guard !isEgressRunning else { return }
+        egressState = .running
+        let items = interfaces
+        Task {
+            let sources = ["https://api.ipify.org", "http://ip.3322.net", "https://ifconfig.me/ip"]
+            func fetchIP(_ iface: NWInterface?) async -> String? {
+                for source in sources {
+                    let (status, body) = await TunnelHTTPProbe.httpGet(urlString: source, interface: iface)
+                    if status == 200, let ip = Self.firstIP(body) { return ip }
+                }
+                return nil
+            }
+            var lines: [String] = []
+            let defaultIP = await fetchIP(nil)
+            var matched = ""
+            for item in items where item.name != "lo0" {
+                let ip = await fetchIP(item.interface)
+                let same = (defaultIP != nil && ip == defaultIP)
+                lines.append("\(item.name) 出口：\(ip ?? "失败")" + (same ? "（与默认一致）" : ""))
+                if same && matched.isEmpty { matched = item.name }
+            }
+            if defaultIP != nil {
+                lines.insert("默认路由出口：\(defaultIP!)", at: 0)
+                if matched.hasPrefix("utun") || matched.hasPrefix("ipsec") || matched.hasPrefix("ppp") {
+                    lines.insert("结论：当前真实承载流量的是隧道 \(matched)", at: 0)
+                } else if !matched.isEmpty {
+                    lines.insert("结论：默认出口与 \(matched) 一致，公网流量直连（未经过隧道）", at: 0)
+                } else {
+                    lines.insert("结论：未识别到承载接口（可能为分流模式或探测失败）", at: 0)
+                }
+            } else {
+                lines.insert("结论：默认路由出口探测失败（无网络？）", at: 0)
+            }
+            egressState = .done(lines)
+        }
+    }
+
+    static func firstIP(_ text: String) -> String? {
+        let pattern = #"\b((?:\d{1,3}\.){3}\d{1,3})\b"#
+        if let regex = try? NSRegularExpression(pattern: pattern),
+           let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+           let range = Range(match.range(at: 1), in: text) {
+            return String(text[range])
+        }
+        let v6 = #"\b([0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{0,4}){2,7})\b"#
+        if let regex = try? NSRegularExpression(pattern: v6),
+           let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+           let range = Range(match.range(at: 1), in: text) {
+            return String(text[range])
+        }
+        return nil
+    }
+
     private func startScan() {
         stopScan()
         interfaces = []
@@ -225,9 +331,11 @@ struct TunnelProbeView: View {
             let items = path.availableInterfaces.map { iface in
                 InterfaceItem(name: iface.name, kind: Self.describe(iface.type), interface: iface)
             }
+            let usesTunnel = path.usesInterfaceType(.other)
             DispatchQueue.main.async {
                 interfaces = items
                 scanSettled = true
+                pathUsesTunnel = usesTunnel
                 if !items.contains(where: { $0.name == selectedName }) {
                     selectedName = ""
                 }
@@ -350,6 +458,79 @@ enum TunnelHTTPProbe {
         connection.cancel()
         let millis = Int(Date().timeIntervalSince(start) * 1000)
         return ok ? "可达 \(millis) ms" : "不可达（12s 超时/失败）"
+    }
+
+    /// 简单的 GET 文本抓取（用于出口 IP 回显），返回 (状态码, 响应体前段)。
+    static func httpGet(urlString: String, interface: NWInterface?, timeout: TimeInterval = 15) async -> (Int, String) {
+        guard let url = URL(string: urlString), let scheme = url.scheme, let host = url.host else { return (0, "") }
+        let portValue = url.port ?? (scheme == "https" ? 443 : 80)
+        guard let port = NWEndpoint.Port(rawValue: UInt16(portValue)) else { return (0, "") }
+        let params: NWParameters
+        if scheme == "https" {
+            let tls = NWProtocolTLS.Options()
+            sec_protocol_options_add_tls_application_protocol(tls.securityProtocolOptions, "http/1.1")
+            params = NWParameters(tls: tls, tcp: NWProtocolTCP.Options())
+        } else {
+            params = NWParameters.tcp
+        }
+        if let interface {
+            params.requiredInterface = interface
+        }
+        params.allowLocalEndpointReuse = true
+        let connection = NWConnection(host: NWEndpoint.Host(host), port: port, using: params)
+        let box = ConnectBox()
+        let ready = await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
+            connection.stateUpdateHandler = { state in
+                switch state {
+                case .ready:
+                    if box.claim() { cont.resume(returning: true) }
+                case .failed, .cancelled:
+                    if box.claim() { cont.resume(returning: false) }
+                default:
+                    break
+                }
+            }
+            connection.start(queue: DispatchQueue(label: "gtgo.tunnel.egress"))
+            DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
+                if box.claim() { cont.resume(returning: false) }
+            }
+        }
+        guard ready else {
+            connection.cancel()
+            return (0, "")
+        }
+        var path = url.path.isEmpty ? "/" : url.path
+        if let query = url.query { path += "?" + query }
+        let hostHeader = url.port.map { "\(host):\($0)" } ?? host
+        let request = "GET \(path) HTTP/1.1\r\nHost: \(hostHeader)\r\nUser-Agent: Mozilla/5.0 (iPhone)\r\nAccept: text/plain,*/*\r\nConnection: close\r\n\r\n"
+        _ = await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
+            connection.send(content: Data(request.utf8), completion: .contentProcessed { error in
+                cont.resume(returning: error == nil)
+            })
+        }
+        var received = Data()
+        let deadline = Date().addingTimeInterval(timeout)
+        while received.count < 65_536 {
+            let chunk = await withCheckedContinuation { (cont: CheckedContinuation<(Data?, Bool), Never>) in
+                connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, isComplete, _ in
+                    cont.resume(returning: (data, isComplete))
+                }
+            }
+            if let data = chunk.0, !data.isEmpty { received.append(data) }
+            if chunk.1 { break }
+            if Date() > deadline { break }
+        }
+        connection.cancel()
+        let text = String(data: received, encoding: .utf8) ?? ""
+        let statusLine = text.components(separatedBy: "\r\n").first ?? ""
+        var status = 0
+        let parts = statusLine.split(separator: " ")
+        if parts.count >= 2, let code = Int(parts[1]) { status = code }
+        var body = text
+        if let range = text.range(of: "\r\n\r\n") {
+            body = String(text[range.upperBound...])
+        }
+        return (status, body)
     }
 
     static func run(url: URL, scheme: String, host: String, interface: NWInterface?) async -> String {
