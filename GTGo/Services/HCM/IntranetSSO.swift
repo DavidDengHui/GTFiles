@@ -8,12 +8,14 @@ import WebKit
 ///    → 10.160.15.80/hcm/api/auth/login_by_sso → 内网打卡页（与广铁通内置流程一致，
 ///    运行日志实证：官方 App 打卡完全绕开公网瑞数 WAF）；
 /// 3. 把 eteams Cookie 注入 WKWebView 共享 Cookie 库，让重定向链在页面内自行完成。
-@MainActor
 enum IntranetSSO {
     static let emobileBundleID = "com.weaver.emobile10"
     static let eteamsHost = "10.160.11.239"
     static let eteamsPort = 8000
     static let hcmHost = "10.160.15.80"
+
+    /// 与 HCMWebViewPage.fieldworkPath 相同的外勤表单导航路径（本副本避免跨隔离访问）。
+    static let fieldworkPath = "/hcm/v/#/common_model_nav/info?_menu_id=_HB5_MTA0MzMhMTAwODIxITExMjUzOQ%3D%3D&model=_HB5_VGltZVNpZ2aJbg%3D%3D&nav_state=_HB5_dnVl&c_model=_HB5_VGltZVNpZ2aJbg%3D%3D&meta_state=_HB5_ZmllbGR3b3JrX3Z1ZQ%3D%3D&caption=_HB5_JUU1JUE0JTk2JUU1JThCJUE0&key=_HB5_dGltZV9z!WVsZF9pbg%3D%3D&base_object_str=_HB5_dGltZS5zaWduLmlu"
 
     struct EteamsCookie {
         let domain: String
@@ -21,18 +23,12 @@ enum IntranetSSO {
         let value: String
     }
 
-    /// 广铁通容器（经由既有沙箱逃逸授权）；失败返回 nil。
-    static func emobileContainer() -> URL? {
-        let escape = SandboxEscape.shared()
-        guard let path = escape.findContainer(forBundleID: emobileBundleID),
-              escape.grantAccess(path) else { return nil }
-        return URL(fileURLWithPath: path)
-    }
+
 
     /// 读取 eteams 会话 Cookie：在 binarycookies 中定位 ETEAMSID 记录，
     /// 取其后紧随的 \0 结尾值；并回溯校验同记录里的域名为 eteams 主机。
-    static func readEteamsCookie() -> EteamsCookie? {
-        guard let root = emobileContainer() else { return nil }
+    /// 容器路径由调用方传入（AppModel 已解析授权，避免重复触发容器扫描）。
+    static func readEteamsCookie(in root: URL) -> EteamsCookie? {
         let file = root.appendingPathComponent("Library/Cookies/Cookies.binarycookies")
         guard let data = try? Data(contentsOf: file), data.count > 8 else { return nil }
         let needle = Data("ETEAMSID\u{0}".utf8)
@@ -54,7 +50,7 @@ enum IntranetSSO {
 
     /// 官方 App 打卡同款 SSO 链（双层百分号编码与运行日志一致）。
     static func ssoEntryURL() -> String {
-        let workPage = "http://\(hcmHost)" + HCMWebViewPage.fieldworkPath
+        let workPage = "http://\(hcmHost)" + Self.fieldworkPath
         let enc1 = workPage.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? workPage
         let sso = "http://\(hcmHost)/hcm/api/auth/login_by_sso?sso=customer_sso&next=\(enc1)"
         let enc2 = sso.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? sso
@@ -62,6 +58,7 @@ enum IntranetSSO {
     }
 
     /// 注入 eteams Cookie 到共享 WKWebView Cookie 库（与内网页签同域）。
+    @MainActor
     static func seed(_ cookie: EteamsCookie) async {
         var props: [HTTPCookiePropertyKey: Any] = [
             .domain: cookie.domain,

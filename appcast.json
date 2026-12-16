@@ -1,6 +1,6 @@
 {
-  "version": "4.0.0-beta.100",
-  "build": 100,
-  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.0.0-beta.100/GTGo-beta-4.0.0-100.ipa",
-  "note": "4.0 beta：自建 aTrust 隧道（SangforSDK 集成，账号认证+隧道启停+状态），人资页「内网」按钮恢复——隧道连通后免密直达内网打卡页"
+  "version": "4.0.0-beta.101",
+  "build": 101,
+  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.0.0-beta.101/GTGo-beta-4.0.0-101.ipa",
+  "note": "4.0 beta 修复：SDK 调用全部加异常护栏（认证闪退修复方向1，异常转为界面错误文案）；新增设置/内网调试直达；界面全量模拟器验证"
 }

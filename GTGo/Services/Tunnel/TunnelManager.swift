@@ -54,7 +54,10 @@ final class TunnelManager: ObservableObject {
         phase = .authenticating
         let ok = GTTunnelBridge.shared().startAuth(withServer: server, user: user, password: password)
         if !ok {
-            phase = .failed("认证请求发送失败（SDK 仅真机可用，或初始化失败）")
+            let err = GTTunnelBridge.shared().lastError
+            let message = err.isEmpty ? "认证请求发送失败（SDK 仅真机可用，或初始化失败）" : err
+            append(message)
+            phase = .failed(message)
         }
     }
 

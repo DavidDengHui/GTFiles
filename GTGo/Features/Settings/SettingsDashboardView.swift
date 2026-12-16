@@ -14,6 +14,7 @@ struct SettingsDashboardView: View {
     @AppStorage("gt.pendingRestart") private var pendingRestart = false
     #if DEBUG
     @State private var debugShowShortcutMenu = false
+    @State private var debugShowAttendanceSettings = false
     #endif
 
     @ObservedObject private var updater = AppUpdateService.shared
@@ -108,11 +109,17 @@ struct SettingsDashboardView: View {
             if env["GT_SHOW_PERMISSIONS"] != nil {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { showPermissionSheet = true }
             }
+            if env["GT_OPEN_TUNNEL"] != nil {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { debugShowAttendanceSettings = true }
+            }
             #endif
         }
         #if DEBUG
         .navigationDestination(isPresented: $debugShowShortcutMenu) {
             ShortcutMenuSettingsView()
+        }
+        .navigationDestination(isPresented: $debugShowAttendanceSettings) {
+            AttendanceSettingsView()
         }
         #endif
         .sheet(isPresented: $showPermissionSheet) {

@@ -135,6 +135,15 @@ struct AttendanceSettingsView: View {
         }
         .navigationTitle("人资设置")
         .navigationBarTitleDisplayMode(.inline)
+        #if DEBUG
+        .onAppear {
+            if ProcessInfo.processInfo.environment["GT_TUNNEL_AUTH"] != nil {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                    tunnel.auth(server: tunnelServer, user: tunnelUser, password: tunnelPassword)
+                }
+            }
+        }
+        #endif
         .confirmationDialog("清除网页数据？", isPresented: $confirmClearWeb, titleVisibility: .visible) {
             Button("清除", role: .destructive) {
                 let store = WKWebsiteDataStore.default()

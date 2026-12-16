@@ -29,6 +29,11 @@ struct HCMWebViewPage: View {
             .ignoresSafeArea(.container, edges: [.top, .bottom])
 
             floatingBar
+                .sheet(isPresented: $showIntranetSheet) {
+                    HCMIntranetPage()
+                        .presentationDetents([.large])
+                        .presentationDragIndicator(.visible)
+                }
 
             if isLoading {
                 ProgressView()
@@ -63,11 +68,6 @@ struct HCMWebViewPage: View {
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
         }
-        .sheet(isPresented: $showIntranetSheet) {
-            HCMIntranetPage()
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
-        }
         .onReceive(NotificationCenter.default.publisher(for: .hcmOpenPunchSheet)) { _ in
             showPunchSheet = true
         }
@@ -97,6 +97,11 @@ struct HCMWebViewPage: View {
             if env["GT_SHOW_PUNCH"] != nil {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
                     showPunchSheet = true
+                }
+            }
+            if env["GT_SHOW_INTRANET"] != nil {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                    showIntranetSheet = true
                 }
             }
             if let mode = env["GT_LOGIN_PICK"], !mode.isEmpty {
@@ -466,6 +471,7 @@ private final class PunchFlag {
 /// 与广铁通内置流程一致，绕开公网瑞数 WAF。
 private struct HCMIntranetPage: View {
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var appModel: AppModel
     @AppStorage("hcm.webUA") private var webUA = "wechat"
     @State private var loadError: String?
     @State private var isLoading = false
@@ -523,7 +529,11 @@ private struct HCMIntranetPage: View {
     private func prepare() async {
         preparing = true
         defer { preparing = false }
-        guard let cookie = IntranetSSO.readEteamsCookie() else {
+        guard let container = appModel.rootURL else {
+            loadError = "未找到广铁通容器：请先确认文件页可正常访问广铁通数据"
+            return
+        }
+        guard let cookie = IntranetSSO.readEteamsCookie(in: container) else {
             loadError = "未找到 eteams 会话：请先在广铁通完成登录；或容器访问不可用"
             return
         }
