@@ -6,6 +6,7 @@ import UIKit
 /// 并把页面内 fixed 底部导航上移，避免被 App 底部选项卡遮挡。
 enum WeChatJSBridge {
     static let handlerName = "gtLocation"
+    static let scrollHandlerName = "gtScroll"
 
     static var fixedCoordinate: Coordinate {
         if let data = UserDefaults.standard.data(forKey: "fakeLocation.lastCoordinate"),
@@ -23,37 +24,104 @@ enum WeChatJSBridge {
             .replacingOccurrences(of: "$FIXED_LNG", with: String(format: "%.6f", fixed.longitude))
     }
 
-    /// 页面内底部导航上移：把贴底的 fixed 元素抬高 OFFSET 像素，
-    /// 并给 body 增加底部留白，保证 App 浮动选项卡不遮挡可点击区域。
+    /// 页面内底部导航上移 + 内容底部留白：
+    /// 把贴底的 fixed 元素抬高 OFFSET 像素，再按「OFFSET + 导航高度 + 间隙」
+    /// 给视口滚动容器和 SPA 内部滚动区追加 paddingBottom，
+    /// 保证抬起的导航不会挡住页面内容，内容可完整滚出。
     static let bottomFixJS = """
     (function () {
       try {
         if (window.__gtgoBottomFix) { return; }
         window.__gtgoBottomFix = true;
         var OFFSET = 86;
-        var fix = function () {
-          try {
-            var els = document.querySelectorAll('div,nav,footer,ul,section');
-            for (var i = 0; i < els.length; i++) {
-              var el = els[i];
-              if (el.getAttribute('data-gtgo-lifted') === '1') { continue; }
-              var cs = getComputedStyle(el);
-              if (cs.position !== 'fixed') { continue; }
-              var b = parseFloat(cs.bottom) || 0;
-              if (b >= 0 && b < 8 && el.getBoundingClientRect().height < 140) {
+        var GAP = 12;
+        var navH = 0;
+        var lift = function () {
+          var els = document.querySelectorAll('div,nav,footer,ul,section');
+          for (var i = 0; i < els.length; i++) {
+            var el = els[i];
+            var cs = getComputedStyle(el);
+            if (cs.position !== 'fixed') { continue; }
+            var b = parseFloat(cs.bottom) || 0;
+            if (b >= 0 && b < 8 && el.getBoundingClientRect().height < 140) {
+              if (el.getAttribute('data-gtgo-lifted') !== '1') {
                 el.style.bottom = (b + OFFSET) + 'px';
                 el.setAttribute('data-gtgo-lifted', '1');
               }
+              navH = Math.max(navH, el.getBoundingClientRect().height);
             }
-            if (document.body && document.body.getAttribute('data-gtgo-pad') !== '1') {
-              var pb = parseFloat(getComputedStyle(document.body).paddingBottom) || 0;
-              document.body.style.paddingBottom = (pb + OFFSET) + 'px';
-              document.body.setAttribute('data-gtgo-pad', '1');
-            }
+          }
+        };
+        var padNode = function (node) {
+          if (!node || !node.style) { return; }
+          var target = OFFSET + navH + GAP;
+          var prev = parseFloat(node.getAttribute('data-gtgo-pad')) || 0;
+          if (Math.abs(prev - target) < 1) { return; }
+          if (prev === 0) {
+            node.setAttribute('data-gtgo-pad0',
+              String(parseFloat(getComputedStyle(node).paddingBottom) || 0));
+          }
+          var base = parseFloat(node.getAttribute('data-gtgo-pad0')) || 0;
+          node.style.paddingBottom = Math.max(base, target) + 'px';
+          node.setAttribute('data-gtgo-pad', String(target));
+        };
+        var pad = function () {
+          padNode(document.scrollingElement);
+          if (document.scrollingElement !== document.body) { padNode(document.body); }
+          var candidates = document.querySelectorAll('div,main,section,article');
+          for (var i = 0; i < candidates.length && i < 600; i++) {
+            var el = candidates[i];
+            var cs = getComputedStyle(el);
+            if (cs.position === 'fixed' || cs.position === 'sticky') { continue; }
+            if (cs.overflowY !== 'auto' && cs.overflowY !== 'scroll') { continue; }
+            if (el.scrollHeight <= el.clientHeight + 80) { continue; }
+            if (el.clientHeight < 200) { continue; }
+            padNode(el);
+          }
+        };
+        var run = function () { try { lift(); pad(); } catch (e) {} };
+        setTimeout(run, 400);
+        setInterval(run, 1500);
+      } catch (e) {}
+    })();
+    """
+
+    /// 滚动方向上报：悬浮按钮按「下滚隐藏、上滚/停手恢复」自动避让内容。
+    /// 以捕获阶段监听 document 滚动，SPA 内部滚动容器同样生效。
+    static let scrollGuardJS = """
+    (function () {
+      try {
+        if (window.__gtgoScrollGuard) { return; }
+        window.__gtgoScrollGuard = true;
+        var records = [];
+        var lastSend = 0;
+        var record = function (target) {
+          for (var i = 0; i < records.length; i++) {
+            if (records[i].t === target) { return records[i]; }
+          }
+          if (records.length > 12) { records.shift(); }
+          var rec = { t: target, y: null };
+          records.push(rec);
+          return rec;
+        };
+        var onScroll = function (e) {
+          var t = e.target;
+          if (t === document) { t = document.scrollingElement || document.documentElement; }
+          if (!t || t.scrollTop === undefined) { return; }
+          var rec = record(t);
+          var prev = rec.y;
+          rec.y = t.scrollTop;
+          if (prev === null) { return; }
+          var dy = rec.y - prev;
+          if (Math.abs(dy) < 5) { return; }
+          var now = Date.now();
+          if (now - lastSend < 140) { return; }
+          lastSend = now;
+          try {
+            window.webkit.messageHandlers.gtScroll.postMessage(dy > 0 ? 'down' : 'up');
           } catch (e) {}
         };
-        setTimeout(fix, 400);
-        setInterval(fix, 1500);
+        document.addEventListener('scroll', onScroll, true);
       } catch (e) {}
     })();
     """

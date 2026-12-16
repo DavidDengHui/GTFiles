@@ -15,6 +15,7 @@ struct SettingsDashboardView: View {
     #if DEBUG
     @State private var debugShowShortcutMenu = false
     @State private var debugShowAttendanceSettings = false
+    @State private var debugShowFileSettings = false
     #endif
 
     @ObservedObject private var updater = AppUpdateService.shared
@@ -113,6 +114,9 @@ struct SettingsDashboardView: View {
             if env["GT_OPEN_TUNNEL"] != nil {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { debugShowAttendanceSettings = true }
             }
+            if env["GT_OPEN_FILE_SETTINGS"] != nil {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { debugShowFileSettings = true }
+            }
             #endif
         }
         #if DEBUG
@@ -121,6 +125,9 @@ struct SettingsDashboardView: View {
         }
         .navigationDestination(isPresented: $debugShowAttendanceSettings) {
             AttendanceSettingsView()
+        }
+        .navigationDestination(isPresented: $debugShowFileSettings) {
+            FileSettingsView()
         }
         #endif
         .sheet(isPresented: $showPermissionSheet) {

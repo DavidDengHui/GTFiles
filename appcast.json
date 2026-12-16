@@ -1,6 +1,6 @@
 {
-  "version": "4.2.0-beta.106",
-  "build": 106,
-  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.2.0-beta.106/GTGo-beta-4.2.0-106.ipa",
-  "note": "移除隧道与打卡抽屉等无用功能；右上角默认深链直达广铁通考勤打卡（全量路由可选）；新增快捷菜单「快捷人资」后台静默深链；「人资」改名「人资主页」；页面内底部导航注入上移，设置列表底部留白，浮动选项卡不再遮挡"
+  "version": "4.2.1-beta.107",
+  "build": 107,
+  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.2.1-beta.107/GTGo-beta-4.2.1-107.ipa",
+  "note": "人资页内容底部留白加大（按导航高度追加滚动区 padding，内容不再被遮挡）；悬浮按钮滚动自动隐藏、停手或上滚恢复；人资页不再顶到状态栏，站内翻页动画期间状态栏区域不再闪黑；「快捷人资」长按启动即静默跳转广铁通（启动瞬间置空界面，不再闪现 GTGo）；文件设置的访问详情平铺进设置页，取消三级页面"
 }

@@ -1,7 +1,32 @@
 import UIKit
+import SwiftUI
+
+/// 长按「快捷人资」的无感直达：启动瞬间置空根视图并立即唤起广铁通，
+/// 避免先渲染 GTGo 界面再切换的闪烁。系统机制上快捷操作必须经宿主启动，
+/// 这里把可见时间压到最短。
+final class QuickLaunch: ObservableObject {
+    static let shared = QuickLaunch()
+    @Published var isRedirecting = false
+    private var lastAttempt = Date.distantPast
+
+    func begin() {
+        let now = Date()
+        guard now.timeIntervalSince(lastAttempt) > 0.8 else { return }
+        lastAttempt = now
+        guard EmobileDeepLinks.openSaved() else { return }
+        isRedirecting = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            self?.isRedirecting = false
+        }
+    }
+}
 
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        if let item = launchOptions?[.shortcutItem] as? UIApplicationShortcutItem,
+           Self.action(for: item) == .quickAttendance {
+            QuickLaunch.shared.begin()
+        }
         CrashReporter.install()
         ShortcutMenuStore.apply()
         if let item = launchOptions?[.shortcutItem] as? UIApplicationShortcutItem {
@@ -25,9 +50,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         completionHandler(Self.handle(shortcutItem))
     }
 
+    private static func action(for item: UIApplicationShortcutItem) -> ShortcutAction? {
+        ShortcutAction.allCases.first { $0.shortcutType == item.type }
+    }
+
     @discardableResult
     static func handle(_ item: UIApplicationShortcutItem) -> Bool {
-        guard let action = ShortcutAction.allCases.first(where: { $0.shortcutType == item.type }) else {
+        guard let action = action(for: item) else {
             return false
         }
         if let pending = action.toPendingAction() {
@@ -45,7 +74,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         switch action {
         case .web: path = "web"
         case .quickAttendance:
-            EmobileDeepLinks.openSaved()
+            QuickLaunch.shared.begin()
             return
         case .location: path = "location"
         default: return
@@ -63,6 +92,16 @@ final class GTSceneDelegate: UIResponder, UIWindowSceneDelegate {
                      performActionFor shortcutItem: UIApplicationShortcutItem,
                      completionHandler: @escaping (Bool) -> Void) {
         completionHandler(AppDelegate.handle(shortcutItem))
+    }
+
+    /// 冷启动快捷项也可能经场景连接选项下发（与 launchOptions 去重由 QuickLaunch 门控）。
+    func scene(_ scene: UIScene,
+               willConnectTo session: UISceneSession,
+               options connectionOptions: UIScene.ConnectionOptions) {
+        if let item = connectionOptions.shortcutItem,
+           ShortcutAction.allCases.first(where: { $0.shortcutType == item.type }) == .quickAttendance {
+            QuickLaunch.shared.begin()
+        }
     }
 
     /// 自定义场景代理后补充 URL 转发；与 SwiftUI onOpenURL 在路由层去重。

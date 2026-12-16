@@ -1,42 +1,15 @@
 import SwiftUI
 
 /// 文件功能的设置入口（设置 Tab → 文件设置）。
+/// 访问状态明细平铺在本页，不再有「访问详情」三级页。
 struct FileSettingsView: View {
     @EnvironmentObject private var model: AppModel
     @State private var confirmClearFavorites = false
 
     var body: some View {
         List {
-            Section {
-                HStack(spacing: 8) {
-                    Circle()
-                        .fill(statusColor)
-                        .frame(width: 8, height: 8)
-                    Text(model.accessLabel)
-                }
-                if model.isAuthorized {
-                    LabeledContent("路径") {
-                        Text(model.accessDetail)
-                            .font(.caption.monospaced())
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
-                            .truncationMode(.middle)
-                    }
-                }
-                Button("访问详情") {
-                    AppRouter.shared.showAccessSetup = true
-                }
-                if !model.isAuthorized {
-                    Button("重新检测") {
-                        model.retryBootstrap()
-                    }
-                    .disabled(model.mode == .searching)
-                }
-            } header: {
-                Text("数据与访问")
-            } footer: {
-                Text("文件修改会直接作用于广铁通 2.0。")
-            }
+            AccessStatusSections(firstHeader: "数据与访问",
+                                 footerNote: "文件修改会直接作用于广铁通 2.0。")
 
             Section("收藏") {
                 LabeledContent("已收藏", value: "\(model.favorites.items.count) 项")
@@ -46,6 +19,7 @@ struct FileSettingsView: View {
                 .disabled(model.favorites.items.isEmpty)
             }
         }
+        .contentMargins(.bottom, 64, for: .scrollContent)
         .navigationTitle("文件设置")
         .navigationBarTitleDisplayMode(.inline)
         .confirmationDialog("清除全部收藏？", isPresented: $confirmClearFavorites, titleVisibility: .visible) {
@@ -55,15 +29,6 @@ struct FileSettingsView: View {
             Button("取消", role: .cancel) {}
         } message: {
             Text("只删除收藏记录，不影响文件。")
-        }
-    }
-
-    private var statusColor: Color {
-        switch model.mode {
-        case .direct: return Theme.green
-        case .escaped: return Theme.accent
-        case .searching: return Theme.amber
-        case .unavailable: return Theme.red
         }
     }
 }

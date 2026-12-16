@@ -11,6 +11,7 @@ struct HCMWebViewPage: View {
     @State private var isGuest = false
     @State private var showLoginChooser = false
     @State private var chooserShownForGuest = false
+    @State private var barHidden = false
 
     /// HCM 公网入口（镜像域名保留在 EmobileDeepLinks 之外，人资页固定主域名）。
     static let host = "https://wxd209e8d8d56cf2bf.hcmcloud.cn"
@@ -22,9 +23,12 @@ struct HCMWebViewPage: View {
                 uaMode: webUA,
                 isGuest: $isGuest,
                 loadError: $loadError,
-                isLoading: $isLoading
+                isLoading: $isLoading,
+                onScrollDirection: { hidden in
+                    barHidden = hidden
+                }
             )
-            .ignoresSafeArea(.container, edges: [.top, .bottom])
+            .ignoresSafeArea(.container, edges: [.bottom])
 
             floatingBar
 
@@ -93,6 +97,10 @@ struct HCMWebViewPage: View {
         }
         .padding(.horizontal, 14)
         .padding(.top, 6)
+        .opacity(barHidden ? 0 : 1)
+        .scaleEffect(barHidden ? 0.8 : 1, anchor: .top)
+        .allowsHitTesting(!barHidden)
+        .animation(.easeInOut(duration: 0.25), value: barHidden)
     }
 }
 
@@ -179,6 +187,8 @@ private struct HCMWebViewHost: UIViewRepresentable {
     @Binding var isGuest: Bool
     @Binding var loadError: String?
     @Binding var isLoading: Bool
+    /// 滚动方向回调：true = 下滚（悬浮按钮避让），false = 上滚或停手恢复。
+    var onScrollDirection: ((Bool) -> Void)? = nil
 
     /// 浏览器模式 UA：定位走 navigator.geolocation（带固定坐标兜底）。
     static let safariUA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
@@ -209,6 +219,11 @@ private struct HCMWebViewHost: UIViewRepresentable {
             forMainFrameOnly: true
         ))
         controller.addUserScript(WKUserScript(
+            source: WeChatJSBridge.scrollGuardJS,
+            injectionTime: .atDocumentEnd,
+            forMainFrameOnly: true
+        ))
+        controller.addUserScript(WKUserScript(
             source: """
             (function () {
               try {
@@ -232,6 +247,7 @@ private struct HCMWebViewHost: UIViewRepresentable {
             forMainFrameOnly: true
         ))
         controller.add(context.coordinator, name: WeChatJSBridge.handlerName)
+        controller.add(context.coordinator, name: WeChatJSBridge.scrollHandlerName)
         cfg.userContentController = controller
 
         let webView = WKWebView(frame: .zero, configuration: cfg)
@@ -272,6 +288,7 @@ private struct HCMWebViewHost: UIViewRepresentable {
 
     static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: WeChatJSBridge.handlerName)
+        uiView.configuration.userContentController.removeScriptMessageHandler(forName: WeChatJSBridge.scrollHandlerName)
     }
 
     func updateUIView(_ uiView: WKWebView, context: Context) {
@@ -316,7 +333,23 @@ private struct HCMWebViewHost: UIViewRepresentable {
             self.lastUA = uaMode
         }
 
+        private var showBarWork: DispatchWorkItem?
+
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+            if message.name == WeChatJSBridge.scrollHandlerName {
+                showBarWork?.cancel()
+                if (message.body as? String) == "down" {
+                    host.onScrollDirection?(true)
+                    let work = DispatchWorkItem { [weak self] in
+                        self?.host.onScrollDirection?(false)
+                    }
+                    showBarWork = work
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.6, execute: work)
+                } else {
+                    host.onScrollDirection?(false)
+                }
+                return
+            }
             guard message.name == WeChatJSBridge.handlerName,
                   let body = message.body as? [String: Any],
                   let id = body["id"] as? Int else { return }

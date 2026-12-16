@@ -1,5 +1,6 @@
 import SwiftUI
 import QuickLook
+import UIKit
 
 @main
 struct GTGoApp: App {
@@ -23,10 +24,19 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     @StateObject private var blinkModel = BlinkModel()
+    @ObservedObject private var quickLaunch = QuickLaunch.shared
     @State private var didAutoPrompt = false
     @State private var selectedTab = TabFeatureFlags.firstEnabledTag
 
     var body: some View {
+        if quickLaunch.isRedirecting {
+            Color(.systemBackground).ignoresSafeArea()
+        } else {
+            mainContent
+        }
+    }
+
+    private var mainContent: some View {
         TabView(selection: $selectedTab) {
             ForEach(TabFeatureFlags.enabledOrderedTabs) { tab in
                 tabContent(tab)
