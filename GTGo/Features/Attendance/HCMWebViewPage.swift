@@ -395,6 +395,7 @@ private struct HCMPunchSheetPage: View {
                     // 原生接口通道失败（WAF 400 / 会话密钥失配）时改走页面通道：
                     // 隐藏引擎自己打开外勤页、填原因、点提交，接口全部由页面
                     // 自身上下文签名与加密，与微信里的行为一致。
+                    let nativeError = error.localizedDescription
                     if punchBusy { punchStage = "接口通道未通过，改用页面通道…" }
                     do {
                         let out = try await HCMDOMService.shared.submitPunch(
@@ -406,7 +407,7 @@ private struct HCMPunchSheetPage: View {
                         }
                         return "外勤打卡（页面通道）：\n" + String(out.prefix(180))
                     } catch {
-                        return "打卡失败：\(error.localizedDescription)"
+                        return "打卡失败：\(nativeError)；页面通道：\(error.localizedDescription)"
                     }
                 }
             }
@@ -773,6 +774,13 @@ private struct HCMWebViewHost: UIViewRepresentable {
             // 同步「位置」页当前选中的模拟坐标为兜底定位（每次页面加载时推送）。
             let fixed = WeChatJSBridge.fixedCoordinate
             webView.evaluateJavaScript("window.__gtgoSetFixedLocation && window.__gtgoSetFixedLocation(\(fixed.latitude),\(fixed.longitude),60)")
+            // 采用页面实例嗅探到的会话密钥：页面是最新 get_auth 调用方，
+            // 原生通道用同一把密钥与页面共存（否则整链 400）。
+            webView.evaluateJavaScript("localStorage.getItem('__gtgoPageDk')") { value, _ in
+                if let dk = value as? String, dk.count >= 16 {
+                    DispatchQueue.main.async { HCMClient.shared.dynamicKey = dk }
+                }
+            }
             if HCMClient.shared.isEngineArmed {
                 webView.evaluateJavaScript("window.__gtgoProxyOn = true")
             }
@@ -945,6 +953,13 @@ private struct HCMWebViewHost: UIViewRepresentable {
                         DispatchQueue.main.async {
                             if self.diagEnabled { self.host.loadError = "XHR: " + text }
                             self.recoverStaleSessionIfNeeded(text, webView: webView)
+                        }
+                    }
+                    // 页面 SPA 的 get_auth 完成时间晚于 didFinish，轮询期间
+                    // 持续采用页面嗅探到的最新会话密钥。
+                    webView.evaluateJavaScript("localStorage.getItem('__gtgoPageDk')") { value, _ in
+                        if let dk = value as? String, dk.count >= 16 {
+                            DispatchQueue.main.async { HCMClient.shared.dynamicKey = dk }
                         }
                     }
                 }

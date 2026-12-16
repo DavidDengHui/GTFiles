@@ -36,12 +36,38 @@ enum WeChatJSBridge {
 
     /// 打卡接口诊断：捕获页面自身 XHR/fetch 的失败请求（状态码 + 方法 + URL），
     /// 写入 localStorage['__gtgoXhrFails']，由原生每 2.5s 拉取显示。
+    /// 同时嗅探页面从 get_auth 响应里解出的会话密钥 dk（服务端只认最近一次
+    /// get_auth 签发的密钥，页面实例自己就是最新调用方），写入共享
+    /// localStorage['__gtgoPageDk']，原生通道取用同一把密钥即可与页面共存。
     static let xhrCaptureJS = """
     (function () {
       try {
         if (window.__gtgoXhrCapture) { return; }
         window.__gtgoXhrCapture = true;
         try { localStorage.removeItem('__gtgoXhrFails'); } catch (e) {}
+        var saveDk = function (obj) {
+          try {
+            if (!obj || typeof obj !== 'object') { return; }
+            var dk = obj.dk || obj.dynamicKey || obj.dkey;
+            if (typeof dk === 'string' && dk.length >= 16 && dk.length <= 128) {
+              localStorage.setItem('__gtgoPageDk', dk);
+            }
+          } catch (e) {}
+        };
+        var sniffDk = function (text) {
+          try {
+            if (!text || text.length < 8 || text.length > 200000) { return; }
+            var j = JSON.parse(text);
+            if (!j || typeof j !== 'object') { return; }
+            if (typeof j.hcm_param !== 'string') { saveDk(j); return; }
+            var st = String(j.hcm_transfer_strategy || '').toLowerCase();
+            var b64 = null;
+            if (st === 'base64' || st === '') { b64 = j.hcm_param.slice(3); }
+            else if (st === 'hb5') { b64 = j.hcm_param.slice(3).replace(/a/g, '5').replace(/!/g, 'a'); }
+            if (!b64) { return; }
+            saveDk(JSON.parse(atob(b64)));
+          } catch (e) {}
+        };
         var push = function (entry) {
           try {
             var key = '__gtgoXhrFails';
@@ -70,6 +96,7 @@ enum WeChatJSBridge {
                 var meta = xhr.__gtgoMeta || {};
                 var url = meta.url || '';
                 var status = xhr.status;
+                if (status >= 200 && status < 300) { sniffDk(xhr.responseText || ''); }
                 var geoish = /geo|location|sign[._-]?in|time\\.sign/i.test(url);
                 if (status >= 400 || (status !== 200 && geoish)) {
                   push(status + ' ' + (meta.method || '?') + ' ' + url.slice(0, 220));
@@ -88,6 +115,8 @@ enum WeChatJSBridge {
               try {
                 if (res.status >= 400) {
                   push(res.status + ' ' + method + ' ' + String(url).split('?')[0].slice(0, 150));
+                } else if (res.status >= 200 && res.status < 300) {
+                  res.clone().text().then(sniffDk);
                 }
               } catch (e) {}
               return res;

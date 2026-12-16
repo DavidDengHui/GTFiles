@@ -225,9 +225,12 @@ final class HCMModelService {
     }
 
     /// 会话密钥对位：服务端只认最近一次 get_auth 签发的密钥，页面实例
-    /// 启动/重载都会换掉它；原生信封必须用同一把密钥加密，否则整链 400。
+    /// 启动/重载都会换掉它；优先采用页面实例自己嗅探到的密钥（与页面共存），
+    /// 仅在没有页面密钥时才自己 get_auth（会把页面顶掉，属最后手段）。
     private func alignSessionKey() async {
-        if let info = try? await client.fetchAuth() {
+        await HCMSession.shared.pullPageDk()
+        if (HCMClient.shared.dynamicKey ?? "").count < 16,
+           let info = try? await client.fetchAuth() {
             client.dynamicKey = info["dk"] as? String
         }
     }

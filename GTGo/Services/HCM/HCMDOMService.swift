@@ -170,10 +170,10 @@ extension HCMDOMService {
 
     func submitPunch(fieldwork: Bool, reason: String, latitude: Double? = nil, longitude: Double? = nil) async throws -> String {
         // Inject the chosen coordinates at document start so the site
-        // resolves and submits exactly that place.
+        // resolves and submits exactly that place. 覆盖保留到提交完成——
+        // 页面可能在点击后才重新取定位，提前清掉会卡「正在获取地理信息」。
         await engine.setGeolocationOverride(latitude: latitude, longitude: longitude)
         _ = try? await punchState(fieldwork: fieldwork)
-        await engine.setGeolocationOverride(latitude: nil, longitude: nil)
         if fieldwork {
             let js = """
             (function(){
@@ -210,6 +210,7 @@ extension HCMDOMService {
                 break
             }
         }
+        await engine.setGeolocationOverride(latitude: nil, longitude: nil)
         return out
     }
 }

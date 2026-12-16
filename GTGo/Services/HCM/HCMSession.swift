@@ -64,6 +64,17 @@ final class HCMSession: ObservableObject {
     /// （表现为 get_auth/meta 全量 400）。
     func ensureEngineParked() async {
         await engine.loadBusinessPage()
+        await pullPageDk()
+    }
+
+    /// 取页面实例嗅探到的会话密钥（localStorage['__gtgoPageDk']，由共享的
+    /// xhrCapture 注入脚本从 get_auth 响应中解出）。服务端只认最近一次
+    /// get_auth 签发的密钥；页面是活跃调用方，原生通道采用同一把密钥加密
+    /// 即可与页面共存，无需再自己 get_auth 把页面顶掉。
+    func pullPageDk() async {
+        guard let dk = try? await engine.eval("localStorage.getItem('__gtgoPageDk')") as? String,
+              dk.count >= 16 else { return }
+        HCMClient.shared.dynamicKey = dk
     }
 
     func bootstrap() async {        guard !didBootstrap else { return }
@@ -74,10 +85,10 @@ final class HCMSession: ObservableObject {
         client.setClearanceRefresher { [engine] in await engine.refreshClearance() }
         client.reloadPage = { [engine] in
             await engine.loadBusinessPage(force: true)
-            // 业务页重载会在服务端换一次会话密钥，原生信封随即失效；
-            // 重载后立即对位，保证后续原生调用仍是「最新密钥」。
-            if let info = try? await HCMClient.shared.fetchAuth() {
-                HCMClient.shared.dynamicKey = info["dk"] as? String
+            // 业务页重载会换掉服务端会话密钥；采用页面自己嗅探到的新密钥。
+            if let dk = try? await engine.eval("localStorage.getItem('__gtgoPageDk')") as? String,
+               dk.count >= 16 {
+                HCMClient.shared.dynamicKey = dk
             }
         }
         client.syncCookies = { [engine] in

@@ -29,6 +29,13 @@ final class HCMWebEngine: NSObject, WKNavigationDelegate, WKUIDelegate {
         webView.isOpaque = false
         webView.backgroundColor = .clear
         webView.scrollView.isScrollEnabled = false
+        // 共享注入脚本：会话密钥嗅探（页面 get_auth 后把 dk 写进
+        // localStorage['__gtgoPageDk']，原生通道取用同一把密钥）。
+        webView.configuration.userContentController.addUserScript(WKUserScript(
+            source: WeChatJSBridge.xhrCaptureJS,
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: false
+        ))
     }
 
     /// Place the engine behind the app's content so it has real bounds (the
@@ -119,9 +126,10 @@ final class HCMWebEngine: NSObject, WKNavigationDelegate, WKUIDelegate {
         await loadBusinessPage()
         cookies = await harvest()
         HCMClient.shared.adopt(cookies: cookies)
-        // 清障后的业务页启动会换掉服务端会话密钥，原生通道立即重新对位。
-        if let info = try? await HCMClient.shared.fetchAuth() {
-            HCMClient.shared.dynamicKey = info["dk"] as? String
+        // 清障后的业务页启动会在服务端换掉会话密钥；采用页面自己嗅探到的
+        // 那把（页面是最近的 get_auth 调用方），原生通道继续与之共存。
+        if let dk = try? await eval("localStorage.getItem('__gtgoPageDk')") as? String, dk.count >= 16 {
+            HCMClient.shared.dynamicKey = dk
         }
         return !cookies.isEmpty
     }
@@ -403,16 +411,52 @@ final class HCMWebEngine: NSObject, WKNavigationDelegate, WKUIDelegate {
         (function(){
           window.__navSeq = (window.__navSeq || 0) + 1;
           try {
-            var g = localStorage.getItem('__geoOverride');
-            if (g) {
-              var c = JSON.parse(g);
-              var pos = { coords: { latitude: c.lat, longitude: c.lng, accuracy: 30, altitude: null, altitudeAccuracy: null, heading: null, speed: null }, timestamp: Date.now() };
-              var fake = {
-                getCurrentPosition: function(ok){ setTimeout(function(){ ok(pos); }, 30); },
-                watchPosition: function(ok){ setTimeout(function(){ ok(pos); }, 30); return 1; },
-                clearWatch: function(){}
+            var FX = { lat: \(WeChatJSBridge.fixedCoordinate.latitude), lng: \(WeChatJSBridge.fixedCoordinate.longitude) };
+            var ovr = null;
+            try { var g = localStorage.getItem('__geoOverride'); if (g) { ovr = JSON.parse(g); } } catch (e) {}
+            var dbg = null;
+            try { var gd = localStorage.getItem('fakeLocation.lastCoordinate'); if (gd) { dbg = JSON.parse(gd); } } catch (e) {}
+            var pick = function (o, k1, k2) {
+              if (!o) { return null; }
+              if (typeof o[k1] === 'number') { return o[k1]; }
+              if (typeof o[k2] === 'number') { return o[k2]; }
+              return null;
+            };
+            var lat = pick(ovr, 'lat', 'latitude');
+            var lng = pick(ovr, 'lng', 'longitude');
+            if (lat === null || lng === null) { lat = pick(dbg, 'latitude', 'lat'); lng = pick(dbg, 'longitude', 'lng'); }
+            if (lat === null || lng === null) { lat = FX.lat; lng = FX.lng; }
+            var pos = { coords: { latitude: lat, longitude: lng, accuracy: 30, altitude: null, altitudeAccuracy: null, heading: null, speed: null }, timestamp: Date.now() };
+            var fake = {
+              getCurrentPosition: function(ok){ setTimeout(function(){ ok(pos); }, 30); },
+              watchPosition: function(ok){ setTimeout(function(){ ok(pos); }, 30); return 1; },
+              clearWatch: function(){}
+            };
+            Object.defineProperty(navigator, 'geolocation', { value: fake, configurable: true });
+            // 打卡页优先走 WeixinJSBridge.getLocation / geoLocation —— 引擎页
+            // 也必须有同款桥并立即回坐标，否则DOM提交会卡在「正在获取地理信息」。
+            if (!window.WeixinJSBridge) {
+              var respond = function (cb, res) {
+                try {
+                  if (typeof cb === 'function') { cb(res); }
+                  else if (typeof cb === 'string' && typeof window[cb] === 'function') { window[cb](res); }
+                } catch (e) {}
               };
-              Object.defineProperty(navigator, 'geolocation', { value: fake, configurable: true });
+              var wxCall = function (api, params, cb) {
+                if (api === 'geoLocation' || api === 'getLocation') {
+                  var q = null;
+                  try { var g2 = localStorage.getItem('__geoOverride'); if (g2) { q = JSON.parse(g2); } } catch (e) {}
+                  var qlat = pick(q, 'lat', 'latitude');
+                  var qlng = pick(q, 'lng', 'longitude');
+                  if (qlat === null || qlng === null) { qlat = lat; qlng = lng; }
+                  setTimeout(function () {
+                    respond(cb, { err_msg: 'geoLocation:ok', latitude: qlat, longitude: qlng, speed: 0, accuracy: 30 });
+                  }, 30);
+                  return;
+                }
+                setTimeout(function () { respond(cb, { err_msg: 'ok' }); }, 30);
+              };
+              window.WeixinJSBridge = { invoke: wxCall, call: wxCall, on: function () {}, emit: function () {}, __gtgo: true };
             }
           } catch (e) {}
 
