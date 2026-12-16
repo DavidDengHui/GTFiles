@@ -15,6 +15,7 @@ struct TunnelProbeView: View {
     @State private var probeState: ProbeState = .idle
     @State private var presetStates: [String: PresetProbe] = [:]
     @State private var egressState: EgressState = .idle
+    @State private var vpnScanState: VpnScanState = .idle
     @State private var pathUsesTunnel = false
     @State private var reloadToken = UUID()
 
@@ -50,6 +51,12 @@ struct TunnelProbeView: View {
         case done([String])
     }
 
+    enum VpnScanState {
+        case idle
+        case running(String)
+        case done([VpnConfigHit], String)
+    }
+
     /// 广铁通日志暴露的内网服务（应用服务/人资 HCM/消息服务），进入本页
     /// 自动按所选隧道做 TCP 连通测试。
     struct Preset: Identifiable {
@@ -64,6 +71,7 @@ struct TunnelProbeView: View {
         Preset(title: "应用服务", detail: "10.160.11.239:8000", host: "10.160.11.239", port: 8000),
         Preset(title: "人资 HCM", detail: "10.160.15.80:80", host: "10.160.15.80", port: 80),
         Preset(title: "消息服务", detail: "10.160.16.190:6006", host: "10.160.16.190", port: 6006),
+        Preset(title: "aTrust 网关", detail: "gtapp.gzrailway.com.cn:7443", host: "gtapp.gzrailway.com.cn", port: 7443),
     ]
 
     var body: some View {
@@ -133,6 +141,47 @@ struct TunnelProbeView: View {
                     Text("真实隧道识别")
                 } footer: {
                     Text("对照系统默认路由与各接口的出口公网 IP：出口与默认路由一致的隧道即当前真实承载流量的隧道（全隧道 VPN 会改写公网出口；分流模式下本机公网流量可能仍直连，结论仅供参考）。")
+                }
+
+                Section {
+                    Button("挖掘 aTrust / VPN 配置") { runVpnScan() }
+                        .disabled(isVpnScanning)
+                    switch vpnScanState {
+                    case .idle:
+                        EmptyView()
+                    case .running(let stage):
+                        HStack(spacing: 8) {
+                            ProgressView()
+                            Text(stage)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    case .done(let hits, let note):
+                        if hits.isEmpty {
+                            Text(note)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        } else {
+                            ForEach(hits) { hit in
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(hit.snippet)
+                                        .font(.caption.monospaced())
+                                        .textSelection(.enabled)
+                                    Text(hit.path)
+                                        .font(.caption2)
+                                        .foregroundStyle(.tertiary)
+                                        .textSelection(.enabled)
+                                }
+                            }
+                            Text(note)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                } header: {
+                    Text("aTrust 配置挖掘")
+                } footer: {
+                    Text("扫描广铁通与 aTrust 客户端容器中的配置文件，寻找 VPN 服务器地址/账号等线索。钥匙串中的凭据无法读取；未命中说明地址可能仅存于钥匙串或登录后由服务端下发。")
                 }
 
                 Section {
@@ -223,6 +272,10 @@ struct TunnelProbeView: View {
                 if ProcessInfo.processInfo.environment["GT_EGRESS_CHECK"] != nil {
                     try? await Task.sleep(nanoseconds: 3_500_000_000)
                     runEgressCheck()
+                }
+                if ProcessInfo.processInfo.environment["GT_VPN_SCAN"] != nil {
+                    try? await Task.sleep(nanoseconds: 4_500_000_000)
+                    runVpnScan()
                 }
                 #endif
             }
@@ -330,6 +383,56 @@ struct TunnelProbeView: View {
             return String(text[range])
         }
         return nil
+    }
+
+    private var isVpnScanning: Bool {
+        if case .running = vpnScanState { return true }
+        return false
+    }
+
+    /// 扫描广铁通与 aTrust 客户端容器，挖 VPN 服务器地址/账号等配置线索。
+    /// 仅能读沙箱逃逸授权到的容器文件；钥匙串凭据不可读。
+    private func runVpnScan() {
+        guard !isVpnScanning else { return }
+        vpnScanState = .running("定位容器…")
+        Task.detached(priority: .userInitiated) {
+            let escape = SandboxEscape.shared()
+            let bundleIDs = [
+                "com.weaver.emobile10",
+                "guangtie.com.sangfor.atrust",
+                "com.sangfor.TrustAgent", "com.sangfor.aTrust", "com.sangfor.atrust",
+                "com.sangfor.EasyConnect", "com.sangfor.mobilevpn", "com.sangfor.vpn",
+                "com.sangfor.SangforVPN", "com.sangfor.SangforVPNClient",
+            ]
+            var containers: [(String, URL)] = []
+            for bid in bundleIDs {
+                guard let path = escape.findContainer(forBundleID: bid), escape.grantAccess(path) else { continue }
+                containers.append((bid, URL(fileURLWithPath: path)))
+            }
+            guard !containers.isEmpty else {
+                await MainActor.run {
+                    self.vpnScanState = .done([], "未找到可访问的容器：广铁通/aTrust 未安装或沙箱访问不可用")
+                }
+                return
+            }
+            let label = containers.map(\.0).joined(separator: "、")
+            await MainActor.run { self.vpnScanState = .running("扫描 \(label)…") }
+            var all: [VpnConfigHit] = []
+            for (bid, root) in containers {
+                let hits = VPNConfigScanner.scan(container: root, bundleID: bid)
+                all.append(contentsOf: hits)
+            }
+            all.sort { lhs, rhs in
+                let lStrong = lhs.snippet.contains("://") || lhs.snippet.range(of: #"\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}"#, options: .regularExpression) != nil
+                let rStrong = rhs.snippet.contains("://") || rhs.snippet.range(of: #"\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}"#, options: .regularExpression) != nil
+                return lStrong && !rStrong
+            }
+            let capped = Array(all.prefix(60))
+            let note = capped.isEmpty
+                ? "已扫描 \(containers.count) 个容器，未命中 VPN 关键字；服务器地址可能存于钥匙串或加密存储"
+                : "共 \(capped.count) 条线索；地址/URL 类已置顶，凭据类数据在钥匙串中无法读取"
+            await MainActor.run { self.vpnScanState = .done(capped, note) }
+        }
     }
 
     private func startScan() {
@@ -726,5 +829,109 @@ private struct TunnelWebView: UIViewRepresentable {
 
     final class Coordinator {
         var lastToken: UUID?
+    }
+}
+
+struct VpnConfigHit: Identifiable, Equatable {
+    let id = UUID()
+    let path: String
+    let snippet: String
+    static func == (lhs: VpnConfigHit, rhs: VpnConfigHit) -> Bool {
+        lhs.path == rhs.path && lhs.snippet == rhs.snippet
+    }
+}
+
+/// 在已授权的应用容器里按关键字/URL 规则搜索 VPN 配置线索。
+/// 只读文件系统，不触碰钥匙串（凭据类数据不可达）。
+enum VPNConfigScanner {
+    private static let keywordRegex = try! NSRegularExpression(
+        pattern: "sangfor|atrust|trustagent|loginSangforVpn|logoutSangforVpn|getVpnAccount|getSangforVpnStatus|vpn[_-]?(server|url|host|addr|gateway|ip)",
+        options: [.caseInsensitive])
+    private static let urlRegex = try! NSRegularExpression(
+        pattern: "(?:https?|wss?)://[A-Za-z0-9._%+\\-:/@?#=&]{4,180}",
+        options: [])
+    private static let noiseURLRegex = try! NSRegularExpression(
+        pattern: "amap\\.|google|gstatic|googleapis|apple\\.com|baidu\\.|umeng|gdt\\.|doubleclick|qq\\.com|weixin|hcmcloud\\.cn",
+        options: [.caseInsensitive])
+    private static let skipDirs: Set<String> = [
+        "Caches", "WebKit", "Snapshots", "tmp", "metal", "google-sdks-events",
+        "AMapLogs", "AMapAnalyticsLog", "fsCachedData", "com.apple.metal", "Cache.db",
+    ]
+    private static let scanExts: Set<String> = [
+        "plist", "json", "xml", "conf", "config", "txt", "log", "db", "sqlite", "yaml", "yml", "ini", "data",
+    ]
+
+    static func scan(container: URL, bundleID: String, fileLimit: Int = 2000, byteLimit: Int = 2_000_000, hitLimit: Int = 80) -> [VpnConfigHit] {
+        var hits: [VpnConfigHit] = []
+        var seen = Set<String>()
+        var scanned = 0
+        let fm = FileManager.default
+        guard let enumerator = fm.enumerator(at: container,
+                                             includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
+                                             options: [.skipsHiddenFiles],
+                                             errorHandler: { _, _ in true }) else { return [] }
+        for case let url as URL in enumerator {
+            if hits.count >= hitLimit || scanned >= fileLimit { break }
+            let name = url.lastPathComponent
+            if skipDirs.contains(name) {
+                enumerator.skipDescendants()
+                continue
+            }
+            let rel = url.path.replacingOccurrences(of: container.path, with: "")
+            if rel.split(separator: "/").count > 6 { continue }
+            let ext = url.pathExtension.lowercased()
+            let nameHint = name.range(of: "vpn|sangfor|atrust|trust|gateway",
+                                      options: [.regularExpression, .caseInsensitive]) != nil
+            guard nameHint || scanExts.contains(ext) else { continue }
+            guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+                  values.isRegularFile == true,
+                  let size = values.fileSize, size > 0, size <= byteLimit else { continue }
+            scanned += 1
+            guard let data = try? Data(contentsOf: url) else { continue }
+            let text = asciiStrings(data, maxBytes: 400_000)
+            for line in text.split(separator: "\n") {
+                let s = String(line)
+                if s.count < 6 { continue }
+                var hit: String?
+                if keywordRegex.firstMatch(in: s, options: [], range: NSRange(s.startIndex..., in: s)) != nil {
+                    hit = s
+                } else if let match = urlRegex.firstMatch(in: s, options: [], range: NSRange(s.startIndex..., in: s)),
+                          let range = Range(match.range, in: s) {
+                    let urlText = String(s[range])
+                    if noiseURLRegex.firstMatch(in: urlText, options: [], range: NSRange(urlText.startIndex..., in: urlText)) == nil {
+                        hit = s
+                    }
+                }
+                if let hit, !seen.contains(hit) {
+                    seen.insert(hit)
+                    hits.append(VpnConfigHit(path: bundleID + rel, snippet: String(hit.prefix(220))))
+                }
+                if hits.count >= hitLimit { break }
+            }
+        }
+        return hits
+    }
+
+    /// 提取二进制数据中的可打印 ASCII 串（二进制 plist 的键值也按此可见）。
+    private static func asciiStrings(_ data: Data, maxBytes: Int) -> String {
+        var out = [UInt8]()
+        out.reserveCapacity(min(data.count, maxBytes))
+        var run = [UInt8]()
+        for byte in data {
+            if byte >= 32 && byte < 127 {
+                run.append(byte)
+            } else {
+                if run.count >= 6 {
+                    out.append(contentsOf: run)
+                    out.append(0x0A)
+                    if out.count >= maxBytes { break }
+                }
+                run.removeAll(keepingCapacity: true)
+            }
+        }
+        if out.count < maxBytes, run.count >= 6 {
+            out.append(contentsOf: run)
+        }
+        return String(decoding: out, as: UTF8.self)
     }
 }
