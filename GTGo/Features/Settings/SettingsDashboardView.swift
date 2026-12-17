@@ -10,9 +10,8 @@ struct SettingsDashboardView: View {
     @State private var tabFlags: [AppTab: Bool] = [:]
     @State private var showMinTabAlert = false
     @State private var showPermissionSheet = false
+    @State private var showUpdateSheet = false
     @State private var confirmRestart = false
-    @State private var showSourceEditor = false
-    @State private var sourceDraft = ""
     @State private var draggingTab: AppTab?
     @AppStorage("gt.pendingRestart") private var pendingRestart = false
     #if DEBUG
@@ -22,6 +21,7 @@ struct SettingsDashboardView: View {
     #endif
 
     @ObservedObject private var updater = AppUpdateService.shared
+    @AppStorage(AppUpdateService.includeBetaKey) private var includeBeta = false
 
     var body: some View {
         List {
@@ -61,50 +61,41 @@ struct SettingsDashboardView: View {
                 Text("仅显示已启用功能的设置入口。")
             }
 
-            Section {
+            Section("关于") {
+                LabeledContent("应用", value: "通广铁")
+                LabeledContent("英文名", value: "GT Go")
+                Button {
+                    showUpdateSheet = true
+                } label: {
+                    HStack(spacing: 6) {
+                        Text("版本")
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        Text(versionText)
+                            .foregroundStyle(.secondary)
+                        if updater.shouldShowUpdateDot {
+                            Circle()
+                                .fill(Theme.red)
+                                .frame(width: 8, height: 8)
+                        }
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
                 Button {
                     showPermissionSheet = true
                 } label: {
                     HStack {
-                        settingsRow("权限设置", symbol: "hand.raised.fill", tint: Theme.amber)
+                        Text("权限设置")
+                            .foregroundStyle(.primary)
+                        Spacer(minLength: 0)
                     }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                Button {
-                    sourceDraft = AppUpdateService.sourceURL
-                    showSourceEditor = true
-                } label: {
-                    HStack(spacing: 8) {
-                        settingsRow("更新源", symbol: "link", tint: Theme.indigo)
-                        Text(AppUpdateService.sourceDisplay)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                Button {
-                    Task { await updater.check() }
-                } label: {
-                    HStack {
-                        settingsRow("检查更新", symbol: "arrow.triangle.2.circlepath", tint: Theme.green)
-                        if updater.state == .checking {
-                            ProgressView().controlSize(.small)
-                        }
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            } header: {
-                Text("应用")
-            }
-
-            Section("关于") {
-                LabeledContent("应用", value: "通广铁")
-                LabeledContent("英文名", value: "GT Go")
-                LabeledContent("版本", value: versionText)
             }
         }
         .listStyle(.insetGrouped)
@@ -153,6 +144,9 @@ struct SettingsDashboardView: View {
         .sheet(isPresented: $showPermissionSheet) {
             PermissionSheetView()
         }
+        .sheet(isPresented: $showUpdateSheet) {
+            UpdateSheetView()
+        }
         .confirmationDialog("重启应用？", isPresented: $confirmRestart, titleVisibility: .visible) {
             Button("立即重启", role: .destructive) {
                 pendingRestart = false
@@ -166,47 +160,6 @@ struct SettingsDashboardView: View {
             Button("好", role: .cancel) {}
         } message: {
             Text("需要至少启用一个功能标签，才能正常使用 App。")
-        }
-        .alert("更新源", isPresented: $showSourceEditor) {
-            TextField("https://raw.githubusercontent.com/…/appcast.json", text: $sourceDraft)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-            Button("保存") { AppUpdateService.setSource(sourceDraft) }
-            Button("恢复默认") { sourceDraft = ""; AppUpdateService.setSource("") }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("默认：\(AppUpdateService.defaultSource)\n支持简易 appcast（version/build/url/note）或 AltStore 源；访问时自动并发直连与多条加速反代/镜像。留空或恢复默认即清除自定义源。")
-        }
-        .alert("发现新版本", isPresented: availableBinding) {
-            Button("立即更新") {
-                if let url = updater.latestUpdate?.url, !url.isEmpty {
-                    updater.install(ipaURLString: url)
-                }
-                updater.reset()
-            }
-            Button("下载安装包") {
-                if let url = updater.latestUpdate?.url, let u = URL(string: url), !url.isEmpty {
-                    UIApplication.shared.open(u)
-                }
-                updater.reset()
-            }
-            Button("稍后", role: .cancel) { updater.reset() }
-        } message: {
-            if case .available(let version, let note) = updater.state {
-                Text("v\(version)（当前 \(versionText)）" + (note.isEmpty ? "" : "\n\(note)"))
-            }
-        }
-        .alert("已是最新版本", isPresented: upToDateBinding) {
-            Button("好") { updater.reset() }
-        } message: {
-            Text("当前已是 v\(versionText)。")
-        }
-        .alert("检查更新失败", isPresented: failedBinding) {
-            Button("好") { updater.reset() }
-        } message: {
-            if case .failed(let message) = updater.state {
-                Text(message)
-            }
         }
     }
 
@@ -327,29 +280,6 @@ struct SettingsDashboardView: View {
             return "\(model.version) (\(build))"
         }
         return model.version
-    }
-
-    // MARK: - 更新状态绑定
-
-    private var availableBinding: Binding<Bool> {
-        Binding(
-            get: { if case .available = updater.state { return true } else { return false } },
-            set: { if !$0 { updater.reset() } }
-        )
-    }
-
-    private var upToDateBinding: Binding<Bool> {
-        Binding(
-            get: { updater.state == .upToDate },
-            set: { if !$0 { updater.reset() } }
-        )
-    }
-
-    private var failedBinding: Binding<Bool> {
-        Binding(
-            get: { if case .failed = updater.state { return true } else { return false } },
-            set: { if !$0 { updater.reset() } }
-        )
     }
 }
 

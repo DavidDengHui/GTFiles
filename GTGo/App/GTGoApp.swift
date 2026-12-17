@@ -25,6 +25,7 @@ struct RootView: View {
 
     @StateObject private var blinkModel = BlinkModel()
     @ObservedObject private var quickLaunch = QuickLaunch.shared
+    @ObservedObject private var updater = AppUpdateService.shared
     @State private var didAutoPrompt = false
     @State private var selectedTab = TabFeatureFlags.firstEnabledTag
 
@@ -94,10 +95,29 @@ struct RootView: View {
                 dismissButton: .default(Text("好"))
             )
         }
+        .alert("发现新版本 v\(updater.updatePrompt?.version ?? "")", isPresented: Binding(
+            get: { updater.updatePrompt != nil },
+            set: { if !$0 { updater.updatePrompt = nil } }
+        )) {
+            Button("立即安装") {
+                if let prompt = updater.updatePrompt {
+                    if let url = prompt.url, !url.isEmpty { updater.install(ipaURLString: url) }
+                }
+                updater.updatePrompt = nil
+            }
+            Button("不再提醒") {
+                if let prompt = updater.updatePrompt { updater.mute(prompt.version) }
+                updater.updatePrompt = nil
+            }
+            Button("稍后", role: .cancel) { updater.updatePrompt = nil }
+        } message: {
+            Text(UpdateNoteView.alertText(updater.updatePrompt?.note ?? ""))
+        }
         .onAppear {
             ShortcutMenuStore.apply()
             promptAccessIfNeeded()
             consumePending()
+            updater.autoCheckOnLaunch()
             #if DEBUG
             applyDebugRouteIfNeeded()
             #endif

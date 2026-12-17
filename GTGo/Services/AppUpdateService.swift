@@ -111,13 +111,58 @@ final class AppUpdateService: ObservableObject {
         let note: String?
     }
 
+    struct UpdatePrompt: Identifiable {
+        let id = UUID()
+        let version: String
+        let note: String
+        let url: String?
+    }
+
     @Published var state: CheckState = .idle
+    @Published var updatePrompt: UpdatePrompt?
     private(set) var latestUpdate: UpdateInfo?
+    /// 供「选择安装方式」弹窗定位：更新抽屉里「检查更新」行的全局坐标
+    var chooserAnchorInWindow: CGRect?
+    @Published private(set) var mutedVersion: String =
+        UserDefaults.standard.string(forKey: AppUpdateService.mutedVersionKey) ?? ""
+    private var didAutoCheck = false
+    /// 本次检查中 appcast 竞速胜出的反代前缀（下载 IPA 时复用，避免直连 GitHub 超时）
+    private var preferredDownloadPrefix: String?
 
     // MARK: - 更新源
 
     static let defaultSource = "https://raw.githubusercontent.com/DavidDengHui/GTGo/main/appcast.json"
     static let sourceKey = "update.sourceURL"
+    static let includeBetaKey = "update.includeBeta"
+    static let autoCheckKey = "update.autoCheck"
+    static let mutedVersionKey = "update.mutedVersion"
+
+    /// 采用测试版本（默认关闭；关闭时忽略带 beta/alpha/rc/dev 标记的版本，只检查正式发布）
+    static var includeBeta: Bool { UserDefaults.standard.bool(forKey: includeBetaKey) }
+    /// 自动检查更新（默认开启）
+    static var autoCheckEnabled: Bool {
+        if let value = UserDefaults.standard.object(forKey: autoCheckKey) as? Bool { return value }
+        return true
+    }
+    static func isTestVersion(_ version: String) -> Bool {
+        let v = version.lowercased()
+        return v.contains("beta") || v.contains("alpha") || v.contains("rc") || v.contains("dev")
+    }
+    var availableVersion: String? {
+        if case .available(let version, _) = state { return version }
+        return nil
+    }
+    /// 版本号行红点：有新版本、未「不再提醒」，且符合测试版本开关
+    var shouldShowUpdateDot: Bool {
+        guard let version = availableVersion else { return false }
+        if version == mutedVersion { return false }
+        if !Self.includeBeta && Self.isTestVersion(version) { return false }
+        return true
+    }
+    func mute(_ version: String) {
+        mutedVersion = version
+        UserDefaults.standard.set(version, forKey: Self.mutedVersionKey)
+    }
 
     static var sourceURL: String {
         let saved = UserDefaults.standard.string(forKey: sourceKey)?
@@ -169,7 +214,7 @@ final class AppUpdateService: ObservableObject {
         "https://ghproxy.net/",
     ]
 
-    private static func isGitHubURL(_ value: String) -> Bool {
+    static func isGitHubURL(_ value: String) -> Bool {
         guard let host = URL(string: value)?.host?.lowercased() else { return false }
         return host == "github.com" || host == "raw.githubusercontent.com"
             || host.hasSuffix(".githubusercontent.com")
@@ -208,12 +253,29 @@ final class AppUpdateService: ObservableObject {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
     }
 
-    func check() async {
+    /// 手动检查（更新抽屉里点「检查更新」）。
+    func check() async { await performCheck(manual: true) }
+
+    /// 启动时后台静默检查：受自动检查开关与测试版本开关影响；失败不提示，
+    /// 只有发现新版本且未设置「不再提醒」时才弹升级提示。
+    func autoCheckOnLaunch() {
+        guard !didAutoCheck else { return }
+        didAutoCheck = true
+        guard Self.autoCheckEnabled else { return }
+        Task { @MainActor in
+            await performCheck(manual: false)
+            if case .available(let version, let note) = state, version != mutedVersion {
+                updatePrompt = UpdatePrompt(version: version, note: note, url: latestUpdate?.url)
+            }
+        }
+    }
+
+    private func performCheck(manual: Bool) async {
         guard state != .checking else { return }
         state = .checking
         let base = Self.sourceURL
         guard !base.isEmpty else {
-            state = .failed("更新源地址无效，请在设置中修改更新源。")
+            state = manual ? .failed("更新源地址无效，请在设置中修改更新源。") : .idle
             return
         }
         // 第一梯队：直连 + 反代（快、实时）；第二梯队：镜像（稳，可能被缓存）
@@ -221,6 +283,7 @@ final class AppUpdateService: ObservableObject {
         let first = await Self.race(Self.expandProxies(base), timeout: 6)
         errors.append(contentsOf: first.errors)
         if let info = first.info {
+            recordWinner(first.winner)
             finish(info)
             return
         }
@@ -229,9 +292,14 @@ final class AppUpdateService: ObservableObject {
             let second = await Self.race(mirrorURLs, timeout: 8)
             errors.append(contentsOf: second.errors)
             if let info = second.info {
+                recordWinner(second.winner)
                 finish(info)
                 return
             }
+        }
+        if !manual {
+            state = .idle
+            return
         }
         let detail = errors.isEmpty ? "所有线路都没有响应" : errors.joined(separator: "\n")
         state = .failed("更新源连接失败：\n" + detail)
@@ -247,6 +315,36 @@ final class AppUpdateService: ObservableObject {
     }
 
     func reset() { state = .idle }
+
+    /// 切换「采用测试版本」后，按当前记录的最新版本重新评估是否可用。
+    func applyChannelFilter(reevaluate info: UpdateInfo) {
+        finish(info)
+    }
+
+    /// 记录 appcast 竞速胜出的反代前缀；直连/镜像胜出时置空回落默认反代。
+    private func recordWinner(_ winner: String?) {
+        guard let winner, let host = URL(string: winner)?.host?.lowercased() else { return }
+        if host == "raw.githubusercontent.com" || host == "github.com"
+            || host.hasSuffix("jsdelivr.net") || host == "raw.gitmirror.com" {
+            preferredDownloadPrefix = nil
+            return
+        }
+        // winner = 反代前缀 + 完整原始地址，取第二个 https:// 之前的部分作为前缀
+        if let r1 = winner.range(of: "https://", options: .caseInsensitive),
+           let r2 = winner.range(of: "https://", options: .caseInsensitive, range: r1.upperBound..<winner.endIndex) {
+            preferredDownloadPrefix = String(winner[..<r2.lowerBound])
+        }
+    }
+
+    /// 安装/下载用的 IPA 地址：GitHub 链接统一拼上竞速胜出的反代前缀
+    /// （缺失时回退 gh-proxy.org），避免直连 GitHub 超时；非 GitHub 链接原样返回。
+    func proxiedDownloadURL(_ raw: String) -> String {
+        guard Self.isGitHubURL(raw) else { return raw }
+        if let prefix = preferredDownloadPrefix, !prefix.isEmpty {
+            return prefix + raw
+        }
+        return "https://gh-proxy.org/" + raw
+    }
 
     /// 点分版本比较：数段逐位比较，缺位补 0；返回 1/0/-1。
     static func compareVersion(_ a: String, _ b: String) -> Int {
@@ -264,6 +362,7 @@ final class AppUpdateService: ObservableObject {
     }
 
     private static func isNewer(_ info: UpdateInfo) -> Bool {
+        if !includeBeta && isTestVersion(info.version) { return false }
         let cmp = compareVersion(info.version, currentVersion)
         if cmp != 0 { return cmp > 0 }
         if let build = info.build { return build > currentBuild }
@@ -273,6 +372,7 @@ final class AppUpdateService: ObservableObject {
     struct RaceResult {
         let info: UpdateInfo?
         let errors: [String]
+        let winner: String?
     }
 
     /// 并发竞速：直连与所有反代同时发，谁先返回合法源文件用谁；超时后放弃。
@@ -282,14 +382,17 @@ final class AppUpdateService: ObservableObject {
             var ended = false
             var errors: [String] = []
             var fired = 0
+            var win: String?
 
-            func finish(_ info: UpdateInfo?) {
+            func finish(_ info: UpdateInfo?, winner: String? = nil) {
                 lock.lock()
                 if ended { lock.unlock(); return }
                 ended = true
                 let snapshot = errors
+                win = winner
+                let winnerSnapshot = win
                 lock.unlock()
-                continuation.resume(returning: RaceResult(info: info, errors: snapshot))
+                continuation.resume(returning: RaceResult(info: info, errors: snapshot, winner: winnerSnapshot))
             }
 
             for raw in urls {
@@ -300,7 +403,7 @@ final class AppUpdateService: ObservableObject {
                 request.cachePolicy = .reloadIgnoringLocalCacheData
                 URLSession.shared.dataTask(with: request) { data, _, error in
                     if let data, error == nil, let info = parseSource(data) {
-                        finish(info)
+                        finish(info, winner: raw)
                         return
                     }
                     let why = error?.localizedDescription ?? "返回内容不是有效的源文件"
@@ -365,7 +468,9 @@ final class AppUpdateService: ObservableObject {
     /// 按运行环境识别侧载工具并安装：只发现一个时直接使用；
     /// 发现多个时弹窗让用户选择用哪个安装；均不可用时打开 IPA 下载链接。
     @MainActor
-    func install(ipaURLString: String) {
+    func install(ipaURLString rawURL: String) {
+        // 所有安装器（LiveContainer / SideStore / AltStore）与「下载安装包」都使用反代后的地址
+        let ipaURLString = proxiedDownloadURL(rawURL)
         guard let ipa = URL(string: ipaURLString) else { return }
         let encoded = ipaURLString.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ipaURLString
         var channels: [(title: String, url: URL, kind: InstallKind)] = []
@@ -419,7 +524,12 @@ final class AppUpdateService: ObservableObject {
         alert.addAction(UIAlertAction(title: "取消", style: .cancel))
         if let pop = alert.popoverPresentationController {
             pop.sourceView = top.view
-            pop.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.maxY, width: 0, height: 0)
+            if let anchor = chooserAnchorInWindow, anchor.width > 0, anchor.height > 0 {
+                pop.sourceRect = top.view.convert(anchor, from: nil)
+            } else {
+                pop.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 1, height: 1)
+            }
+            pop.permittedArrowDirections = .any
         }
         top.present(alert, animated: true)
     }
@@ -462,9 +572,12 @@ final class AppUpdateService: ObservableObject {
                 )
                 return
             }
+            // 必须等 LocalDevVPN 的回调把本 App 重新拉回前台、且回环可达后再继续；
+            // 否则会在后台提前写待收尾标记，回调回前台时被误判为「已从 SideStore 返回」而立刻关闭 VPN。
             var ready = false
-            for _ in 0..<20 {
+            for _ in 0..<45 {
                 try? await Task.sleep(nanoseconds: 800_000_000)
+                guard UIApplication.shared.applicationState == .active else { continue }
                 probe = await NetworkStatus.probe(timeout: 1.5)
                 if probe.reachable { ready = true; break }
             }
@@ -488,7 +601,10 @@ final class AppUpdateService: ObservableObject {
         }
         // 3. 条件全部满足 → 发起 SideStore 安装，并记录待收尾标记
         UserDefaults.standard.set(true, forKey: Self.sideStorePendingKey)
-        _ = await UIApplication.shared.open(installURL)
+        let opened = await UIApplication.shared.open(installURL)
+        if !opened {
+            UserDefaults.standard.set(false, forKey: Self.sideStorePendingKey)
+        }
     }
 
     /// 检查公网到 Apple ID 服务是否通畅（收到任意 HTTP 响应即视为可达）。
@@ -510,6 +626,7 @@ final class AppUpdateService: ObservableObject {
     /// 从 SideStore 安装返回前台后：关闭回环 VPN、软重启自身完成更新。
     @MainActor
     func handleForegroundAfterInstallIfNeeded() {
+        guard UIApplication.shared.applicationState == .active else { return }
         guard UserDefaults.standard.bool(forKey: Self.sideStorePendingKey) else { return }
         UserDefaults.standard.set(false, forKey: Self.sideStorePendingKey)
         Task { @MainActor in
