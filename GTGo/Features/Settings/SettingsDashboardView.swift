@@ -63,7 +63,8 @@ struct SettingsDashboardView: View {
 
             Section("关于") {
                 LabeledContent("应用", value: "通广铁")
-                LabeledContent("英文名", value: "GT Go")
+                LabeledContent("名称", value: "GT Go")
+                LabeledContent("包名", value: Bundle.main.bundleIdentifier ?? "com.ddh.GTGo")
                 Button {
                     showUpdateSheet = true
                 } label: {
@@ -78,9 +79,7 @@ struct SettingsDashboardView: View {
                                 .fill(Theme.red)
                                 .frame(width: 8, height: 8)
                         }
-                        Image(systemName: "chevron.right")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.tertiary)
+                        rowChevron
                     }
                     .contentShape(Rectangle())
                 }
@@ -88,10 +87,11 @@ struct SettingsDashboardView: View {
                 Button {
                     showPermissionSheet = true
                 } label: {
-                    HStack {
-                        Text("权限设置")
+                    HStack(spacing: 6) {
+                        Text("权限")
                             .foregroundStyle(.primary)
                         Spacer(minLength: 0)
+                        rowChevron
                     }
                     .contentShape(Rectangle())
                 }
@@ -275,11 +275,14 @@ struct SettingsDashboardView: View {
         .contentShape(Rectangle())
     }
 
-    private var versionText: String {
-        if let build = model.buildVersion {
-            return "\(model.version) (\(build))"
-        }
-        return model.version
+    /// 完整版本号本身已含构建号（如 4.7.0-beta.118），不再重复追加 (build)。
+    private var versionText: String { model.version }
+
+    /// 与「功能设置」NavigationLink 同款的右箭头（caption 12pt semibold / tertiary）。
+    private var rowChevron: some View {
+        Image(systemName: "chevron.right")
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.tertiary)
     }
 }
 
