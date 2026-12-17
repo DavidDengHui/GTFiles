@@ -25,7 +25,8 @@ struct HCMWebViewPage: View {
                 loadError: $loadError,
                 isLoading: $isLoading,
                 onScrollDirection: { hidden in
-                    barHidden = hidden
+                    // 未登录时保持悬浮栏常驻，保证「登录」按钮随时可重新唤起选择浮层。
+                    barHidden = isGuest ? false : hidden
                 }
             )
             .ignoresSafeArea(.container, edges: [.bottom])
@@ -51,9 +52,9 @@ struct HCMWebViewPage: View {
             }
 
             if showLoginChooser {
-                HCMLoginChooserOverlay { mode in
+                HCMLoginChooserOverlay { mode, reset in
                     showLoginChooser = false
-                    HCMWebViewPage.openLogin(mode: mode)
+                    HCMWebViewPage.openLogin(mode: mode, reset: reset)
                 } onDismiss: {
                     showLoginChooser = false
                 }
@@ -81,8 +82,12 @@ struct HCMWebViewPage: View {
         return host + "/hcm/login?app_type=pre_emp_enter&mode=" + mode + "&next=" + next
     }
 
-    static func openLogin(mode: String) {
-        NotificationCenter.default.post(name: .hcmWebNavigate, object: nil, userInfo: ["url": loginURL(mode: mode)])
+    static func openLogin(mode: String, reset: Bool = false) {
+        NotificationCenter.default.post(
+            name: .hcmWebNavigate,
+            object: nil,
+            userInfo: ["url": loginURL(mode: mode), "reset": reset]
+        )
     }
 
     /// 状态栏区域点击 → 页面回顶（WebView 不参与系统状态栏手势的兜底通道）。
@@ -100,11 +105,17 @@ struct HCMWebViewPage: View {
     }
 
     private var floatingBar: some View {
-        HStack {
+        HStack(spacing: 10) {
             GlassCircleButton(symbol: "arrow.clockwise", label: "刷新") {
                 NotificationCenter.default.post(name: .hcmWebReload, object: nil)
             }
             Spacer()
+            if isGuest {
+                GlassCircleButton(symbol: "person.crop.circle.badge.key", label: "登录") {
+                    chooserShownForGuest = true
+                    showLoginChooser = true
+                }
+            }
             GlassCircleButton(symbol: "checkmark.seal", label: "快捷跳转") {
                 if !EmobileDeepLinks.openSaved() {
                     loadError = "未检测到广铁通或快捷指令：请安装「广铁通2.0」并在人资设置中配置跳转方式"
@@ -120,16 +131,16 @@ struct HCMWebViewPage: View {
     }
 }
 
-/// 未登录时的原生登录方式选择浮层。
+/// 未登录时的原生登录方式选择浮层。点击空白不关闭，只能通过「取消」或选择方式离开；
+/// 关闭后可经人资页右上角「登录」按钮重新唤起。
 private struct HCMLoginChooserOverlay: View {
-    let onPick: (String) -> Void
+    let onPick: (_ mode: String, _ reset: Bool) -> Void
     let onDismiss: () -> Void
 
     var body: some View {
         ZStack {
             Color.black.opacity(0.45)
                 .ignoresSafeArea()
-                .onTapGesture { onDismiss() }
 
             VStack(spacing: 14) {
                 Text("登录广铁集团人力资源")
@@ -137,11 +148,23 @@ private struct HCMLoginChooserOverlay: View {
                 Text("选择登录方式继续")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                chooserButton(title: "验证码登录", subtitle: "手机号 + 短信验证码", mode: "GETCODE")
-                chooserButton(title: "账号密码登录", subtitle: "工号/手机号 + 密码", mode: "PWD")
+
+                VStack(spacing: 10) {
+                    chooserButton(symbol: "message.fill", tint: Theme.green,
+                                  title: "验证码登录", subtitle: "手机号 + 短信验证码",
+                                  mode: "GETCODE", reset: false)
+                    chooserButton(symbol: "key.fill", tint: Theme.accent,
+                                  title: "账号密码登录", subtitle: "工号/手机号 + 密码",
+                                  mode: "PWD", reset: false)
+                    chooserButton(symbol: "lock.rotation", tint: Theme.amber,
+                                  title: "重置密码", subtitle: "通过短信验证码找回",
+                                  mode: "GETCODE", reset: true)
+                }
+
                 Button("取消") { onDismiss() }
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                    .padding(.top, 2)
             }
             .padding(20)
             .frame(maxWidth: 320)
@@ -150,21 +173,34 @@ private struct HCMLoginChooserOverlay: View {
         }
     }
 
-    private func chooserButton(title: String, subtitle: String, mode: String) -> some View {
+    private func chooserButton(symbol: String, tint: Color, title: String, subtitle: String,
+                               mode: String, reset: Bool) -> some View {
         Button {
-            onPick(mode)
+            onPick(mode, reset)
         } label: {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            HStack(spacing: 12) {
+                Image(systemName: symbol)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 36, height: 36)
+                    .background(tint.gradient, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tertiary)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
-            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .contentShape(Rectangle())
+            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)
     }
@@ -241,6 +277,11 @@ private struct HCMWebViewHost: UIViewRepresentable {
             forMainFrameOnly: true
         ))
         controller.addUserScript(WKUserScript(
+            source: WeChatJSBridge.watermarkRemovalJS,
+            injectionTime: .atDocumentEnd,
+            forMainFrameOnly: true
+        ))
+        controller.addUserScript(WKUserScript(
             source: """
             (function () {
               try {
@@ -296,10 +337,12 @@ private struct HCMWebViewHost: UIViewRepresentable {
                 webView.reload()
             }
         }
-        NotificationCenter.default.addObserver(forName: .hcmWebNavigate, object: nil, queue: .main) { [weak webView] note in
+        let coordinator = context.coordinator
+        NotificationCenter.default.addObserver(forName: .hcmWebNavigate, object: nil, queue: .main) { [weak webView, weak coordinator] note in
             guard let webView,
                   let string = note.userInfo?["url"] as? String,
                   let url = URL(string: string) else { return }
+            coordinator?.pendingPasswordReset = note.userInfo?["reset"] as? Bool ?? false
             webView.load(URLRequest(url: url))
         }
         NotificationCenter.default.addObserver(forName: .hcmWebScrollTop, object: nil, queue: .main) { [weak webView] _ in
@@ -343,6 +386,8 @@ private struct HCMWebViewHost: UIViewRepresentable {
 
         private var lastDark: Bool?
         var lastUA: String = "browser"
+        /// 本次登录导航是否指向「重置密码」入口（载入后点击 .password-forgotten）。
+        var pendingPasswordReset = false
         private var scrollObs: NSKeyValueObservation?
         private var scrollTopArmed = false
         private var lastOffsetY: CGFloat = 0
@@ -364,6 +409,26 @@ private struct HCMWebViewHost: UIViewRepresentable {
             guard sv.contentSize.height <= sv.bounds.height + 0.5 else { return }
             sv.contentInset.bottom = max(sv.contentInset.bottom, 1)
             sv.setContentOffset(CGPoint(x: 0, y: 0.8), animated: false)
+        }
+
+        /// App 底部标签栏在窗口中的实际遮挡高度：只按这个高度抬高页面底部导航，
+/// 不再硬编码 86 造成多余留白。找不到标签栏时返回 0，由 JS 回退默认值。
+        private func tabBarOverlap() -> CGFloat {
+            guard let window = webView?.window else { return 0 }
+            var result: CGFloat = 0
+            func inspect(_ view: UIView) {
+                let name = String(describing: type(of: view))
+                if name.contains("TabBar"), !view.isHidden, view.alpha > 0.01 {
+                    let frame = view.convert(view.bounds, to: window)
+                    let overlap = window.bounds.maxY - frame.minY
+                    if overlap > 1, frame.height > 20, frame.height < 160 {
+                        result = max(result, min(overlap, 140))
+                    }
+                }
+                for sub in view.subviews { inspect(sub) }
+            }
+            inspect(window)
+            return result
         }
 
         func applyColorScheme(dark: Bool, force: Bool = false) {
@@ -531,6 +596,7 @@ private struct HCMWebViewHost: UIViewRepresentable {
                 self.armScrollTopNudge(webView)
             }
             if let lastDark { applyColorScheme(dark: lastDark, force: true) }
+            webView.evaluateJavaScript("window.__gtgoTabInset = \(Double(tabBarOverlap()))")
             let fixed = WeChatJSBridge.fixedCoordinate
             webView.evaluateJavaScript("window.__gtgoSetFixedLocation && window.__gtgoSetFixedLocation(\(fixed.latitude),\(fixed.longitude),60)")
             probeGuestState(webView)
@@ -538,7 +604,8 @@ private struct HCMWebViewHost: UIViewRepresentable {
                 guard let self, let webView else { return }
                 self.probeGuestState(webView)
             }
-            if let urlString = webView.url?.absoluteString, urlString.contains("mode=GETCODE") {
+            if pendingPasswordReset {
+                pendingPasswordReset = false
                 let js = """
                 (function () {
                   var tries = 0;
@@ -561,11 +628,13 @@ private struct HCMWebViewHost: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            pendingPasswordReset = false
             host.loadError = error.localizedDescription
             host.isLoading = false
         }
 
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            pendingPasswordReset = false
             if (error as NSError).code == NSURLErrorCancelled { return }
             host.loadError = error.localizedDescription
             host.isLoading = false

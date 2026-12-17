@@ -11,15 +11,16 @@
 - `HCMWebViewHost`：可见 WKWebView，`uaMode` 由 `hcm.webUA` 决定（`wechat` 默认 / `browser`），加载 `/hcm/v/`。
 - 底部延伸至导航栏之下（`ignoresSafeArea(.container, edges: .bottom)`），配合 bottomFix 留白。
 - `statusBarTapArea`：状态栏区域透明点击层，点击回顶（`.hcmWebScrollTop`）。
-- `floatingBar`：右上悬浮按钮「快捷跳转」（`checkmark.seal`），调用 `EmobileDeepLinks.openSaved()`；滚动时自动隐藏（scrollGuardJS 上报 `gtScroll`）。
-- 加载指示与错误提示浮层；未登录探测（guest）后弹出「登录广铁集团人力资源」选择浮层（验证码 / 账号密码 / 重置密码 / 在网页中登录）。
-- 登录入口使用官方格式 `/hcm/login?app_type=pre_emp_enter&mode=GETCODE|PWD&next=…`。
+- `floatingBar`：左「刷新」（`.hcmWebReload`），右侧游客态额外显示「登录」按钮（重新唤起登录选择浮层），最右「快捷跳转」（`checkmark.seal`，`EmobileDeepLinks.openSaved()`）；滚动时自动隐藏（游客态常驻）。
+- 加载指示与错误提示浮层；未登录探测（guest）后弹出「登录广铁集团人力资源」选择浮层（验证码 / 账号密码 / 重置密码 + 取消）。浮层点击空白不关闭，只能经「取消」或选择方式离开，关闭后可由「登录」按钮重新唤起。
+- 登录入口使用官方格式 `/hcm/login?app_type=pre_emp_enter&mode=GETCODE|PWD&next=…`；「重置密码」走 GETCODE 并携带 reset 标记，页面载入完成后自动点击 `.password-forgotten`。
 
 ## 注入脚本（WeChatJSBridge）
 
 - 模拟微信 `WeixinJSBridge`：`getLocation` / `geoLocation` 立即回坐标（取「位置」页选中模拟点或默认广州铁路集团），`navigator.geolocation` 同样包装固定坐标。
-- `bottomFix` v2：按偏移 + 导航高度 + 间隙计算目标留白，写入视口滚动容器与页面内滚动区 `paddingBottom`，避免浮动选项卡遮挡内容。
+- `bottomFix` v3：页面贴底 fixed 导航按「标签栏实测遮挡高度」（原生 `tabBarOverlap()` 测量后注入 `window.__gtgoTabInset`，缺失回退 86）抬高并记录原始 bottom；内容留白只按「页面自身底部导航高度 + 间隙」计算、只加在真实可滚动的容器上（不再 html/body 双写）——内容可滚到屏幕底，透过底部标签栏液态玻璃透视页面。
 - `scrollGuardJS`：捕获滚动方向与轻点（tap）上报 `gtScroll` / `tap`，驱动悬浮按钮自动隐藏与恢复。
+- `watermarkRemovalJS`：水印清除——隐藏 `watermark`/`shuiyin` 命名元素与「fixed/absolute + pointer-events:none + 大面积 + data:image 平铺背景或 canvas」判据命中的覆盖层，MutationObserver + 2s 巡检防页面重建。
 - 下拉刷新：touchstart 记录控件链均在顶，touchmove 下拉开合后发 `refresh`，原生 2s 去抖后 reload（复用加载浮层）。
 - 回顶：`window.__gtgoScrollTop`（窗口 + 页面内滚动容器平滑回顶）。
 

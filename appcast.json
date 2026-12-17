@@ -1,6 +1,6 @@
 {
-  "version": "4.4.0-beta.110",
-  "build": 110,
-  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.4.0-beta.110/GTGo-beta-4.4.0-110.ipa",
-  "note": "沙箱通道收敛为 hotd0g：完全移除 worse_query（容器定位改为热狗列目录 + 容器标识匹配，授权句柄 192 条 LRU 复用），访问设置去掉通道路由选项；人资右上角跳转默认广铁通工作台 /mobile/uk/application，跳转目标支持自定义路径；人资按钮改名「快捷跳转」；含此前全部修复"
+  "version": "4.4.1-beta.111",
+  "build": 111,
+  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.4.1-beta.111/GTGo-beta-4.4.1-111.ipa",
+  "note": "人资页修复与优化：登录选择浮层恢复「重置密码」选项且点击空白不再关闭（可经右上角「登录」按钮重新唤起）；底部留白改按页面自身底部导航高度计算并实测标签栏遮挡高度，底部标签栏恢复透明透视页面；新增页面水印清除注入（持续巡检防重建）；含此前全部修复"
 }

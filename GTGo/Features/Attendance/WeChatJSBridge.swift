@@ -25,19 +25,26 @@ enum WeChatJSBridge {
     }
 
     /// 页面内底部导航上移 + 内容底部留白：
-    /// 把贴底的 fixed 元素抬高 OFFSET 像素，再按「OFFSET + 导航高度 + 间隙」
-    /// 给视口滚动容器和 SPA 内部滚动区追加 paddingBottom，
-    /// 保证抬起的导航不会挡住页面内容，内容可完整滚出。
+    /// 抬高像素取 App 标签栏的真实遮挡高度（`window.__gtgoTabInset`，
+    /// 由原生在人资页 didFinish 时测量注入），只让页面底部导航刚好越过标签栏；
+    /// 原生测量缺失时回退 86。内容留白只按「页面自身底部导航高度 + 间隙」计算，
+    /// 不再叠加标签栏高度——让内容可以一直滚到屏幕底，透过底部标签栏的
+    /// 液态玻璃看到页面；留白只加在实际可滚动的容器上，避免 html/body
+    /// 双写与 SPA 内层滚动区叠加出过大空白。
     static let bottomFixJS = """
     (function () {
       try {
         if (window.__gtgoBottomFix) { return; }
         window.__gtgoBottomFix = true;
-        var OFFSET = 86;
-        var GAP = 12;
+        var GAP = 6;
         var navH = 0;
-        var lift = function () {
+        var tabInset = function () {
+          var v = Number(window.__gtgoTabInset) || 0;
+          return v > 0 ? v : 86;
+        };
+        var lift = function (offset) {
           var els = document.querySelectorAll('div,nav,footer,ul,section');
+          navH = 0;
           for (var i = 0; i < els.length; i++) {
             var el = els[i];
             var cs = getComputedStyle(el);
@@ -45,16 +52,17 @@ enum WeChatJSBridge {
             var b = parseFloat(cs.bottom) || 0;
             if (b >= 0 && b < 8 && el.getBoundingClientRect().height < 140) {
               if (el.getAttribute('data-gtgo-lifted') !== '1') {
-                el.style.bottom = (b + OFFSET) + 'px';
+                el.setAttribute('data-gtgo-basebottom', String(b));
                 el.setAttribute('data-gtgo-lifted', '1');
               }
+              var base = parseFloat(el.getAttribute('data-gtgo-basebottom')) || 0;
+              el.style.bottom = (base + offset) + 'px';
               navH = Math.max(navH, el.getBoundingClientRect().height);
             }
           }
         };
-        var padNode = function (node) {
+        var padNode = function (node, target) {
           if (!node || !node.style) { return; }
-          var target = OFFSET + navH + GAP;
           var prev = parseFloat(node.getAttribute('data-gtgo-pad')) || 0;
           if (Math.abs(prev - target) < 1) { return; }
           if (prev === 0) {
@@ -66,20 +74,24 @@ enum WeChatJSBridge {
           node.setAttribute('data-gtgo-pad', String(target));
         };
         var pad = function () {
-          padNode(document.scrollingElement);
-          if (document.scrollingElement !== document.body) { padNode(document.body); }
+          var target = navH + GAP;
+          var se = document.scrollingElement || document.body;
+          if (se && se.scrollHeight > window.innerHeight + 80) {
+            padNode(se, target);
+          }
           var candidates = document.querySelectorAll('div,main,section,article');
           for (var i = 0; i < candidates.length && i < 600; i++) {
             var el = candidates[i];
+            if (el === se) { continue; }
             var cs = getComputedStyle(el);
             if (cs.position === 'fixed' || cs.position === 'sticky') { continue; }
             if (cs.overflowY !== 'auto' && cs.overflowY !== 'scroll') { continue; }
             if (el.scrollHeight <= el.clientHeight + 80) { continue; }
             if (el.clientHeight < 200) { continue; }
-            padNode(el);
+            padNode(el, target);
           }
         };
-        var run = function () { try { lift(); pad(); } catch (e) {} };
+        var run = function () { try { lift(tabInset()); pad(); } catch (e) {} };
         setTimeout(run, 400);
         setInterval(run, 1500);
       } catch (e) {}
@@ -182,6 +194,63 @@ enum WeChatJSBridge {
         }, true);
         document.addEventListener('touchend', function () { pullStart = null; }, true);
         document.addEventListener('touchcancel', function () { pullStart = null; }, true);
+      } catch (e) {}
+    })();
+    """
+
+    /// 水印清除：隐藏页面上的平铺水印层（常见的 data:image 平铺背景、
+    /// canvas 覆盖层、watermark/shuiyin 命名元素），并持续巡检防止页面重建。
+    /// 判据收紧为「fixed/absolute + pointer-events:none + 大面积」，避免误伤。
+    static let watermarkRemovalJS = """
+    (function () {
+      try {
+        if (window.__gtgoNoWatermark) { return; }
+        window.__gtgoNoWatermark = true;
+        var style = document.createElement('style');
+        style.textContent = '[data-gtgo-wm="1"]{display:none!important}' +
+          '.watermark,[class*="watermark"],[id*="watermark"],' +
+          '[class*="shuiyin"],[id*="shuiyin"]{display:none!important}';
+        (document.head || document.documentElement).appendChild(style);
+        var looksLikeWatermark = function (el) {
+          var cs;
+          try { cs = getComputedStyle(el); } catch (e) { return false; }
+          if (!cs || cs.display === 'none' || cs.visibility === 'hidden') { return false; }
+          if (cs.pointerEvents !== 'none') { return false; }
+          if (cs.position !== 'fixed' && cs.position !== 'absolute') { return false; }
+          var r = el.getBoundingClientRect();
+          if (r.width < 120 || r.height < 120) { return false; }
+          var bg = cs.backgroundImage || '';
+          if (bg.indexOf('data:image') !== -1) { return true; }
+          if (el.tagName === 'CANVAS') { return true; }
+          return false;
+        };
+        var cleaning = false;
+        var clean = function () {
+          if (cleaning) { return; }
+          cleaning = true;
+          try {
+            var els = document.querySelectorAll('body *');
+            for (var i = 0; i < els.length; i++) {
+              var el = els[i];
+              if (el.getAttribute('data-gtgo-wm') === '1') { continue; }
+              if (looksLikeWatermark(el)) {
+                el.style.display = 'none';
+                el.setAttribute('data-gtgo-wm', '1');
+              }
+            }
+          } catch (e) {}
+          cleaning = false;
+        };
+        setTimeout(clean, 600);
+        setInterval(clean, 2000);
+        if (window.MutationObserver) {
+          var pending = null;
+          var mo = new MutationObserver(function () {
+            if (pending) { return; }
+            pending = setTimeout(function () { pending = null; clean(); }, 300);
+          });
+          mo.observe(document.documentElement, { childList: true, subtree: true });
+        }
       } catch (e) {}
     })();
     """
