@@ -7,13 +7,7 @@ scope:
     - GTGo/Features/Settings/
 source_files: []
 depends_on: []
-related_to:
-    - path: location_features
-      reason: "SettingsDashboardView 以 BlinkSettingsView(model: blinkModel) 进入位置设置，快捷菜单 .location 则经 gtgo://location 切到位置 Tab。"
-    - path: attendance_features
-      reason: AttendanceSettingsView 写入 hcm.webUA 与 punch.mode/punch.path/punch.shortcutName，HCMWebViewPage 与 EmobileDeepLinks.openSaved 读取这些键决定 UA 与跳转。
-    - path: sandbox
-      reason: AccessSetupView/HotdogSupport 调用 SandboxEscape.shared() 的 statusDescription、probeHotdogService 与 setHotdogCarrierURL 诊断逃逸通道。
+related_to: []
 kk_module_id: 4928fed5-f676-4715-b955-669bcf0b6736
 kk_ordinal: 2
 kk_cards:

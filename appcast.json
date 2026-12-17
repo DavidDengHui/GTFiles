@@ -1,6 +1,7 @@
 {
-  "version": "4.7.1-beta.119",
-  "build": 119,
-  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.1-beta.119/GTGo-beta-4.7.1-119.ipa",
-  "note": "关于页调整：分组内依次显示应用、名称、包名、版本、权限；补充包名显示；版本号直接显示完整版本（如 4.7.1-beta.119），不再重复追加构建号；版本与权限行统一使用与功能设置一致的右箭头"
+  "version": "4.7.2-beta.120",
+  "build": 120,
+  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.2-beta.120/com.ddh.GTGo.ipa",
+  "sidestoreUrl": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.2-beta.120/com.ddh.GTGo.ipa",
+  "note": "修复 SideStore URL 安装报「bundle ID does not match the one specified by the source」：SideStore 会把下载链接文件名当作 bundleIdentifier，现改用 com.ddh.GTGo.ipa 文件名的同内容安装包（标准名安装包仍保留）；安装与下载链接继续走反代"
 }

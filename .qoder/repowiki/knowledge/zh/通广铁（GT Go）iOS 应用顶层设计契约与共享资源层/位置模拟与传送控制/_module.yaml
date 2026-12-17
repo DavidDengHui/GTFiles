@@ -7,9 +7,9 @@ source_files: []
 depends_on: []
 related_to:
     - path: vendor_idevice
-      reason: LocationEngine 与 PairingStore 均 import idevice，并调用 idevice_set_global_timeout、rp_pairing_file_to_bytes 及 dvt.set/dvt.clear C ABI。
+      reason: LocationEngine/PairingService 通过 import idevice 调用 C ABI（idevice_set_global_timeout、idevice_error_free）经 DVT 下发位置与远程配对。
     - path: attendance_features
-      reason: WeChatJSBridge 读取 location 写入的 fakeLocation.lastCoordinate 并调 CoordinateTransform，HCMWebViewPage 用 wgs84ToGcj02 回传定位。
+      reason: 自助外勤中 BlinkModel 定位后调用 EmobileDeepLinks.openSaved() 跳广铁通，人资 HCMWebViewPage 亦用同一 EmobileDeepLinks.openSaved() 兜底打开。
 kk_module_id: 6d488b33-ef43-481c-b4c5-104f2c7bd8c9
 kk_ordinal: 7
 kk_cards:

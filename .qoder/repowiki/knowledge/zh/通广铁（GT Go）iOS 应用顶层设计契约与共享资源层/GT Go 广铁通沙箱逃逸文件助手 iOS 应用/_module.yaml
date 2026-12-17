@@ -9,13 +9,19 @@ source_files: []
 depends_on: []
 related_to:
     - path: support
-      reason: GTIntents 各 AppIntent 均调用 AppRouter.shared.enqueue(PendingAction)，把快捷指令转成跨 Tab 导航动作（AppRouter 位于 app_core）。
+      reason: GTIntents 通过 AppRouter.shared.enqueue(.latestChat/.search/.favorites/.selfFieldwork 等 PendingAction) 将 Siri 指令交由路由分发。
+    - path: file_features/browsing_preview_attachments
+      reason: GTGoApp 依 AppRouter 的 Route.browser/.attachments/.imageGallery 渲染 BrowserView/AllAttachmentsView/ImageGalleryView，BrowserView 反向 append Route.browser。
     - path: file_features/access_storage_settings
-      reason: ShortcutAction.toPendingAction() 返回 AppRouter.PendingAction 并由 AppDelegate 调 AppRouter.shared.enqueue；设置页还用 router.relaunch() 软重启。
+      reason: SettingsDashboardView/StorageOverviewView 通过 @EnvironmentObject AppModel 调用 storageOverview()/cleanDownloadCache() 并读写 TabFeatureFlags 控制的 AppTab 顺序。
+    - path: location_features
+      reason: GTGoApp 消费 AppRouter 的 PendingAction(.simulateLocation/.selfFieldwork) 调用 BlinkModel，并以 switchToTab(.location) 展现 MapScreen。
+    - path: attendance_features
+      reason: GTGoApp 以 AppTab.attendance 与 switchToTab(.attendance) 挂载 HCMWebViewPage，深链 attendance/web 直接切到该页。
+    - path: file_features/home_search_favorites
+      reason: HomeView/SearchView/FavoritesView 读取 @EnvironmentObject AppRouter，按 Route.search/.favorites 导航并调用 AppModel 搜索与收藏接口。
     - path: sandbox
-      reason: AppModel.bootstrap 通过 SandboxEscape.shared().findContainer(forBundleID:) 及 FileAccess 的 grantAccess 调用沙箱逃逸 ObjC 通道获取广铁通容器。
-    - path: file_features
-      reason: GTGoApp.RootView 装配 HomeView、BrowserView、HCMWebViewPage、MapScreen 等 Features 页面并按 TabFeatureFlags 组织 Tab。
+      reason: AppModel 调用 FileAccess/FileService 枚举广铁通容器、搜索、计算存储并执行分享与清理。
 kk_module_id: 04b2f4bc-374d-4d36-916a-b9c70a9c6ef3
 kk_cards:
     architecture_design:

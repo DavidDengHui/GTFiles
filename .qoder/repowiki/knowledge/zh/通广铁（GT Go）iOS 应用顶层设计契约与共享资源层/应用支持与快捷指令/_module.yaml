@@ -8,7 +8,9 @@ source_files: []
 depends_on: []
 related_to:
     - path: location_features
-      reason: SelfFieldworkIntent/StartLocationSimulationIntent 入队 .selfFieldwork/.simulateLocation，消费后调用 BlinkModel.performSelfFieldwork/performLocationSimulation。
+      reason: GTIntents 的 simulateLocation/selfFieldwork 参数最终由 BlinkModel.performLocationSimulation/performSelfFieldwork 执行。
+    - path: file_features/home_search_favorites
+      reason: GTIntents 注册的「广铁通搜索」「我的收藏」意图 enqueue .search/.favorites，由 SearchView/FavoritesView 承接。
 kk_module_id: 14f19322-b7e9-4545-a831-82c9c7ff929c
 kk_ordinal: 5
 kk_cards:

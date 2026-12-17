@@ -109,6 +109,8 @@ final class AppUpdateService: ObservableObject {
         let build: Int?
         let url: String?
         let note: String?
+        /// 专供 SideStore URL 安装的地址：文件名（去扩展名）必须等于 bundle ID
+        var sidestoreUrl: String? = nil
     }
 
     struct UpdatePrompt: Identifiable {
@@ -336,6 +338,22 @@ final class AppUpdateService: ObservableObject {
         }
     }
 
+    /// SideStore 远程安装地址：优先用 appcast 的 sidestoreUrl；
+    /// 否则把反代后 URL 的最后一段替换为 <bundleID>.ipa（SideStore 用文件名校验 bundle ID）。
+    private func sideStoreDownloadURL(base rawURL: String, proxied: String) -> String {
+        if let explicit = latestUpdate?.sidestoreUrl?.trimmingCharacters(in: .whitespacesAndNewlines), !explicit.isEmpty {
+            return proxiedDownloadURL(explicit)
+        }
+        let name = (Bundle.main.bundleIdentifier ?? "com.ddh.GTGo") + ".ipa"
+        if let range = proxied.range(of: "/", options: .backwards) {
+            return String(proxied[..<range.upperBound]) + name
+        }
+        if let range = rawURL.range(of: "/", options: .backwards) {
+            return String(rawURL[..<range.upperBound]) + name
+        }
+        return proxied
+    }
+
     /// 安装/下载用的 IPA 地址：GitHub 链接统一拼上竞速胜出的反代前缀
     /// （缺失时回退 gh-proxy.org），避免直连 GitHub 超时；非 GitHub 链接原样返回。
     func proxiedDownloadURL(_ raw: String) -> String {
@@ -433,7 +451,8 @@ final class AppUpdateService: ObservableObject {
             return UpdateInfo(version: version,
                               build: build,
                               url: object["url"] as? String,
-                              note: object["note"] as? String)
+                              note: object["note"] as? String,
+                              sidestoreUrl: object["sidestoreUrl"] as? String)
         }
         guard let apps = object["apps"] as? [[String: Any]], !apps.isEmpty else { return nil }
         let myID = Bundle.main.bundleIdentifier ?? ""
@@ -473,15 +492,19 @@ final class AppUpdateService: ObservableObject {
         let ipaURLString = proxiedDownloadURL(rawURL)
         guard let ipa = URL(string: ipaURLString) else { return }
         let encoded = ipaURLString.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ipaURLString
-        var channels: [(title: String, url: URL, kind: InstallKind)] = []
+        // SideStore 远程安装会把 URL 文件名（去扩展名）当作期望的 bundleIdentifier 校验，
+        // 因此给它的是同内容、文件名为 <bundleID>.ipa 的地址。
+        let sideStoreIPA = sideStoreDownloadURL(base: rawURL, proxied: ipaURLString)
+        let sideStoreEncoded = sideStoreIPA.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? sideStoreIPA
+        var channels: [(title: String, url: URL, kind: InstallKind, ipa: String)] = []
         if let url = URL(string: "livecontainer://install?url=" + encoded), UIApplication.shared.canOpenURL(url) {
-            channels.append(("LiveContainer", url, .direct))
+            channels.append(("LiveContainer", url, .direct, ipaURLString))
         }
-        if let url = URL(string: "sidestore://install?url=" + encoded), UIApplication.shared.canOpenURL(url) {
-            channels.append(("SideStore", url, .sideStore))
+        if let url = URL(string: "sidestore://install?url=" + sideStoreEncoded), UIApplication.shared.canOpenURL(url) {
+            channels.append(("SideStore", url, .sideStore, sideStoreIPA))
         }
         if let url = URL(string: "altstore://install?url=" + encoded), UIApplication.shared.canOpenURL(url) {
-            channels.append(("AltStore", url, .direct))
+            channels.append(("AltStore", url, .direct, ipaURLString))
         }
         guard !channels.isEmpty else {
             UIApplication.shared.open(ipa)
@@ -495,17 +518,17 @@ final class AppUpdateService: ObservableObject {
     }
 
     @MainActor
-    private func performInstall(channel: (title: String, url: URL, kind: InstallKind), ipaURLString: String) {
+    private func performInstall(channel: (title: String, url: URL, kind: InstallKind, ipa: String), ipaURLString: String) {
         switch channel.kind {
         case .direct:
             UIApplication.shared.open(channel.url)
         case .sideStore:
-            Task { await runSideStoreUpdate(ipaURLString: ipaURLString, installURL: channel.url) }
+            Task { await runSideStoreUpdate(ipaURLString: channel.ipa, installURL: channel.url) }
         }
     }
 
     @MainActor
-    private func presentInstallerChooser(channels: [(title: String, url: URL, kind: InstallKind)], ipaURLString: String) {
+    private func presentInstallerChooser(channels: [(title: String, url: URL, kind: InstallKind, ipa: String)], ipaURLString: String) {
         guard let top = Self.topViewController() else {
             performInstall(channel: channels[0], ipaURLString: ipaURLString)
             return
