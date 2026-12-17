@@ -91,77 +91,130 @@ enum WeChatJSBridge {
       try {
         if (window.__gtgoTopFix) { return; }
         window.__gtgoTopFix = true;
+        var applyRoot = function (root, inset, route) {
+          var rr0 = root.getBoundingClientRect();
+          if (rr0.height < 80 || rr0.width < 80) { return; }
+          var cs0 = getComputedStyle(root);
+          if (cs0.display === 'none' || cs0.visibility === 'hidden' || parseFloat(cs0.opacity) === 0) { return; }
+          var key = route + "|" + Math.round(rr0.left) + "," + Math.round(rr0.width);
+          if (root.getAttribute('data-gtgo-toproute') !== key) {
+            root.setAttribute('data-gtgo-toproute', key);
+            root.removeAttribute('data-gtgo-topbase');
+          }
+          var base = parseFloat(root.getAttribute('data-gtgo-topbase') || '');
+          if (!isFinite(base)) {
+            var minTop = Infinity;
+            var visibleRect = function (el) {
+              var cs = getComputedStyle(el);
+              if (cs.display === 'none' || cs.visibility === 'hidden') { return null; }
+              if (parseFloat(cs.opacity) === 0) { return null; }
+              if (cs.position === 'absolute' || cs.position === 'fixed') { return null; }
+              var r = el.getBoundingClientRect();
+              if (r.height <= 6 || r.width <= 10) { return null; }
+              if (r.top < 0 || r.top > 400) { return null; }
+              return r;
+            };
+            var picked = root.querySelectorAll('input, [class*="search"], [contenteditable]');
+            for (var i = 0; i < picked.length && i < 30; i++) {
+              var r = visibleRect(picked[i]);
+              if (r) { minTop = Math.min(minTop, r.top); }
+            }
+            if (!isFinite(minTop)) {
+              var nodes = root.querySelectorAll('*');
+              var hasOwnText = function (node) {
+                for (var n = 0; n < node.childNodes.length; n++) {
+                  var child = node.childNodes[n];
+                  if (child.nodeType === 3 && (child.textContent || '').trim().length) { return true; }
+                }
+                return false;
+              };
+              for (var j = 0; j < nodes.length && j < 400; j++) {
+                var el = nodes[j];
+                if (!hasOwnText(el)) { continue; }
+                var rr = visibleRect(el);
+                if (rr) { minTop = Math.min(minTop, rr.top); }
+              }
+            }
+            if (!isFinite(minTop)) { minTop = root.getBoundingClientRect().top; }
+            if (!isFinite(minTop)) { minTop = 0; }
+            base = minTop;
+            root.setAttribute('data-gtgo-topbase', String(base));
+          }
+          var needed = Math.max(0, Math.round(inset - base));
+          if (needed === 0) {
+            root.style.removeProperty('padding-top');
+          } else {
+            root.style.setProperty('padding-top', needed + 'px', 'important');
+          }
+        };
         var apply = function () {
           var inset = Number(window.__gtgoTopInset) || 0;
           if (inset <= 0) { return; }
-          var root = document.querySelector('.plugin-scroll-content') || document.querySelector('.el-main');
-          if (root) {
-            // SPA 内部路由切换后页面结构改变，需要按新路由重新测量顶部基准
-            var route = location.href;
-            if (root.getAttribute('data-gtgo-toproute') !== route) {
-              root.setAttribute('data-gtgo-toproute', route);
-              root.removeAttribute('data-gtgo-topbase');
+          var route = location.href;
+          // SPA 会保留多个页面容器，必须对每个可见滚动根分别适配，不能只取第一个
+          var roots = document.querySelectorAll('.plugin-scroll-content, .el-main');
+          for (var r = 0; r < roots.length; r++) {
+            applyRoot(roots[r], inset, route);
+          }
+          // 兜底：顶部内容不在滚动根内（SPA teleport 面板等）时，给其顶层容器补顶部留白
+          var tlNodes = window.__gtgoTopLevelNodes || [];
+          var tlRoute = window.__gtgoTopLevelRoute || "";
+          if (tlRoute !== route) {
+            for (var q = 0; q < tlNodes.length; q++) {
+              tlNodes[q].style.removeProperty('padding-top');
+              tlNodes[q].removeAttribute('data-gtgo-tlbase');
             }
-            var base = parseFloat(root.getAttribute('data-gtgo-topbase') || '');
-            if (!isFinite(base)) {
-              var minTop = Infinity;
-              var visibleRect = function (el) {
-                var cs = getComputedStyle(el);
-                if (cs.display === 'none' || cs.visibility === 'hidden') { return null; }
-                if (parseFloat(cs.opacity) === 0) { return null; }
-                if (cs.position === 'absolute' || cs.position === 'fixed') { return null; }
-                var r = el.getBoundingClientRect();
-                if (r.height <= 6 || r.width <= 10) { return null; }
-                if (r.top < 0 || r.top > 400) { return null; }
-                return r;
-              };
-              var picked = root.querySelectorAll('input, [class*="search"], [contenteditable]');
-              for (var i = 0; i < picked.length && i < 30; i++) {
-                var r = visibleRect(picked[i]);
-                if (r) { minTop = Math.min(minTop, r.top); }
+            tlNodes = [];
+            window.__gtgoTopLevelNodes = tlNodes;
+            window.__gtgoTopLevelRoute = route;
+          }
+          var minTopAll = Infinity;
+          var topEl = null;
+          var allEls = document.querySelectorAll('input,textarea,[contenteditable],span,p,div,button,a,li,h1,h2,strong');
+          for (var g = 0; g < allEls.length && g < 2500; g++) {
+            var ge = allEls[g];
+            var gcs = getComputedStyle(ge);
+            if (gcs.position === 'absolute' || gcs.position === 'fixed') { continue; }
+            if (gcs.display === 'none' || gcs.visibility === 'hidden' || parseFloat(gcs.opacity) === 0) { continue; }
+            var gIsInput = (ge.tagName === 'INPUT' || ge.tagName === 'TEXTAREA' || ge.getAttribute('contenteditable') === 'true');
+            var gOwn = false;
+            if (!gIsInput) {
+              for (var gn = 0; gn < ge.childNodes.length; gn++) {
+                var gc = ge.childNodes[gn];
+                if (gc.nodeType === 3 && (gc.textContent || '').trim().length) { gOwn = true; break; }
               }
-              if (!isFinite(minTop)) {
-                // 优先找「自身直接文本」的元素（日历的星期行、页头标题等常是容器内的直接文本）
-                var nodes = root.querySelectorAll('*');
-                var hasOwnText = function (node) {
-                  for (var n = 0; n < node.childNodes.length; n++) {
-                    var child = node.childNodes[n];
-                    if (child.nodeType === 3 && (child.textContent || '').trim().length) { return true; }
-                  }
-                  return false;
-                };
-                for (var j = 0; j < nodes.length && j < 400; j++) {
-                  var el = nodes[j];
-                  if (!hasOwnText(el)) { continue; }
-                  var rr = visibleRect(el);
-                  if (rr) { minTop = Math.min(minTop, rr.top); }
-                }
-                if (!isFinite(minTop)) {
-                  var leaves = root.querySelectorAll('*');
-                  for (var j2 = 0; j2 < leaves.length && j2 < 240; j2++) {
-                    var leaf = leaves[j2];
-                    if (leaf.children.length) { continue; }
-                    var text = (leaf.textContent || '').trim();
-                    if (!text.length) { continue; }
-                    var lr = visibleRect(leaf);
-                    if (lr) { minTop = Math.min(minTop, lr.top); }
-                  }
-                }
-              }
-              if (!isFinite(minTop)) { minTop = 0; }
-              base = minTop;
-              root.setAttribute('data-gtgo-topbase', String(base));
             }
-            var needed = Math.max(0, Math.round(inset - base));
-            if (needed === 0) {
-              root.style.removeProperty('padding-top');
-            } else {
-              root.style.setProperty('padding-top', needed + 'px', 'important');
+            if (!gIsInput && !gOwn) { continue; }
+            var gr = ge.getBoundingClientRect();
+            if (gr.height < 8 || gr.width < 20 || gr.top < -2 || gr.top > 250) { continue; }
+            if (gr.top < minTopAll) { minTopAll = gr.top; topEl = ge; }
+          }
+          if (topEl && minTopAll < inset - 1) {
+            var node = topEl;
+            while (node.parentElement && node.parentElement !== document.body
+                   && node.parentElement !== document.documentElement
+                   && node.parentElement.id !== 'app') {
+              node = node.parentElement;
+            }
+            if (node && node !== document.body && node.id !== 'app') {
+              var nodeKey = route + "|" + Math.round(minTopAll);
+              if (node.getAttribute('data-gtgo-tlroute') !== nodeKey) {
+                node.style.removeProperty('padding-top');
+                node.setAttribute('data-gtgo-tlroute', nodeKey);
+                node.setAttribute('data-gtgo-tlbase', String(minTopAll));
+                if (tlNodes.indexOf(node) < 0) { tlNodes.push(node); }
+              }
+              var tlBase = parseFloat(node.getAttribute('data-gtgo-tlbase') || '');
+              if (!isFinite(tlBase)) { tlBase = minTopAll; }
+              var tlNeeded = Math.max(0, Math.round(inset - tlBase));
+              if (tlNeeded > 0) {
+                node.style.setProperty('padding-top', tlNeeded + 'px', 'important');
+              }
             }
           }
           // 顶部固定/吸顶栏（搜索框、日历头）同样需要避开状态栏
           var bars = document.querySelectorAll('div,header,nav,section');
-          for (var k = 0; k < bars.length && k < 1200; k++) {
+          for (var k = 0; k < bars.length && k < 1500; k++) {
             var bar = bars[k];
             var cs2 = getComputedStyle(bar);
             if (cs2.position !== 'fixed' && cs2.position !== 'sticky') { continue; }
