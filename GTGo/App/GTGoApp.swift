@@ -8,6 +8,20 @@ struct GTGoApp: App {
     @StateObject private var model = AppModel()
     @StateObject private var router = AppRouter.shared
 
+    init() {
+        // iOS 26 悬浮 TabBar 会在底部安全区绘制一层背景/材质，覆盖网页内容。
+        // 统一改成透明背景，让页面（尤其是人资 WebView）一直透到屏幕底边。
+        let appearance = UITabBarAppearance()
+        appearance.configureWithTransparentBackground()
+        appearance.backgroundEffect = nil
+        appearance.backgroundColor = .clear
+        appearance.backgroundImage = UIImage()
+        appearance.shadowColor = .clear
+        UITabBar.appearance().standardAppearance = appearance
+        UITabBar.appearance().scrollEdgeAppearance = appearance
+        UITabBar.appearance().isTranslucent = true
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
@@ -51,6 +65,7 @@ struct RootView: View {
             .tabItem { Label("设置", systemImage: "gearshape") }
             .tag(TabFeatureFlags.settingsTabTag)
         }
+        .toolbarBackground(.hidden, for: .tabBar)
         .id(router.relaunchToken)
         .onChange(of: router.relaunchToken) { _, _ in
             selectedTab = TabFeatureFlags.firstEnabledTag

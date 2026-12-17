@@ -1,7 +1,7 @@
 {
-  "version": "4.7.2-beta.120",
-  "build": 120,
-  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.2-beta.120/com.ddh.GTGo.ipa",
-  "sidestoreUrl": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.2-beta.120/com.ddh.GTGo.ipa",
-  "note": "修复 SideStore URL 安装报「bundle ID does not match the one specified by the source」：SideStore 会把下载链接文件名当作 bundleIdentifier，现改用 com.ddh.GTGo.ipa 文件名的同内容安装包（标准名安装包仍保留）；安装与下载链接继续走反代"
+  "version": "4.7.3-beta.121",
+  "build": 121,
+  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.3-beta.121/com.ddh.GTGo.ipa",
+  "sidestoreUrl": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.3-beta.121/com.ddh.GTGo.ipa",
+  "note": "人资页全面适配：TabBar 底部背景透明化，消除屏幕最底部固定白条；页内所有固定贴底元素（首页/我的底栏、页面底部操作按钮）统一上抬到 App 标签栏上方；顶部固定/吸顶栏（搜索框、日历头等）自动避开状态栏；SPA 路由切换后重新测量顶部基准，修复部分页面顶部被状态栏遮挡"
 }
