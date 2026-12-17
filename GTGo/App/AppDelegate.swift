@@ -94,14 +94,26 @@ final class GTSceneDelegate: UIResponder, UIWindowSceneDelegate {
         completionHandler(AppDelegate.handle(shortcutItem))
     }
 
-    /// 冷启动快捷项也可能经场景连接选项下发（与 launchOptions 去重由 QuickLaunch 门控）。
+    /// 冷启动快捷项与冷启动 URL 都经场景连接选项下发（与 launchOptions 去重由 QuickLaunch 门控）。
     func scene(_ scene: UIScene,
                willConnectTo session: UISceneSession,
                options connectionOptions: UIScene.ConnectionOptions) {
-        if let item = connectionOptions.shortcutItem,
-           ShortcutAction.allCases.first(where: { $0.shortcutType == item.type }) == .quickAttendance {
-            QuickLaunch.shared.begin()
+        if let item = connectionOptions.shortcutItem {
+            _ = AppDelegate.handle(item)
         }
+        for context in connectionOptions.urlContexts {
+            let url = context.url
+            Task { @MainActor in
+                AppRouter.shared.handleExternalURL(url)
+            }
+        }
+#if DEBUG
+        // 模拟器自测：用环境变量模拟冷启动快捷项，走与真实连接选项完全相同的处理入口
+        if let raw = ProcessInfo.processInfo.environment["GT_DEMO_SHORTCUT"], !raw.isEmpty {
+            let item = UIApplicationShortcutItem(type: "com.ddh.GTGo.action.\(raw)", localizedTitle: raw)
+            _ = AppDelegate.handle(item)
+        }
+#endif
     }
 
     /// 自定义场景代理后补充 URL 转发；与 SwiftUI onOpenURL 在路由层去重。

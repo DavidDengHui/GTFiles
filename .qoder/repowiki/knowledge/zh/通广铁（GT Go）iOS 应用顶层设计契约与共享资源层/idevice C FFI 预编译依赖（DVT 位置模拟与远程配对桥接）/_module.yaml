@@ -5,9 +5,10 @@ scope:
     - Vendor/idevice/
 source_files: []
 depends_on: []
-related_to:
-    - path: build
-      reason: project.pbxproj 将 HEADER/LIBRARY/SWIFT_INCLUDE_PATHS 指向 Vendor/idevice 并以 -lidevice_ffi 链接该静态库及模块映射。
+related_to: []
+similar_to:
+    - path: sandbox
+      reason: 两者都以头文件+模块映射把原生 ABI 桥接给 Swift（Hotdog.h/GTGo 桥接头 vs idevice.h/module.modulemap），但分别服务沙箱逃逸与 DVT 定位/配对。
 kk_module_id: 7b181650-2dce-4db5-9e98-377eabed2fdc
 kk_ordinal: 8
 kk_cards:

@@ -5,9 +5,7 @@ scope:
     - GTGo/Features/Attendance/
 source_files: []
 depends_on: []
-related_to:
-    - path: build
-      reason: Info.plist 的 LSApplicationQueriesSchemes(com.weaver.emobile10/emobile10/shortcuts) 是 EmobileDeepLinks.openSaved() 做 canOpenURL 校验的前提，人资页打卡按钮依赖该跳转。
+related_to: []
 kk_module_id: 88ce22ad-ae28-4fc1-8038-8c5d6b200a84
 kk_ordinal: 2
 kk_cards:

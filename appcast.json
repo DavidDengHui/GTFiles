@@ -1,6 +1,6 @@
 {
-  "version": "4.6.0-beta.116",
-  "build": 116,
-  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.6.0-beta.116/GTGo-beta-4.6.0-116.ipa",
-  "note": "快捷指令位置参数增强：「自助外勤」与「位置模拟」都支持在快捷指令里填写经纬度或地点名称（地点名称取地图搜索第一个结果），经纬度与地点名称一次只能设置一组；经纬度需成组填写，冲突/未找到时回退位置 Tab 弹窗提示；不依赖文件访问解析，不影响最新文件类快捷动作的响应速度"
+  "version": "4.6.1-beta.117",
+  "build": 117,
+  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.6.1-beta.117/GTGo-beta-4.6.1-117.ipa",
+  "note": "修复冷启动快捷项与冷启动 URL 不生效（GTSceneDelegate 处理 connectionOptions.shortcutItem / urlContexts，最新文件、快捷人资、自助外勤均可冷启动直接执行）；修复自助外勤经 LocalDevVPN 回调后模拟成功不跳转广铁通（成功时若 App 非活跃则落盘待跳标记，回到前台自动补发）；蜂窝手动模式模拟完成后先提示开回蜂窝数据，检测到数据恢复后再跳转广铁通"
 }

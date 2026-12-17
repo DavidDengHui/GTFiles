@@ -156,13 +156,29 @@ final class BlinkModel: ObservableObject {
 
     static let fieldworkPlaceKey = "fakeLocation.fieldworkPlaceId"
     static let fieldworkPendingKey = "fakeLocation.fieldworkPendingJump"
+    static let fieldworkArmedKey = "fakeLocation.fieldworkJumpArmed"
 
     /// 自助外勤成功后的统一收尾：无论模拟耗时多久、由哪条异步链路完成，
     /// 只要标记还在，模拟成功时都会记住跳转广铁通控制台。
+    /// 若成功时 App 不在前台（例如刚经 LocalDevVPN 回调仍在切换），
+    /// 先落盘 armed 标记，回到前台后再补跳。
     private func completeFieldworkIfNeeded() {
         let defaults = UserDefaults.standard
         guard defaults.bool(forKey: Self.fieldworkPendingKey) else { return }
         defaults.set(false, forKey: Self.fieldworkPendingKey)
+        if UIApplication.shared.applicationState == .active {
+            _ = EmobileDeepLinks.openSaved()
+        } else {
+            defaults.set(true, forKey: Self.fieldworkArmedKey)
+        }
+    }
+
+    /// 回到前台时补发自助外勤跳转（模拟成功但当时处于后台/切换中）。
+    func consumeDeferredFieldworkJumpIfNeeded() {
+        let defaults = UserDefaults.standard
+        guard defaults.bool(forKey: Self.fieldworkArmedKey) else { return }
+        guard UIApplication.shared.applicationState == .active else { return }
+        defaults.set(false, forKey: Self.fieldworkArmedKey)
         _ = EmobileDeepLinks.openSaved()
     }
 
@@ -229,6 +245,9 @@ final class BlinkModel: ObservableObject {
     /// 都不传时使用设置中预选的收藏地址；模拟成功后深链跳转广铁通控制台。
     @discardableResult
     func performSelfFieldwork(latitude: Double? = nil, longitude: Double? = nil, placeName: String? = nil) async -> Bool {
+#if DEBUG
+        NSLog("[GT_PENDING] performSelfFieldwork place=%@ lat=%@ lng=%@", placeName ?? "-", String(describing: latitude), String(describing: longitude))
+#endif
         let coordSet = latitude != nil || longitude != nil
         let hasPlace = !(placeName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "").isEmpty
         let target: (coordinate: Coordinate, name: String)?
@@ -667,6 +686,18 @@ final class BlinkModel: ObservableObject {
             }
             startKeepalive()
             UINotificationFeedbackGenerator().notificationOccurred(.success)
+            // 蜂窝手动模式：下发时蜂窝数据处于关闭状态；自助外勤需先引导用户开回蜂窝，
+            // 检测到数据恢复后再跳转广铁通（否则跳转后无网络）。
+            let defaults = UserDefaults.standard
+            if defaults.bool(forKey: Self.fieldworkPendingKey), cellularFlow, cellularManual {
+                activityText = "请开回蜂窝数据，开启后自动跳转广铁通…"
+                let restored = await switchCellularData(off: false)
+                activityText = nil
+                if !restored {
+                    errorMessage = "位置已下发，但未检测到蜂窝数据开启；开启蜂窝数据后将自动跳转广铁通。"
+                    return true
+                }
+            }
             completeFieldworkIfNeeded()
             return true
         } catch {

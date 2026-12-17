@@ -122,6 +122,7 @@ struct RootView: View {
             if phase == .active {
                 ShortcutMenuStore.apply()
                 AppUpdateService.shared.handleForegroundAfterInstallIfNeeded()
+                blinkModel.consumeDeferredFieldworkJumpIfNeeded()
                 consumePending()
             }
         }
@@ -177,6 +178,9 @@ struct RootView: View {
     private func switchToTab(_ tab: AppTab) {
         if tab.isEnabled() {
             selectedTab = tab.tag
+#if DEBUG
+            NSLog("[GT_PENDING] switchToTab %d", tab.tag)
+#endif
         }
     }
 
@@ -234,6 +238,9 @@ struct RootView: View {
             }
         }
         router.pending = nil
+#if DEBUG
+        NSLog("[GT_PENDING] consume %@", String(describing: pending))
+#endif
         switch pending {
         case .latestChat:
             switchToTab(.files); router.path = []; model.shareLatestChat()

@@ -8,9 +8,7 @@ source_files: []
 depends_on: []
 related_to:
     - path: location_features
-      reason: StartLocationSimulationIntent 以 AppRouter.shared.enqueue(.simulateLocation) 入队，GTGoApp.consumePending 取出后调用 blinkModel.select 与 apply() 完成传送。
-    - path: file_features/home_search_favorites
-      reason: SearchFilesIntent 入队 .searchQuery，GTGoApp 将其写入 router.pendingSearchQuery 并跳转 .search，SearchView 在 onAppear 消费该关键词。
+      reason: SelfFieldworkIntent/StartLocationSimulationIntent 入队 .selfFieldwork/.simulateLocation，消费后调用 BlinkModel.performSelfFieldwork/performLocationSimulation。
 kk_module_id: 14f19322-b7e9-4545-a831-82c9c7ff929c
 kk_ordinal: 5
 kk_cards:

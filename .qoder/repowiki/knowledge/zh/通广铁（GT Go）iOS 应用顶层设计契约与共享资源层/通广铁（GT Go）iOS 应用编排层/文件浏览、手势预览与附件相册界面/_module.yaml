@@ -9,11 +9,11 @@ source_files: []
 depends_on: []
 related_to:
     - path: data_services
-      reason: BrowserView 以 @StateObject private var stats = DirectoryStatsStore() 懒加载目录统计并订阅其 @Published 缓存。
+      reason: BrowserView 以 @StateObject DirectoryStatsStore 统计目录大小，用于浏览列表与 ZIP 解压展示。
     - path: file_features/access_storage_settings
-      reason: StorageOverviewView 通过 router.path.append(.browser(url)) 跳转到 BrowserView，FileSettingsView 直接嵌入 AccessStatusSections 共享访问状态 UI。
+      reason: StorageOverviewView 通过 router.path.append(.browser(url)) 进入 BrowserView 查看具体存储分类目录。
     - path: file_features/home_search_favorites
-      reason: HomeView 以 router.path.append(.attachments/.imageGallery/.search/.favorites) 打开浏览/附件视图，SearchView/FavoritesView 又以 .browser(url) 跳回 BrowserView。
+      reason: SearchView、HomeView、FavoritesView 均通过 router.path.append(.browser(url)) 跳转到 BrowserView 浏览选中条目。
 kk_module_id: 1f8441c0-21c5-4f51-b965-b7dea38d908b
 kk_cards:
     architecture_design:
