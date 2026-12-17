@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct SettingsDashboardView: View {
     @EnvironmentObject private var model: AppModel
@@ -180,6 +181,12 @@ struct SettingsDashboardView: View {
             Button("立即更新") {
                 if let url = updater.latestUpdate?.url, !url.isEmpty {
                     updater.install(ipaURLString: url)
+                }
+                updater.reset()
+            }
+            Button("下载安装包") {
+                if let url = updater.latestUpdate?.url, let u = URL(string: url), !url.isEmpty {
+                    UIApplication.shared.open(u)
                 }
                 updater.reset()
             }

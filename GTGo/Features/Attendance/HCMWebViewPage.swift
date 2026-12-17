@@ -20,10 +20,10 @@ struct HCMWebViewPage: View {
     @State private var quickPill = false
     @State private var quickPillTask: Task<Void, Never>?
 
-    /// 松手执行刷新的下拉距离。
-    static let refreshPullThreshold: CGFloat = 170
-    /// 松手后出现「快捷人资」按钮的最小下拉距离。
-    static let pullShowThreshold: CGFloat = 28
+    /// 松手执行刷新的下拉距离：至少三分之一屏幕高度。
+    static var refreshPullThreshold: CGFloat { max(200, UIScreen.main.bounds.height / 3) }
+    /// 松手后出现「快捷人资」按钮的最小下拉距离（只要下拉过就显现）。
+    static let pullShowThreshold: CGFloat = 4
     /// 胶囊跟随手指的最大位移。
     static let pullFollowMax: CGFloat = 140
 
@@ -177,17 +177,13 @@ struct HCMWebViewPage: View {
         if isEnd {
             // 只有到达最高点后立即松手才刷新；任何回拉（松手点低于最高点 >4pt）都取消。
             let retreated = peakValue - distance > 4
-            if !retreated, distance >= Self.refreshPullThreshold {
-                dismissQuickPill()
-                pullDistance = 0
-                pullPeak = 0
-                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                NotificationCenter.default.post(name: .hcmWebReload, object: nil)
-            } else if !retreated, distance >= Self.pullShowThreshold {
-                pullDistance = 0
-                pullPeak = 0
+            let refresh = !retreated && distance >= Self.refreshPullThreshold
+            let anyPull = peakValue > Self.pullShowThreshold
+            pullDistance = 0
+            pullPeak = 0
+            if anyPull {
+                // 只要下拉过，「快捷人资」胶囊就钉住几秒供点击
                 quickPill = true
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 quickPillTask?.cancel()
                 quickPillTask = Task {
                     try? await Task.sleep(nanoseconds: 4_000_000_000)
@@ -195,9 +191,13 @@ struct HCMWebViewPage: View {
                     await MainActor.run { quickPill = false }
                 }
             } else {
-                pullDistance = 0
-                pullPeak = 0
                 dismissQuickPill()
+            }
+            if refresh {
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                NotificationCenter.default.post(name: .hcmWebReload, object: nil)
+            } else if anyPull {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
             }
         } else {
             if quickPill { dismissQuickPill() }

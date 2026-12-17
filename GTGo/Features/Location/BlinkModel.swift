@@ -154,6 +154,16 @@ final class BlinkModel: ObservableObject {
     }
 
     static let fieldworkPlaceKey = "fakeLocation.fieldworkPlaceId"
+    static let fieldworkPendingKey = "fakeLocation.fieldworkPendingJump"
+
+    /// 自助外勤成功后的统一收尾：无论模拟耗时多久、由哪条异步链路完成，
+    /// 只要标记还在，模拟成功时都会记住跳转广铁通控制台。
+    private func completeFieldworkIfNeeded() {
+        let defaults = UserDefaults.standard
+        guard defaults.bool(forKey: Self.fieldworkPendingKey) else { return }
+        defaults.set(false, forKey: Self.fieldworkPendingKey)
+        _ = EmobileDeepLinks.openSaved()
+    }
 
     /// 设置中预选的「自助外勤」地址（来自收藏地点）。
     var fieldworkPlace: Place? {
@@ -172,12 +182,9 @@ final class BlinkModel: ObservableObject {
             errorMessage = "位置模拟正在进行中，请稍后再试。"
             return false
         }
+        UserDefaults.standard.set(true, forKey: Self.fieldworkPendingKey)
         select(place.coordinate, name: place.name)
-        let ok = await apply(target: place.coordinate, name: place.name)
-        if ok {
-            _ = EmobileDeepLinks.openSaved()
-        }
-        return ok
+        return await apply(target: place.coordinate, name: place.name)
     }
 
     func restore() {
@@ -582,6 +589,7 @@ final class BlinkModel: ObservableObject {
             }
             startKeepalive()
             UINotificationFeedbackGenerator().notificationOccurred(.success)
+            completeFieldworkIfNeeded()
             return true
         } catch {
             lastDiagnostic = await LocationEngine.lastFailureDetails()

@@ -103,7 +103,7 @@ struct RootView: View {
             #endif
         }
         .onChange(of: router.pending) { _ in
-            if model.isResolved { consumePending() }
+            consumePending()
         }
         .onChange(of: model.isResolved) { _ in
             promptAccessIfNeeded()
@@ -122,7 +122,7 @@ struct RootView: View {
             if phase == .active {
                 ShortcutMenuStore.apply()
                 AppUpdateService.shared.handleForegroundAfterInstallIfNeeded()
-                if model.isResolved { consumePending() }
+                consumePending()
             }
         }
         .onOpenURL { url in
@@ -223,7 +223,16 @@ struct RootView: View {
     }
 
     private func consumePending() {
-        guard model.isResolved, let pending = router.pending else { return }
+        guard let pending = router.pending else { return }
+        // 位置类动作不依赖文件访问：冷启动时即使沙箱访问尚未解析也立即执行
+        if !model.isResolved {
+            switch pending {
+            case .selfFieldwork, .simulateLocation:
+                break
+            default:
+                return
+            }
+        }
         router.pending = nil
         switch pending {
         case .latestChat:

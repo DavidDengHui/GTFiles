@@ -360,28 +360,68 @@ final class AppUpdateService: ObservableObject {
 
     static let sideStorePendingKey = "update.sideStorePending"
 
-    /// 按运行环境自动调用侧载工具完成安装：
-    /// - LiveContainer：直接调起安装；
-    /// - SideStore：走「互联网到 Apple ID 服务 + 回环链路」双检查的全自动流程；
-    /// - AltStore：直接调起；
-    /// - 均不可用：打开 IPA 下载链接。
+    private enum InstallKind { case direct, sideStore }
+
+    /// 按运行环境识别侧载工具并安装：只发现一个时直接使用；
+    /// 发现多个时弹窗让用户选择用哪个安装；均不可用时打开 IPA 下载链接。
     @MainActor
     func install(ipaURLString: String) {
         guard let ipa = URL(string: ipaURLString) else { return }
         let encoded = ipaURLString.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ipaURLString
+        var channels: [(title: String, url: URL, kind: InstallKind)] = []
         if let url = URL(string: "livecontainer://install?url=" + encoded), UIApplication.shared.canOpenURL(url) {
-            UIApplication.shared.open(url)
-            return
+            channels.append(("LiveContainer", url, .direct))
         }
-        if let sideStore = URL(string: "sidestore://install?url=" + encoded), UIApplication.shared.canOpenURL(sideStore) {
-            Task { await runSideStoreUpdate(ipaURLString: ipaURLString, installURL: sideStore) }
-            return
+        if let url = URL(string: "sidestore://install?url=" + encoded), UIApplication.shared.canOpenURL(url) {
+            channels.append(("SideStore", url, .sideStore))
         }
         if let url = URL(string: "altstore://install?url=" + encoded), UIApplication.shared.canOpenURL(url) {
-            UIApplication.shared.open(url)
+            channels.append(("AltStore", url, .direct))
+        }
+        guard !channels.isEmpty else {
+            UIApplication.shared.open(ipa)
             return
         }
-        UIApplication.shared.open(ipa)
+        if channels.count == 1 {
+            performInstall(channel: channels[0], ipaURLString: ipaURLString)
+            return
+        }
+        presentInstallerChooser(channels: channels, ipaURLString: ipaURLString)
+    }
+
+    @MainActor
+    private func performInstall(channel: (title: String, url: URL, kind: InstallKind), ipaURLString: String) {
+        switch channel.kind {
+        case .direct:
+            UIApplication.shared.open(channel.url)
+        case .sideStore:
+            Task { await runSideStoreUpdate(ipaURLString: ipaURLString, installURL: channel.url) }
+        }
+    }
+
+    @MainActor
+    private func presentInstallerChooser(channels: [(title: String, url: URL, kind: InstallKind)], ipaURLString: String) {
+        guard let top = Self.topViewController() else {
+            performInstall(channel: channels[0], ipaURLString: ipaURLString)
+            return
+        }
+        let alert = UIAlertController(title: "选择安装方式",
+                                      message: "检测到 \(channels.count) 个侧载工具，请选择用哪个安装新版本",
+                                      preferredStyle: .actionSheet)
+        for channel in channels {
+            alert.addAction(UIAlertAction(title: "使用 \(channel.title) 安装", style: .default) { _ in
+                Task { @MainActor in self.performInstall(channel: channel, ipaURLString: ipaURLString) }
+            })
+        }
+        alert.addAction(UIAlertAction(title: "下载安装包", style: .default) { _ in
+            if let url = URL(string: ipaURLString) { UIApplication.shared.open(url) }
+        })
+        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
+        if let pop = alert.popoverPresentationController {
+            pop.sourceView = top.view
+            pop.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.maxY, width: 0, height: 0)
+        }
+        top.present(alert, animated: true)
     }
 
     /// SideStore 全自动安装：先确认公网可达 Apple ID 服务，再确认自签回环链路；
