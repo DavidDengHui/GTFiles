@@ -207,7 +207,7 @@ struct RootView: View {
             blinkModel.handleOpenURL(url)
         case "selffieldwork":
             switchToTab(.location)
-            router.enqueue(.selfFieldwork)
+            router.enqueue(.selfFieldwork(latitude: nil, longitude: nil, placeName: nil))
         default:
             break
         }
@@ -252,19 +252,17 @@ struct RootView: View {
             switchToTab(.files)
             router.pendingSearchQuery = query
             router.path = [.search]
-        case .selfFieldwork:
+        case .selfFieldwork(let latitude, let longitude, let placeName):
             switchToTab(.location)
             Task {
-                let ok = await blinkModel.performSelfFieldwork()
+                let ok = await blinkModel.performSelfFieldwork(latitude: latitude, longitude: longitude, placeName: placeName)
                 if !ok { switchToTab(.location) }
             }
-        case .simulateLocation(let latitude, let longitude, let name):
+        case .simulateLocation(let latitude, let longitude, let name, let placeName):
             switchToTab(.location)
-            let coordinate = Coordinate(latitude: latitude, longitude: longitude)
-            guard coordinate.isValid else { return }
-            blinkModel.select(coordinate, name: name)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                blinkModel.apply()
+            Task {
+                let ok = await blinkModel.performLocationSimulation(latitude: latitude, longitude: longitude, name: name, placeName: placeName)
+                if !ok { switchToTab(.location) }
             }
         }
     }

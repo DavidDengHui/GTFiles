@@ -88,39 +88,60 @@ struct SearchFilesIntent: AppIntent {
 
 struct SelfFieldworkIntent: AppIntent {
     static var title: LocalizedStringResource = "自助外勤"
-    static var description = IntentDescription("用设置中预选的地址开始模拟位置，成功后深链跳转广铁通控制台。")
+    static var description = IntentDescription("用预选地址、经纬度或地点名称开始模拟位置，成功后深链跳转广铁通控制台。经纬度与地点名称一次只能设置一组；地点名称取地图搜索的第一个结果。")
     static var openAppWhenRun: Bool = true
 
+    @Parameter(title: "纬度", description: "例如 23.1291；与经度成组填写")
+    var latitude: Double?
+
+    @Parameter(title: "经度", description: "例如 113.2644；与纬度成组填写")
+    var longitude: Double?
+
+    @Parameter(title: "地点名称", description: "取地图搜索的第一个结果；与经纬度只能二选一")
+    var placeName: String?
+
+    init() {}
+
+    init(latitude: Double? = nil, longitude: Double? = nil, placeName: String? = nil) {
+        self.latitude = latitude
+        self.longitude = longitude
+        self.placeName = placeName
+    }
+
     func perform() async throws -> some IntentResult {
-        await AppRouter.shared.enqueue(.selfFieldwork)
+        await AppRouter.shared.enqueue(.selfFieldwork(latitude: latitude, longitude: longitude, placeName: placeName))
         return .result()
     }
 }
 
 struct StartLocationSimulationIntent: AppIntent {
-    static var title: LocalizedStringResource = "位置模拟（经纬度）"
-    static var description = IntentDescription("传入经纬度，打开 App 并立即开始位置模拟。")
+    static var title: LocalizedStringResource = "位置模拟"
+    static var description = IntentDescription("传入经纬度或地点名称，打开 App 并立即开始位置模拟。经纬度与地点名称一次只能设置一组；地点名称取地图搜索的第一个结果。")
     static var openAppWhenRun: Bool = true
 
-    @Parameter(title: "纬度", description: "例如 23.1291")
-    var latitude: Double
+    @Parameter(title: "纬度", description: "例如 23.1291；与经度成组填写")
+    var latitude: Double?
 
-    @Parameter(title: "经度", description: "例如 113.2644")
-    var longitude: Double
+    @Parameter(title: "经度", description: "例如 113.2644；与纬度成组填写")
+    var longitude: Double?
 
-    @Parameter(title: "地点名称")
+    @Parameter(title: "显示名称", description: "可选，仅作为该坐标的备注名")
     var name: String?
+
+    @Parameter(title: "地点名称", description: "取地图搜索的第一个结果；与经纬度只能二选一")
+    var placeName: String?
 
     init() {}
 
-    init(latitude: Double, longitude: Double, name: String? = nil) {
+    init(latitude: Double? = nil, longitude: Double? = nil, name: String? = nil, placeName: String? = nil) {
         self.latitude = latitude
         self.longitude = longitude
         self.name = name
+        self.placeName = placeName
     }
 
     func perform() async throws -> some IntentResult {
-        await AppRouter.shared.enqueue(.simulateLocation(latitude: latitude, longitude: longitude, name: name))
+        await AppRouter.shared.enqueue(.simulateLocation(latitude: latitude, longitude: longitude, name: name, placeName: placeName))
         return .result()
     }
 }

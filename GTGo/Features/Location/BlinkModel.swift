@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import MapKit
 import UIKit
 
 enum TunnelState: Equatable {
@@ -171,20 +172,97 @@ final class BlinkModel: ObservableObject {
         return favorites.first { $0.id.uuidString == id }
     }
 
-    /// 自助外勤：用预选地址直接开始位置模拟，成功后深链跳转到广铁通控制台。
+    /// 解析定位输入：经纬度成组填写或地点名称（取地图搜索第一条），
+    /// 两者一次只能设置一组；都为空时使用兜底地址（自助外勤的预选地址）。
+    private func resolveLocationTarget(latitude: Double?, longitude: Double?, name: String?,
+                                       placeName: String?, fallback: Place?) async -> (coordinate: Coordinate, name: String)? {
+        let coordSet = latitude != nil || longitude != nil
+        let trimmedPlace = placeName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let hasPlace = !trimmedPlace.isEmpty
+        if coordSet && hasPlace {
+            errorMessage = "经纬度与地点名称一次只能设置一组，请只保留其中一组。"
+            return nil
+        }
+        if coordSet {
+            guard let lat = latitude, let lng = longitude else {
+                errorMessage = "经纬度需要同时填写纬度和经度。"
+                return nil
+            }
+            let coordinate = Coordinate(latitude: lat, longitude: lng)
+            guard coordinate.isValid else {
+                errorMessage = FakeLocationError.invalidCoordinate.localizedDescription
+                return nil
+            }
+            let trimmedName = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return (coordinate, trimmedName.isEmpty ? coordinate.label : trimmedName)
+        }
+        if hasPlace {
+            guard let found = await Self.searchFirstPlace(trimmedPlace) else {
+                errorMessage = "未找到地点：\(trimmedPlace)。请换个关键词，或改用经纬度。"
+                return nil
+            }
+            return found
+        }
+        if let fallback { return (fallback.coordinate, fallback.name) }
+        return nil
+    }
+
+    /// 地图搜索地点名称，取第一个结果（与位置页搜索一致）。
+    static func searchFirstPlace(_ query: String) async -> (coordinate: Coordinate, name: String)? {
+        let request = MKLocalSearch.Request()
+        request.naturalLanguageQuery = query
+        do {
+            let response = try await MKLocalSearch(request: request).start()
+            guard let item = response.mapItems.first else { return nil }
+            let coordinate = Coordinate(latitude: item.placemark.coordinate.latitude,
+                                        longitude: item.placemark.coordinate.longitude)
+            guard coordinate.isValid else { return nil }
+            let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            let title = item.name?.trimmingCharacters(in: .whitespacesAndNewlines)
+            return (coordinate, (title?.isEmpty ?? true) ? trimmed : title!)
+        } catch {
+            return nil
+        }
+    }
+
+    /// 自助外勤：可用快捷指令传入经纬度或地点名称（二选一），
+    /// 都不传时使用设置中预选的收藏地址；模拟成功后深链跳转广铁通控制台。
     @discardableResult
-    func performSelfFieldwork() async -> Bool {
-        guard let place = fieldworkPlace else {
-            errorMessage = "尚未预选「自助外勤」地址：请到 设置 → 位置设置 → 自助外勤 选择一个收藏地址。"
+    func performSelfFieldwork(latitude: Double? = nil, longitude: Double? = nil, placeName: String? = nil) async -> Bool {
+        let coordSet = latitude != nil || longitude != nil
+        let hasPlace = !(placeName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "").isEmpty
+        let target: (coordinate: Coordinate, name: String)?
+        if coordSet || hasPlace {
+            target = await resolveLocationTarget(latitude: latitude, longitude: longitude, name: nil, placeName: placeName, fallback: nil)
+        } else if let place = fieldworkPlace {
+            target = (place.coordinate, place.name)
+        } else {
+            errorMessage = "尚未预选「自助外勤」地址：请到 设置 → 位置设置 → 自助外勤 选择一个收藏地址，或在快捷指令里填写经纬度/地点名称。"
+            return false
+        }
+        guard let target else { return false }
+        guard !isBusy, !pairing.isBusy else {
+            errorMessage = "位置模拟正在进行中，请稍后再试。"
+            return false
+        }
+        UserDefaults.standard.set(true, forKey: Self.fieldworkPendingKey)
+        select(target.coordinate, name: target.name)
+        return await apply(target: target.coordinate, name: target.name)
+    }
+
+    /// 普通位置模拟快捷指令：经纬度或地点名称（二选一），成功后不跳转广铁通。
+    @discardableResult
+    func performLocationSimulation(latitude: Double?, longitude: Double?, name: String?, placeName: String?) async -> Bool {
+        guard let target = await resolveLocationTarget(latitude: latitude, longitude: longitude, name: name, placeName: placeName, fallback: nil) else {
+            if errorMessage == nil { errorMessage = "请填写经纬度或地点名称。" }
             return false
         }
         guard !isBusy, !pairing.isBusy else {
             errorMessage = "位置模拟正在进行中，请稍后再试。"
             return false
         }
-        UserDefaults.standard.set(true, forKey: Self.fieldworkPendingKey)
-        select(place.coordinate, name: place.name)
-        return await apply(target: place.coordinate, name: place.name)
+        select(target.coordinate, name: target.name)
+        return await apply(target: target.coordinate, name: target.name)
     }
 
     func restore() {

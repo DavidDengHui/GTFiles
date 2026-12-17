@@ -25,8 +25,8 @@ enum PendingAction: Equatable {
     case favorites
     case browse
     case searchQuery(String)
-    case selfFieldwork
-    case simulateLocation(latitude: Double, longitude: Double, name: String?)
+    case selfFieldwork(latitude: Double?, longitude: Double?, placeName: String?)
+    case simulateLocation(latitude: Double?, longitude: Double?, name: String?, placeName: String?)
 }
 
 @MainActor
