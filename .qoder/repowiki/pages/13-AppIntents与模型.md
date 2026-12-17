@@ -20,12 +20,6 @@
 操作: 定位并分享广铁通中最新的流程/邮件附件
 ```
 
-### LatestChatImageIntent
-```
-标题: 最新聊天图片
-操作: 定位并预览广铁通中最新的聊天图片
-```
-
 ### PreviewLatestMediaIntent
 ```
 标题: 查看最新图片媒体
@@ -68,7 +62,6 @@
 ```
 gtgo://latestChat      → 文件 Tab, shareLatestChat
 gtgo://latestProcess   → 文件 Tab, shareLatestProcess
-gtgo://latestChatImage → 文件 Tab, previewLatestChatImage
 gtgo://search          → 文件 Tab, router.path = [.search]
 gtgo://favorites       → 文件 Tab, router.path = [.favorites]
 gtgo://browse          → 文件 Tab, openBrowse()

@@ -657,65 +657,6 @@ struct FileService: Sendable {
         return StorageCategory(id: id, name: name, symbol: symbol, url: url, bytes: stats.bytes, itemCount: stats.itemCount)
     }
 
-    /// Newest image from the chat-image cache (`wvim_ChatImages/*/original/`).
-    /// When `accountHash` is set, only that account's cache is scanned.
-    func latestChatImage(in containerURL: URL, accountHash: String? = nil) throws -> FileEntry? {
-        access.open()
-        defer { access.close() }
-
-        let wvimRoot = containerURL.appendingPathComponent("Documents/WVIMCacheFolder", isDirectory: true)
-        guard fileManager.fileExists(atPath: wvimRoot.path) else { return nil }
-
-        var chatImagesDirs: [URL] = []
-        if let accountHash {
-            let dir = wvimRoot
-                .appendingPathComponent(accountHash, isDirectory: true)
-                .appendingPathComponent("wvim_ChatImages", isDirectory: true)
-            if fileManager.fileExists(atPath: dir.path) { chatImagesDirs.append(dir) }
-        } else {
-            let rootChatImages = wvimRoot.appendingPathComponent("wvim_ChatImages", isDirectory: true)
-            if fileManager.fileExists(atPath: rootChatImages.path) {
-                chatImagesDirs.append(rootChatImages)
-            }
-            let accountDirs = (try? fileManager.contentsOfDirectory(
-                at: wvimRoot,
-                includingPropertiesForKeys: [.isDirectoryKey],
-                options: [.skipsHiddenFiles]
-            )) ?? []
-            for accountDir in accountDirs {
-                let dir = accountDir.appendingPathComponent("wvim_ChatImages", isDirectory: true)
-                if fileManager.fileExists(atPath: dir.path) {
-                    chatImagesDirs.append(dir)
-                }
-            }
-        }
-
-        var best: FileEntry?
-        for chatImagesDir in chatImagesDirs {
-            let idDirs = (try? fileManager.contentsOfDirectory(
-                at: chatImagesDir,
-                includingPropertiesForKeys: [.isDirectoryKey],
-                options: [.skipsHiddenFiles]
-            )) ?? []
-            for idDir in idDirs {
-                let originalDir = idDir.appendingPathComponent("original", isDirectory: true)
-                let contents = (try? fileManager.contentsOfDirectory(
-                    at: originalDir,
-                    includingPropertiesForKeys: Array(FileEntry.resourceKeys),
-                    options: [.skipsHiddenFiles]
-                )) ?? []
-                for fileURL in contents {
-                    guard Self.imageExtensions.contains(fileURL.pathExtension.lowercased()) else { continue }
-                    guard let entry = try? FileEntry(url: fileURL), !entry.isDirectory else { continue }
-                    let t = entry.modifiedAt ?? .distantPast
-                    let bestT = best?.modifiedAt ?? .distantPast
-                    if t > bestT { best = entry }
-                }
-            }
-        }
-        return best
-    }
-
     /// Match file and folder names under the given roots, case-insensitively.
     /// `limit` applies to the combined result.
     func search(_ keyword: String, in roots: [URL], limit: Int = 500) -> [SearchHit] {

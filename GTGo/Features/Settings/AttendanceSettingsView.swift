@@ -18,8 +18,8 @@ struct AttendanceSettingsView: View {
         List {
             Section {
                 Picker("网页标识", selection: $webUA) {
-                    Text("兼容浏览器（推荐）").tag("browser")
                     Text("微信内置").tag("wechat")
+                    Text("兼容浏览器").tag("browser")
                 }
                 .onChange(of: webUA) { _, _ in
                     NotificationCenter.default.post(name: .hcmWebReload, object: nil)
@@ -27,7 +27,7 @@ struct AttendanceSettingsView: View {
             } header: {
                 Text("人资网页")
             } footer: {
-                Text("微信内置沿用微信 UA（页面本为微信环境设计）；兼容浏览器走系统定位与图片上传。切换后重新打开人资页生效。")
+                Text("默认微信内置：页面本为微信环境设计、接口对微信 UA 放行，更稳定；兼容浏览器走系统定位与图片上传。切换后重新打开人资页生效。")
             }
 
             Section {

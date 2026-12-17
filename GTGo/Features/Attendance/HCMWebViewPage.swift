@@ -1,9 +1,10 @@
 import CoreLocation
 import SwiftUI
+import UIKit
 import WebKit
 
-/// 人资：可见 HCM WebView 主页 + 右上角「深链直达广铁通」按钮。
-/// 打卡不再走应用内抽屉：直接以广铁通官方深链打开其考勤打卡页。
+/// 人资：可见 HCM WebView 主页；顶部下拉出现「快捷人资」胶囊（点击经广铁通深链跳转），
+/// 下拉超过阈值松手刷新，游客态右上角提供登录入口。
 struct HCMWebViewPage: View {
     @AppStorage("hcm.webUA") private var webUA = "wechat"
     @State private var loadError: String?
@@ -11,7 +12,18 @@ struct HCMWebViewPage: View {
     @State private var isGuest = false
     @State private var showLoginChooser = false
     @State private var chooserShownForGuest = false
-    @State private var barHidden = false
+    /// 顶部下拉手势的实时距离（跟随手指），0 表示未在下拉。
+    @State private var pullDistance: CGFloat = 0
+    /// 短距离下拉松手后钉住的「快捷人资」胶囊。
+    @State private var quickPill = false
+    @State private var quickPillTask: Task<Void, Never>?
+
+    /// 松手执行刷新的下拉距离。
+    static let refreshPullThreshold: CGFloat = 110
+    /// 松手后出现「快捷人资」按钮的最小下拉距离。
+    static let pullShowThreshold: CGFloat = 28
+    /// 胶囊跟随手指的最大位移。
+    static let pullFollowMax: CGFloat = 140
 
     /// HCM 公网入口（镜像域名保留在 EmobileDeepLinks 之外，人资页固定主域名）。
     static let host = "https://wxd209e8d8d56cf2bf.hcmcloud.cn"
@@ -24,16 +36,15 @@ struct HCMWebViewPage: View {
                 isGuest: $isGuest,
                 loadError: $loadError,
                 isLoading: $isLoading,
-                onScrollDirection: { hidden in
-                    // 未登录时保持悬浮栏常驻，保证「登录」按钮随时可重新唤起选择浮层。
-                    barHidden = isGuest ? false : hidden
-                }
+                onPull: handlePull
             )
             .ignoresSafeArea(.container, edges: [.bottom])
 
             statusBarTapArea
 
-            floatingBar
+            pullHeader
+
+            guestLoginButton
 
             if isLoading {
                 ProgressView()
@@ -104,30 +115,91 @@ struct HCMWebViewPage: View {
         .ignoresSafeArea(edges: .top)
     }
 
-    private var floatingBar: some View {
-        HStack(spacing: 10) {
-            GlassCircleButton(symbol: "arrow.clockwise", label: "刷新") {
-                NotificationCenter.default.post(name: .hcmWebReload, object: nil)
+    /// 顶部下拉头：跟随手指出现「快捷人资」，拉过阈值变「松手刷新」。
+    /// 松手后胶囊钉住 4 秒，可点击直接跳转。
+    @ViewBuilder
+    private var pullHeader: some View {
+        if pullDistance > 4 || quickPill {
+            let armed = pullDistance >= Self.refreshPullThreshold
+            Button {
+                guard quickPill else { return }
+                dismissQuickPill()
+                if !EmobileDeepLinks.openSaved() {
+                    loadError = "未检测到广铁通或快捷指令：请安装「广铁通2.0」并在人资设置中配置跳转方式"
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: armed ? "arrow.clockwise" : "checkmark.seal")
+                    Text(armed ? "松手刷新" : "快捷人资")
+                }
+                .font(.footnote.weight(.semibold))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .background(.regularMaterial, in: Capsule())
+                .overlay(
+                    Capsule().strokeBorder(
+                        armed ? Theme.accent.opacity(0.55) : Color.white.opacity(0.2),
+                        lineWidth: 0.5
+                    )
+                )
+                .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
             }
-            Spacer()
-            if isGuest {
+            .buttonStyle(.plain)
+            .allowsHitTesting(quickPill)
+            .offset(y: quickPill ? 8 : min(pullDistance, Self.pullFollowMax))
+            .opacity(quickPill ? 1 : min(1, pullDistance / Self.pullShowThreshold))
+            .animation(.easeOut(duration: 0.15), value: pullDistance)
+            .animation(.easeInOut(duration: 0.2), value: quickPill)
+        }
+    }
+
+    /// 游客态常驻登录入口：随时可重新唤起登录方式选择浮层。
+    @ViewBuilder
+    private var guestLoginButton: some View {
+        if isGuest {
+            HStack {
+                Spacer()
                 GlassCircleButton(symbol: "person.crop.circle.badge.key", label: "登录") {
                     chooserShownForGuest = true
                     showLoginChooser = true
                 }
             }
-            GlassCircleButton(symbol: "checkmark.seal", label: "快捷跳转") {
-                if !EmobileDeepLinks.openSaved() {
-                    loadError = "未检测到广铁通或快捷指令：请安装「广铁通2.0」并在人资设置中配置跳转方式"
-                }
-            }
+            .padding(.horizontal, 14)
+            .padding(.top, 6)
         }
-        .padding(.horizontal, 14)
-        .padding(.top, 6)
-        .opacity(barHidden ? 0 : 1)
-        .scaleEffect(barHidden ? 0.8 : 1, anchor: .top)
-        .allowsHitTesting(!barHidden)
-        .animation(.easeInOut(duration: 0.25), value: barHidden)
+    }
+
+    private func handlePull(_ distance: CGFloat, _ isEnd: Bool) {
+        if isEnd {
+            if distance >= Self.refreshPullThreshold {
+                dismissQuickPill()
+                pullDistance = 0
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                NotificationCenter.default.post(name: .hcmWebReload, object: nil)
+            } else if distance >= Self.pullShowThreshold {
+                pullDistance = 0
+                quickPill = true
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                quickPillTask?.cancel()
+                quickPillTask = Task {
+                    try? await Task.sleep(nanoseconds: 4_000_000_000)
+                    guard !Task.isCancelled else { return }
+                    await MainActor.run { quickPill = false }
+                }
+            } else {
+                pullDistance = 0
+                dismissQuickPill()
+            }
+        } else {
+            if quickPill { dismissQuickPill() }
+            pullDistance = max(0, distance)
+        }
+    }
+
+    private func dismissQuickPill() {
+        quickPillTask?.cancel()
+        quickPillTask = nil
+        quickPill = false
     }
 }
 
@@ -241,7 +313,7 @@ private struct HCMWebViewHost: UIViewRepresentable {
     @Binding var loadError: String?
     @Binding var isLoading: Bool
     /// 滚动方向回调：true = 下滚（悬浮按钮避让），false = 上滚或停手恢复。
-    var onScrollDirection: ((Bool) -> Void)? = nil
+    var onPull: ((_ distance: CGFloat, _ isEnd: Bool) -> Void)? = nil
 
     /// 浏览器模式 UA：定位走 navigator.geolocation（带固定坐标兜底）。
     static let safariUA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
@@ -272,7 +344,7 @@ private struct HCMWebViewHost: UIViewRepresentable {
             forMainFrameOnly: true
         ))
         controller.addUserScript(WKUserScript(
-            source: WeChatJSBridge.scrollGuardJS,
+            source: WeChatJSBridge.pullDetectJS,
             injectionTime: .atDocumentEnd,
             forMainFrameOnly: true
         ))
@@ -305,7 +377,7 @@ private struct HCMWebViewHost: UIViewRepresentable {
             forMainFrameOnly: true
         ))
         controller.add(context.coordinator, name: WeChatJSBridge.handlerName)
-        controller.add(context.coordinator, name: WeChatJSBridge.scrollHandlerName)
+        controller.add(context.coordinator, name: WeChatJSBridge.pullHandlerName)
         cfg.userContentController = controller
 
         let webView = WKWebView(frame: .zero, configuration: cfg)
@@ -353,7 +425,7 @@ private struct HCMWebViewHost: UIViewRepresentable {
 
     static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: WeChatJSBridge.handlerName)
-        uiView.configuration.userContentController.removeScriptMessageHandler(forName: WeChatJSBridge.scrollHandlerName)
+        uiView.configuration.userContentController.removeScriptMessageHandler(forName: WeChatJSBridge.pullHandlerName)
     }
 
     func updateUIView(_ uiView: WKWebView, context: Context) {
@@ -456,31 +528,15 @@ private struct HCMWebViewHost: UIViewRepresentable {
             }
         }
 
-        private var hideBarWork: DispatchWorkItem?
-
-        /// 悬浮按钮停手自动隐藏：不可滚动的短页面靠它避让内容。
-        private func scheduleHideBar() {
-            hideBarWork?.cancel()
-            let work = DispatchWorkItem { [weak self] in
-                self?.host.onScrollDirection?(true)
-            }
-            hideBarWork = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3.0, execute: work)
-        }
-
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-            if message.name == WeChatJSBridge.scrollHandlerName {
-                switch (message.body as? String) ?? "" {
-                case "down":
-                    hideBarWork?.cancel()
-                    host.onScrollDirection?(true)
-                case "up", "tap":
-                    host.onScrollDirection?(false)
-                    scheduleHideBar()
-                case "refresh":
-                    refreshPage()
-                default:
-                    break
+            if message.name == WeChatJSBridge.pullHandlerName,
+               let body = message.body as? [String: Any] {
+                if let end = body["pullEnd"] as? Double {
+                    host.onPull?(CGFloat(end), true)
+                } else if let pull = body["pull"] as? Double {
+                    host.onPull?(CGFloat(pull), false)
+                } else if let pull = body["pull"] as? Int {
+                    host.onPull?(CGFloat(pull), false)
                 }
                 return
             }
@@ -587,7 +643,6 @@ private struct HCMWebViewHost: UIViewRepresentable {
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             host.loadError = nil
             host.isLoading = false
-            scheduleHideBar()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self, weak webView] in
                 guard let self, let webView else { return }
                 self.scrollTopArmed = true

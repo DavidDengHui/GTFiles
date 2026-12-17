@@ -289,28 +289,6 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func previewLatestChatImage() {
-        guard isResolved else {
-            waitForResolution { [weak self] in self?.previewLatestChatImage() }
-            return
-        }
-        guard let access else { showUnavailable(); return }
-        let service = FileService(access: access)
-        let scope = accountScope
-        Task {
-            do {
-                guard let image = try await perform("正在定位最新聊天图片…", {
-                    try service.latestChatImage(in: service.access.containerURL, accountHash: scope)
-                }) else {
-                    throw GTError.noImage
-                }
-                preview(image)
-            } catch {
-                presentError(error)
-            }
-        }
-    }
-
     func imageThumbnail(for entry: FileEntry, maxPixel: CGFloat = 320) async -> UIImage? {
         let key = "\(entry.id)|\(entry.modifiedAt?.timeIntervalSince1970 ?? 0)" as NSString
         if let cached = Self.thumbnailCache.object(forKey: key) { return cached }

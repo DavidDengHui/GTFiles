@@ -193,8 +193,6 @@ struct RootView: View {
             switchToTab(.files); router.path = []; model.shareLatestChat()
         case "latestprocess":
             switchToTab(.files); router.path = []; model.shareLatestProcess()
-        case "latestchatimage":
-            switchToTab(.files); router.path = []; model.previewLatestChatImage()
         case "search":
             switchToTab(.files); router.path = [.search]
         case "favorites":
@@ -228,8 +226,6 @@ struct RootView: View {
             switchToTab(.files); router.path = []; model.shareLatestChat()
         case .latestProcess:
             switchToTab(.files); router.path = []; model.shareLatestProcess()
-        case .latestChatImage:
-            switchToTab(.files); router.path = []; model.previewLatestChatImage()
         case .latestMedia:
             switchToTab(.files); router.path = []
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { model.previewLatestMedia() }
@@ -283,7 +279,7 @@ struct RootView: View {
             case "info":
                 if let resource = model.resourceURL { model.showInfo(forURL: resource) }
             case "latestChat": model.shareLatestChat()
-            case "latestChatImage": model.previewLatestChatImage()
+            case "latestMedia": model.previewLatestMedia()
             case "attendance", "hcmWeb": selectedTab = AppTab.attendance.tag
             case "blinkLocation": selectedTab = AppTab.location.tag
             default: break

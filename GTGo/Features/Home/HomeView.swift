@@ -17,13 +17,12 @@ struct HomeView: View {
                 scopeSection
             }
 
-            Section("最新") {
+            Section {
                 Button {
                     model.shareLatestChat()
                 } label: {
                     ActionRowLabel(
                         title: "聊天文件",
-                        hint: "轻触分享最新 · 长按查看全部",
                         symbol: "bubble.left.and.bubble.right.fill",
                         tint: Theme.accent
                     )
@@ -42,7 +41,6 @@ struct HomeView: View {
                 } label: {
                     ActionRowLabel(
                         title: "流程附件",
-                        hint: "轻触分享最新 · 长按查看全部",
                         symbol: "doc.text.fill",
                         tint: Theme.teal
                     )
@@ -61,7 +59,6 @@ struct HomeView: View {
                 } label: {
                     ActionRowLabel(
                         title: "图片媒体",
-                        hint: "轻触预览最新媒体（含视频） · 长按查看全部",
                         symbol: "photo.fill",
                         tint: Theme.purple
                     )
@@ -73,12 +70,11 @@ struct HomeView: View {
                     } label: {
                         Label("浏览相册", systemImage: "photo.on.rectangle.angled")
                     }
-                    Button {
-                        model.previewLatestChatImage()
-                    } label: {
-                        Label("最新聊天图片", systemImage: "bubble.left.and.bubble.right")
-                    }
                 }
+            } header: {
+                Text("最新")
+            } footer: {
+                Text("长按查看全部")
             }
 
             Section("工具") {
@@ -254,7 +250,6 @@ struct HomeView: View {
 
 private struct ActionRowLabel: View {
     let title: String
-    var hint: String?
     let symbol: String
     let tint: Color
     var showsChevron = false
@@ -267,15 +262,8 @@ private struct ActionRowLabel: View {
                 .frame(width: 30, height: 30)
                 .background(tint.gradient, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .foregroundStyle(.primary)
-                if let hint {
-                    Text(hint)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
+            Text(title)
+                .foregroundStyle(.primary)
 
             Spacer(minLength: 8)
 

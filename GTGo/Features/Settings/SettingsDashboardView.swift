@@ -281,7 +281,9 @@ struct SettingsDashboardView: View {
                 .background(tint.gradient, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             Text(title)
                 .foregroundStyle(.primary)
+            Spacer(minLength: 0)
         }
+        .contentShape(Rectangle())
     }
 
     private var versionText: String {

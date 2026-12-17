@@ -22,17 +22,6 @@ struct ShareLatestProcessIntent: AppIntent {
     }
 }
 
-struct PreviewLatestChatImageIntent: AppIntent {
-    static var title: LocalizedStringResource = "查看最新聊天图片"
-    static var description = IntentDescription("定位广铁通 2.0 聊天图片缓存中最新的图片，并在应用内预览。")
-    static var openAppWhenRun: Bool = true
-
-    func perform() async throws -> some IntentResult {
-        await AppRouter.shared.enqueue(.latestChatImage)
-        return .result()
-    }
-}
-
 struct PreviewLatestMediaIntent: AppIntent {
     static var title: LocalizedStringResource = "查看最新图片媒体"
     static var description = IntentDescription("在整个相册（图片与视频）中定位最新媒体，并在应用内预览。")
@@ -144,15 +133,6 @@ struct GTGoShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "最新流程附件",
             systemImageName: "doc.text.fill"
-        )
-        AppShortcut(
-            intent: PreviewLatestChatImageIntent(),
-            phrases: [
-                "用\(.applicationName)查看最新聊天图片",
-                "让\(.applicationName)打开最新聊天图片",
-            ],
-            shortTitle: "最新聊天图片",
-            systemImageName: "bubble.left.and.bubble.right"
         )
         AppShortcut(
             intent: PreviewLatestMediaIntent(),

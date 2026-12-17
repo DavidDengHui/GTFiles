@@ -62,7 +62,7 @@
 |---|---|---|
 | `gt.shortcutMenu` | 主屏幕快捷项的有序 action 原始值数组 | `ShortcutMenuStore.enabledActions`（`stringArray`/`set`） |
 
-`ShortcutAction` 枚举当前为 10 种：latestChat、latestProcess、latestChatImage、latestMedia、search、favorites、browse、web、punch、location（`web` 显示名「考勤」，`punch` 显示名「打卡」；原 attendance/calendar 等已随原生考勤删除）。`shortcutType` 形如 `com.ddh.GTGo.action.<rawValue>`；`requiredTab` 把 action 映射到 files/attendance/location。默认列表为 `[.latestChat, .latestProcess, .search, .favorites]`。`apply()` 过滤依赖 Tab 被禁用的 action 后重建 `UIApplicationShortcutItem` 列表；编辑界面 `maxCount = 4`，达到上限时拒绝新增并提示。`toPendingAction()` 覆盖 latest*、search、favorites、browse；web/punch/location 返回 nil，由 `AppDelegate.handleTabShortcut` 转为 `gtgo://web|punch|location`。
+`ShortcutAction` 枚举当前为 9 种：latestChat、latestProcess、latestMedia、search、favorites、browse、web、quickAttendance、location（`web` 显示名「人资主页」，`quickAttendance` 显示名「快捷人资」）。`shortcutType` 形如 `com.ddh.GTGo.action.<rawValue>`；`requiredTab` 把 action 映射到 files/attendance/location。默认列表为 `[.latestChat, .latestProcess, .latestMedia, .location]`。`apply()` 过滤依赖 Tab 被禁用的 action 后重建 `UIApplicationShortcutItem` 列表；编辑界面 `maxCount = 4`，达到上限时拒绝新增并提示。`toPendingAction()` 覆盖 latest*、search、favorites、browse；web/punch/location 返回 nil，由 `AppDelegate.handleTabShortcut` 转为 `gtgo://web|punch|location`。
 
 `AppDelegate` 处理冷启动 `launchOptions[.shortcutItem]` 与 `performActionFor`，并注册自定义 `GTSceneDelegate` 处理场景热启动的快捷项与 `openURLContexts`；未自定义场景代理时系统不会把热启动快捷项交给 App（代码注释说明）。
 
@@ -102,7 +102,7 @@
 | 变量 | 用途 | 使用位置 |
 |---|---|---|
 | `GT_DEMO_ROOT` | 覆盖容器根路径指向本地 Demo 目录，未设置时回退 `DemoContainer` Bundle 资源 | `AppModel` |
-| `GT_DEMO_SCREEN` | 启动后跳转：`browser`/`search`/`favorites`/`attachments`/`gallery`/`storage`/`accounts`/`settings`/`access`/`info`/`latestChat`/`latestChatImage`/`attendance`/`hcmWeb`（考勤 Tab）/`blinkLocation`（位置 Tab） | `GTGoApp.applyDebugRouteIfNeeded()` |
+| `GT_DEMO_SCREEN` | 启动后跳转：`browser`/`search`/`favorites`/`attachments`/`gallery`/`storage`/`accounts`/`settings`/`access`/`info`/`latestChat`/`latestMedia`/`attendance`/`hcmWeb`（考勤 Tab）/`blinkLocation`（位置 Tab） | `GTGoApp.applyDebugRouteIfNeeded()` |
 | `GT_DEMO_QUERY` | 预填充搜索关键词 | `SearchView` |
 | `GT_SHORTCUT_MENU` | 启动后自动打开快捷菜单设置页 | `SettingsDashboardView` |
 | `GT_SHOW_PERMISSIONS` | 启动后自动弹出权限浮层 | `SettingsDashboardView` |

@@ -6,7 +6,7 @@ import UIKit
 /// 并把页面内 fixed 底部导航上移，避免被 App 底部选项卡遮挡。
 enum WeChatJSBridge {
     static let handlerName = "gtLocation"
-    static let scrollHandlerName = "gtScroll"
+    static let pullHandlerName = "gtPull"
 
     static var fixedCoordinate: Coordinate {
         if let data = UserDefaults.standard.data(forKey: "fakeLocation.lastCoordinate"),
@@ -98,102 +98,62 @@ enum WeChatJSBridge {
     })();
     """
 
-    /// 悬浮按钮避让上报：下滚「down」隐藏、上滚「up」恢复、轻点「tap」唤出。
-    /// 以捕获阶段监听，SPA 内部滚动容器与不可滚动的短页面都覆盖。
-    static let scrollGuardJS = """
+    /// 顶部下拉手势检测：仅在整条触摸链都处于顶端时上报。
+    /// touchmove 上报 {pull: 距离}（跟随手指，往回走会归零），
+    /// touchend 上报 {pullEnd: 松手时距离}；是否刷新/唤起由原生按阈值判定。
+    static let pullDetectJS = """
     (function () {
       try {
-        if (window.__gtgoScrollGuard) { return; }
-        window.__gtgoScrollGuard = true;
-        var records = [];
-        var lastSend = 0;
+        if (window.__gtgoPullDetect) { return; }
+        window.__gtgoPullDetect = true;
         var send = function (msg) {
-          try { window.webkit.messageHandlers.gtScroll.postMessage(msg); } catch (e) {}
+          try { window.webkit.messageHandlers.gtPull.postMessage(msg); } catch (e) {}
         };
-        var record = function (target) {
-          for (var i = 0; i < records.length; i++) {
-            if (records[i].t === target) { return records[i]; }
-          }
-          if (records.length > 12) { records.shift(); }
-          var rec = { t: target, y: null };
-          records.push(rec);
-          return rec;
-        };
-        var onScroll = function (e) {
-          var t = e.target;
-          if (t === document) { t = document.scrollingElement || document.documentElement; }
-          if (!t || t.scrollTop === undefined) { return; }
-          var rec = record(t);
-          var prev = rec.y;
-          rec.y = t.scrollTop;
-          if (prev === null) { return; }
-          var dy = rec.y - prev;
-          if (Math.abs(dy) < 5) { return; }
-          var now = Date.now();
-          if (now - lastSend < 140) { return; }
-          lastSend = now;
-          send(dy > 0 ? 'down' : 'up');
-        };
-        document.addEventListener('scroll', onScroll, true);
-        var tapStart = null;
-        document.addEventListener('touchstart', function (e) {
-          var t = e.touches && e.touches[0];
-          if (!t) { return; }
-          tapStart = { x: t.clientX, y: t.clientY, at: Date.now() };
-        }, true);
-        document.addEventListener('touchend', function (e) {
-          var start = tapStart;
-          tapStart = null;
-          var t = e.changedTouches && e.changedTouches[0];
-          if (!start || !t) { return; }
-          if (Math.abs(t.clientX - start.x) < 10 &&
-              Math.abs(t.clientY - start.y) < 10 &&
-              Date.now() - start.at < 350) {
-            send('tap');
-          }
-        }, true);
-        document.addEventListener('touchcancel', function () { tapStart = null; }, true);
-        window.__gtgoScrollTop = function () {
-          try {
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-            var els = document.querySelectorAll('div,main,section,article,ul');
-            for (var i = 0; i < els.length && i < 800; i++) {
-              var n = els[i];
-              if (n.scrollTop > 0) {
-                try { n.scrollTo({ top: 0, behavior: 'smooth' }); } catch (err) { n.scrollTop = 0; }
+        var doc = document.scrollingElement || document.body;
+        var chainAtTop = function (node) {
+          for (var i = 0; node && i < 12; i++) {
+            if (node.nodeType === 1) {
+              var cs = getComputedStyle(node);
+              if (cs.overflowY === 'auto' || cs.overflowY === 'scroll') {
+                if (node.scrollTop > 2) { return false; }
               }
             }
-          } catch (e) {}
-        };
-        var chainAtTop = function (target) {
-          var node = target;
-          while (node && node !== document && node !== document.body && node !== document.documentElement) {
-            if (node.scrollTop !== undefined && node.scrollTop > 0) { return false; }
             node = node.parentNode;
           }
-          var doc = document.scrollingElement || document.documentElement;
           return !doc || doc.scrollTop <= 0;
         };
-        var pullStart = null;
+        var start = null;
+        var lastSent = 0;
         document.addEventListener('touchstart', function (e) {
-          if (e.touches && e.touches.length > 1) { pullStart = null; return; }
+          if (e.touches && e.touches.length > 1) { start = null; return; }
           var t = e.touches && e.touches[0];
-          if (!t) { return; }
-          pullStart = { x: t.clientX, y: t.clientY, ok: chainAtTop(e.target) };
+          if (!t) { start = null; return; }
+          start = { x: t.clientX, y: t.clientY, ok: chainAtTop(e.target), active: false };
         }, true);
         document.addEventListener('touchmove', function (e) {
-          if (!pullStart || !pullStart.ok) { return; }
+          if (!start) { return; }
           var t = e.touches && e.touches[0];
           if (!t) { return; }
-          var dy = t.clientY - pullStart.y;
-          var dx = Math.abs(t.clientX - pullStart.x);
-          if (dy > 90 && dx < dy) {
-            pullStart = null;
-            send('refresh');
+          var dy = t.clientY - start.y;
+          var dx = Math.abs(t.clientX - start.x);
+          if (dy > 6 && dx < dy && start.ok) {
+            start.active = true;
+            var now = Date.now();
+            if (now - lastSent > 16) { lastSent = now; send({ pull: Math.round(dy) }); }
+          } else if (start.active && dy <= 6) {
+            start.active = false;
+            send({ pull: 0 });
           }
         }, true);
-        document.addEventListener('touchend', function () { pullStart = null; }, true);
-        document.addEventListener('touchcancel', function () { pullStart = null; }, true);
+        var end = function (e) {
+          if (!start) { return; }
+          var t = e.changedTouches && e.changedTouches[0];
+          var dy = start.active && t ? Math.max(0, t.clientY - start.y) : 0;
+          if (start.active) { send({ pullEnd: Math.round(dy) }); }
+          start = null;
+        };
+        document.addEventListener('touchend', end, true);
+        document.addEventListener('touchcancel', end, true);
       } catch (e) {}
     })();
     """
