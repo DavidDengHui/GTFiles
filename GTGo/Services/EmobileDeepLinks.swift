@@ -115,7 +115,8 @@ enum EmobileDeepLinks {
         let mode = defaults.string(forKey: "punch.mode") ?? "deeplink"
         switch mode {
         case "deeplink":
-            let path = defaults.string(forKey: "punch.path") ?? "/mobile/attend"
+            let saved = defaults.string(forKey: "punch.path")?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let path = (saved?.isEmpty ?? true) ? "/mobile/uk/application" : saved!
             if open(path: path.hasPrefix("/") ? path : "/" + path) { return true }
         case "shortcut":
             let name = defaults.string(forKey: "punch.shortcutName") ?? "广铁通快捷指令"

@@ -9,7 +9,6 @@ struct AccessStatusSections: View {
 
     @State private var logText = ""
     @State private var logCopied = false
-    @AppStorage("sandbox.accessRoute") private var accessRoute = "auto"
     @State private var showCarrierPicker = false
     @State private var hotdogMessage: String?
     @State private var probing = false
@@ -23,7 +22,7 @@ struct AccessStatusSections: View {
                         .frame(width: 8, height: 8)
                     Text(model.accessLabel)
                     Spacer()
-                    if model.mode == .searching {
+                    if !model.isResolved {
                         ProgressView()
                             .controlSize(.small)
                     }
@@ -47,7 +46,7 @@ struct AccessStatusSections: View {
                     Button("重新检测") {
                         retry()
                     }
-                    .disabled(model.mode == .searching)
+                    .disabled(!model.isResolved)
                 }
             } header: {
                 Text(firstHeader)
@@ -58,24 +57,15 @@ struct AccessStatusSections: View {
             }
 
             Section("说明") {
-                Label("自动连接，无需手动授权。", systemImage: "checkmark.shield")
+                Label("经由 hotd0g 沙箱通道获取容器访问权限。", systemImage: "checkmark.shield")
                     .font(.footnote)
-                Label("需保留 App Group 授权的签名。", systemImage: "signature")
+                Label("需选择我的 iPhone 中一个文件夹作为载体。", systemImage: "folder.badge.plus")
                     .font(.footnote)
                 Label("无法连接时，请确认已安装并登录广铁通 2.0。", systemImage: "exclamationmark.triangle")
                     .font(.footnote)
             }
 
             Section {
-                Picker("通道", selection: $accessRoute) {
-                    Text("自动").tag("auto")
-                    Text("仅 worse_query").tag("worseQuery")
-                    Text("优先 hotd0g").tag("hotdog")
-                }
-                .onChange(of: accessRoute) { value in
-                    HotdogSupport.setRoutePreference(value)
-                    retry()
-                }
                 HStack(spacing: 8) {
                     Text("hotd0g")
                     Spacer()
@@ -110,10 +100,15 @@ struct AccessStatusSections: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                if let problem = HotdogSupport.identityProblem {
+                    Text(problem)
+                        .font(.caption)
+                        .foregroundStyle(Theme.red)
+                }
             } header: {
-                Text("备用访问通道 · hotd0g")
+                Text("访问通道 · hotd0g")
             } footer: {
-                Text("worse_query 被系统修补（iOS 27.3 beta 2 起）后的替代通道。状态：\(HotdogSupport.status)")
+                Text("状态：\(HotdogSupport.status)")
             }
 
             Section {
@@ -180,7 +175,6 @@ struct AccessStatusSections: View {
         switch model.mode {
         case .direct: return Theme.green
         case .escaped: return Theme.accent
-        case .searching: return Theme.amber
         case .unavailable: return Theme.red
         }
     }

@@ -7,9 +7,9 @@ source_files: []
 depends_on: []
 related_to:
     - path: build
-      reason: project.pbxproj 通过 SWIFT_INCLUDE_PATHS、LIBRARY_SEARCH_PATHS 与 OTHER_LDFLAGS -lidevice_ffi 链接 Vendor/idevice 的静态库与 module.modulemap。
+      reason: project.pbxproj 将 HEADER/LIBRARY/SWIFT_INCLUDE_PATHS 指向 Vendor/idevice 并以 -lidevice_ffi 链接该静态库及模块映射。
 kk_module_id: 7b181650-2dce-4db5-9e98-377eabed2fdc
-kk_ordinal: 9
+kk_ordinal: 8
 kk_cards:
     architecture_design:
         id: fc342e6f-09a1-4b52-8a2b-e393d71a624b

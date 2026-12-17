@@ -26,6 +26,12 @@
 操作: 定位并预览广铁通中最新的聊天图片
 ```
 
+### PreviewLatestMediaIntent
+```
+标题: 查看最新图片媒体
+操作: 在整个相册（图片与视频）中定位最新媒体并预览
+```
+
 ### BrowseDirectoryIntent
 ```
 标题: 浏览文件
@@ -46,26 +52,29 @@
 操作: 打开收藏文件列表
 ```
 
+### StartLocationSimulationIntent
+```
+标题: 位置模拟（经纬度）
+参数: latitude, longitude, name(可选)
+操作: 打开 App 并立即开始位置模拟
+```
+
 ## UIApplicationShortcutItem (桌面长按)
 
-```swift
-// AppDelegate.swift 中处理
-case "com.ddh.GTGo.action.latestChat"     // 最新聊天
-case "com.ddh.GTGo.action.latestProcess"  // 最新流程
-case "com.ddh.GTGo.action.search"         // 搜索
-case "com.ddh.GTGo.action.favorites"      // 收藏
-```
+快捷项由设置中的「快捷菜单」自定义（`ShortcutMenuStore`，`gt.shortcutMenu`），默认包含 最新聊天文件 / 最新流程附件 / 最新图片媒体 / 位置模拟；排序与删除在设置页完成，与功能 Tab 开关联动。
 
 ## URL Scheme
 
 ```
-gtgo://latestChat      → Tab 0, shareLatestChat
-gtgo://latestProcess   → Tab 0, shareLatestProcess
-gtgo://latestChatImage → Tab 0, previewLatestChatImage
-gtgo://search          → Tab 0, router.path = [.search]
-gtgo://favorites       → Tab 0, router.path = [.favorites]
-gtgo://browse          → Tab 0, openBrowse()
-gtgo://attendance      → Tab 1 (考勤)
+gtgo://latestChat      → 文件 Tab, shareLatestChat
+gtgo://latestProcess   → 文件 Tab, shareLatestProcess
+gtgo://latestChatImage → 文件 Tab, previewLatestChatImage
+gtgo://search          → 文件 Tab, router.path = [.search]
+gtgo://favorites       → 文件 Tab, router.path = [.favorites]
+gtgo://browse          → 文件 Tab, openBrowse()
+gtgo://attendance|web  → 人资 Tab
+gtgo://location|cellular → 位置 Tab
+gtgo://settings|access|storage|gallery|accounts|info → 对应页面
 ```
 
 ## Payloads.swift

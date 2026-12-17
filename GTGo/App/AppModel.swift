@@ -9,11 +9,10 @@ final class AppModel: ObservableObject {
     enum AccessMode: Equatable {
         case direct
         case escaped
-        case searching
         case unavailable
     }
 
-    @Published private(set) var mode: AccessMode = .searching
+    @Published private(set) var mode: AccessMode = .unavailable
     @Published private(set) var isResolved = false
     @Published private(set) var accessLabel = "正在检测…"
     @Published private(set) var accessDetail = ""
@@ -60,7 +59,7 @@ final class AppModel: ObservableObject {
     var isAuthorized: Bool {
         switch mode {
         case .direct, .escaped: return true
-        case .searching, .unavailable: return false
+        case .unavailable: return false
         }
     }
 
@@ -87,23 +86,14 @@ final class AppModel: ObservableObject {
             return
         }
 
-        // 2. Try sandbox escape (worse_query)
+        // 2. Try hotd0g sandbox escape
         if escape.available {
             accessLabel = "正在获取访问权限…"
             accessDetail = escape.statusDescription
 
-            let poller = Task { @MainActor [weak self] in
-                while !Task.isCancelled {
-                    if let text = escape.progressText, !text.isEmpty {
-                        self?.accessDetail = text
-                    }
-                    try? await Task.sleep(nanoseconds: 400_000_000)
-                }
-            }
             let containerPath = await Task.detached(priority: .userInitiated) {
                 escape.findContainer(forBundleID: GuangtieAccess.containerIdentifier)
             }.value
-            poller.cancel()
             accessDetail = escape.statusDescription
 
             if let containerPath {
@@ -125,7 +115,6 @@ final class AppModel: ObservableObject {
 
     func retryBootstrap() {
         guard !isBusy else { return }
-        mode = .searching
         accessLabel = "正在检测…"
         accessDetail = ""
         baseURL = nil
@@ -150,8 +139,6 @@ final class AppModel: ObservableObject {
             accessLabel = "直达访问 · 完整应用目录"
         case .escaped:
             accessLabel = "沙箱访问 · \(SandboxEscape.shared().route)"
-        case .searching:
-            break
         case .unavailable:
             break
         }

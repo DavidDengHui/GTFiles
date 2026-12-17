@@ -6,9 +6,13 @@ scope:
     - GTGo/Intents/
 source_files: []
 depends_on: []
-related_to: []
+related_to:
+    - path: location_features
+      reason: StartLocationSimulationIntent 以 AppRouter.shared.enqueue(.simulateLocation) 入队，GTGoApp.consumePending 取出后调用 blinkModel.select 与 apply() 完成传送。
+    - path: file_features/home_search_favorites
+      reason: SearchFilesIntent 入队 .searchQuery，GTGoApp 将其写入 router.pendingSearchQuery 并跳转 .search，SearchView 在 onAppear 消费该关键词。
 kk_module_id: 14f19322-b7e9-4545-a831-82c9c7ff929c
-kk_ordinal: 6
+kk_ordinal: 5
 kk_cards:
     architecture_design:
         id: 58207baf-38e6-4f69-a223-eac40c87d922

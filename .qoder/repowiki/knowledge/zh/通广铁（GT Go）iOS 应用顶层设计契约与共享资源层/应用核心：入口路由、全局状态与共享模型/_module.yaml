@@ -9,11 +9,25 @@ source_files: []
 depends_on: []
 related_to:
     - path: support
-      reason: GTIntents 的多个 AppIntent 调用 AppRouter.shared.enqueue(PendingAction) 将快捷指令分发到应用入口路由。
+      reason: AppDelegate 调用 CrashReporter.install()，AppModel 抛出 GTError 并用 Format.* 格式化，GTIntents 则经 AppRouter.shared.enqueue(_:) 向核心路由投递 PendingAction。
+    - path: file_features/browsing_preview_attachments
+      reason: "GTGoApp.navigationDestination(for: Route.self) 直接构造 BrowserView、AllAttachmentsView、ImageGalleryView，并按 model.previewImage 弹出 InteractivePreviewView。"
+    - path: data_services
+      reason: AppModel 初始化 let favorites = FavoritesStore() 作为全局收藏状态，收藏增删与路径重写统一经 model.favorites 委托给 data_services 的 JSON 持久化。
+    - path: file_features/access_storage_settings
+      reason: RootView 常驻设置 Tab 嵌入 SettingsDashboardView，使用 TabFeatureFlags.settingsTabTag 与 AppRouter.goToSettingsTab()，AppDelegate 亦调用 ShortcutMenuStore.apply()。
     - path: location_features
-      reason: GTGoApp 持有 BlinkModel，并在 consumePending 的 .simulateLocation 分支调用 blinkModel.select/apply 触发坐标下发。
+      reason: RootView 持有 BlinkModel 并注入 MapScreen，handleOpenURL 将 blink:// 转交 blinkModel.handleOpenURL，consumePending 的 .simulateLocation 调用 blinkModel.select/apply。
+    - path: attendance_features
+      reason: GTGoApp 的 AppTab.attendance 承载 HCMWebViewPage 且 gtgo://attendance|web 切入该 Tab；AppDelegate 的 QuickLaunch 与 HCMWebViewPage 按钮共用 EmobileDeepLinks.openSaved()。
+    - path: file_features/home_search_favorites
+      reason: GTGoApp.tabContent 以 HomeView 为文件 Tab 根，consumePending 把 .search/.favorites 映射到 router.path 打开 SearchView/FavoritesView，三者经 @EnvironmentObject 读取 AppModel。
     - path: sandbox
-      reason: AppModel.bootstrap() 调用 SandboxEscape.shared().findContainer(forBundleID:) 并以 FileAccess/FileService 建立容器访问。
+      reason: AppModel.bootstrap 调用 SandboxEscape.shared() 逃逸获取广铁通容器，并构造 FileAccess/FileService(access:) 执行全部文件变更。
+    - path: file_features
+      reason: GTGoApp 按 TabFeatureFlags 装配文件/人资/位置功能 Tab，并通过 AppRouter.Route 枚举集中导航到 Features 下的各视图，构成核心入口与功能导航编排层的绑定。
+    - path: build
+      reason: Config/Info.plist 定义 gtgo/blink URL scheme 与 emobile10/shortcuts 查询白名单，GTGoApp.handleOpenURL 与 EmobileDeepLinks 为实际消费方。
 kk_module_id: 04b2f4bc-374d-4d36-916a-b9c70a9c6ef3
 kk_cards:
     architecture_design:

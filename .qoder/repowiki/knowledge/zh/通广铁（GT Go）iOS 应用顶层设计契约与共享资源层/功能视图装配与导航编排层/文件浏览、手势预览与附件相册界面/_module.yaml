@@ -9,10 +9,11 @@ source_files: []
 depends_on: []
 related_to:
     - path: data_services
-      reason: BrowserView 以 @StateObject DirectoryStatsStore() 直接使用数据服务层的目录统计懒加载缓存。
-similar_to:
+      reason: BrowserView 以 @StateObject private var stats = DirectoryStatsStore() 懒加载目录统计并订阅其 @Published 缓存。
+    - path: file_features/access_storage_settings
+      reason: StorageOverviewView 通过 router.path.append(.browser(url)) 跳转到 BrowserView，FileSettingsView 直接嵌入 AccessStatusSections 共享访问状态 UI。
     - path: file_features/home_search_favorites
-      reason: 两者均为基于 AppModel/FileEntry 的 SwiftUI 叶级视图组且按清单并列拆分，但前者负责浏览/预览/附件，后者负责主页/搜索/收藏，业务用途不同。
+      reason: HomeView 以 router.path.append(.attachments/.imageGallery/.search/.favorites) 打开浏览/附件视图，SearchView/FavoritesView 又以 .browser(url) 跳回 BrowserView。
 kk_module_id: 1f8441c0-21c5-4f51-b965-b7dea38d908b
 kk_cards:
     architecture_design:

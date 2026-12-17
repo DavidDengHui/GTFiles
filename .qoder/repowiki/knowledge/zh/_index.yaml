@@ -1,9 +1,9 @@
 # 知识卡导出索引文件
 schema_version: 1
 locale: zh-CN
-commit: fd174fd31163788d20b5dd932558f160965b3de6
+commit: 3185fa5c82cb691466a47b8a0972a42350039881
 branch: main
-exported_at: "2026-12-15T23:59:57Z"
+exported_at: "2026-12-17T10:32:53Z"
 modules:
     app_core:
         dir_name: 应用核心：入口路由、全局状态与共享模型
@@ -17,20 +17,36 @@ modules:
         depends_on: []
         related_to:
             - path: support
-              reason: GTIntents 的多个 AppIntent 调用 AppRouter.shared.enqueue(PendingAction) 将快捷指令分发到应用入口路由。
+              reason: AppDelegate 调用 CrashReporter.install()，AppModel 抛出 GTError 并用 Format.* 格式化，GTIntents 则经 AppRouter.shared.enqueue(_:) 向核心路由投递 PendingAction。
+            - path: file_features/browsing_preview_attachments
+              reason: "GTGoApp.navigationDestination(for: Route.self) 直接构造 BrowserView、AllAttachmentsView、ImageGalleryView，并按 model.previewImage 弹出 InteractivePreviewView。"
+            - path: data_services
+              reason: AppModel 初始化 let favorites = FavoritesStore() 作为全局收藏状态，收藏增删与路径重写统一经 model.favorites 委托给 data_services 的 JSON 持久化。
+            - path: file_features/access_storage_settings
+              reason: RootView 常驻设置 Tab 嵌入 SettingsDashboardView，使用 TabFeatureFlags.settingsTabTag 与 AppRouter.goToSettingsTab()，AppDelegate 亦调用 ShortcutMenuStore.apply()。
             - path: location_features
-              reason: GTGoApp 持有 BlinkModel，并在 consumePending 的 .simulateLocation 分支调用 blinkModel.select/apply 触发坐标下发。
+              reason: RootView 持有 BlinkModel 并注入 MapScreen，handleOpenURL 将 blink:// 转交 blinkModel.handleOpenURL，consumePending 的 .simulateLocation 调用 blinkModel.select/apply。
+            - path: attendance_features
+              reason: GTGoApp 的 AppTab.attendance 承载 HCMWebViewPage 且 gtgo://attendance|web 切入该 Tab；AppDelegate 的 QuickLaunch 与 HCMWebViewPage 按钮共用 EmobileDeepLinks.openSaved()。
+            - path: file_features/home_search_favorites
+              reason: GTGoApp.tabContent 以 HomeView 为文件 Tab 根，consumePending 把 .search/.favorites 映射到 router.path 打开 SearchView/FavoritesView，三者经 @EnvironmentObject 读取 AppModel。
             - path: sandbox
-              reason: AppModel.bootstrap() 调用 SandboxEscape.shared().findContainer(forBundleID:) 并以 FileAccess/FileService 建立容器访问。
+              reason: AppModel.bootstrap 调用 SandboxEscape.shared() 逃逸获取广铁通容器，并构造 FileAccess/FileService(access:) 执行全部文件变更。
+            - path: file_features
+              reason: GTGoApp 按 TabFeatureFlags 装配文件/人资/位置功能 Tab，并通过 AppRouter.Route 枚举集中导航到 Features 下的各视图，构成核心入口与功能导航编排层的绑定。
+            - path: build
+              reason: Config/Info.plist 定义 gtgo/blink URL scheme 与 emobile10/shortcuts 查询白名单，GTGoApp.handleOpenURL 与 EmobileDeepLinks 为实际消费方。
     attendance_features:
-        dir_name: 广铁考勤 WebView Tab 与微信定位_页面接口桥接层
-        title: 广铁考勤 WebView Tab 与微信定位/页面接口桥接层
+        dir_name: 人资 WebView Tab、微信定位桥与广铁通深链入口
+        title: 人资 WebView Tab、微信定位桥与广铁通深链入口
         scope:
             - GTGo/Features/Attendance/
         source_files: []
         children: []
         depends_on: []
-        related_to: []
+        related_to:
+            - path: build
+              reason: Info.plist 的 LSApplicationQueriesSchemes(com.weaver.emobile10/emobile10/shortcuts) 是 EmobileDeepLinks.openSaved() 做 canOpenURL 校验的前提，人资页打卡按钮依赖该跳转。
     build:
         dir_name: 构建配置与未签名 IPA 打包
         title: 构建配置与未签名 IPA 打包
@@ -53,10 +69,8 @@ modules:
         children: []
         depends_on: []
         related_to:
-            - path: file_features/home_search_favorites
-              reason: FavoritesView 通过 model.favorites 读取、删除与清空 FavoritesStore 的持久化收藏项。
             - path: sandbox
-              reason: sandbox 的 FileService 调用 data_services 的 ZipWriter.zip(directory:to:) 与 ZipReader.extract 完成压缩和解压。
+              reason: FileService.extractZip/zip 调用 ZipReader.entries(in:)、ZipReader.extract(data:entries:to:) 与 ZipWriter.zip(directory:to:)，由 data_services 提供纯 Swift ZIP 编解码。
     file_features:
         dir_name: 功能视图装配与导航编排层
         title: 功能视图装配与导航编排层
@@ -80,10 +94,14 @@ modules:
         children: []
         depends_on: []
         related_to:
-            - path: hcm_services
-              reason: AttendanceSettingsView 通过 HCMClient.setHostMode(mode) 切换 HCM 服务层的主机域名模式。
+            - path: location_features
+              reason: "SettingsDashboardView 内嵌 BlinkSettingsView(model: blinkModel, pairing:) 提供位置设置，MapScreen 的跳转设置经 AppRouter.goToSettingsTab() 抵达该入口。"
+            - path: attendance_features
+              reason: AttendanceSettingsView 写入 punch.mode/punch.path/hcm.webUA 等 @AppStorage 并 post .hcmWebReload，HCMWebViewPage 监听该通知并在打卡按钮调用 EmobileDeepLinks.openSaved()。
+            - path: file_features/home_search_favorites
+              reason: FileSettingsView 展示 model.favorites 数量并调用 model.favorites.clear()，与 HomeView/FavoritesView 共用 AppModel.favorites 收藏数据。
             - path: sandbox
-              reason: HotdogSupport 与 AccessSetupView 调用 SandboxEscape.shared() 的 probeHotdogService/setHotdogCarrierURL/resetHotdog，并共用路由键 sandbox.accessRoute。
+              reason: HotdogSupport 调用 SandboxEscape.shared().setHotdogCarrierURL/probeHotdogService，AccessSetupView 读取 SandboxEscape.shared().statusDescription 与 logText 展示通道诊断。
     file_features/browsing_preview_attachments:
         dir_name: 文件浏览、手势预览与附件相册界面
         title: 文件浏览、手势预览与附件相册界面
@@ -96,10 +114,11 @@ modules:
         depends_on: []
         related_to:
             - path: data_services
-              reason: BrowserView 以 @StateObject DirectoryStatsStore() 直接使用数据服务层的目录统计懒加载缓存。
-        similar_to:
+              reason: BrowserView 以 @StateObject private var stats = DirectoryStatsStore() 懒加载目录统计并订阅其 @Published 缓存。
+            - path: file_features/access_storage_settings
+              reason: StorageOverviewView 通过 router.path.append(.browser(url)) 跳转到 BrowserView，FileSettingsView 直接嵌入 AccessStatusSections 共享访问状态 UI。
             - path: file_features/home_search_favorites
-              reason: 两者均为基于 AppModel/FileEntry 的 SwiftUI 叶级视图组且按清单并列拆分，但前者负责浏览/预览/附件，后者负责主页/搜索/收藏，业务用途不同。
+              reason: HomeView 以 router.path.append(.attachments/.imageGallery/.search/.favorites) 打开浏览/附件视图，SearchView/FavoritesView 又以 .browser(url) 跳回 BrowserView。
     file_features/home_search_favorites:
         dir_name: 主页搜索与收藏功能模块
         title: 主页搜索与收藏功能模块
@@ -111,17 +130,6 @@ modules:
         children: []
         depends_on: []
         related_to: []
-    hcm_services:
-        dir_name: HCM 考勤服务层（会话_加密_引擎_网络_页面代理_DOM_登录）
-        title: HCM 考勤服务层（会话/加密/引擎/网络/页面代理/DOM/登录）
-        scope:
-            - GTGo/Services/HCM/
-        source_files: []
-        children: []
-        depends_on: []
-        related_to:
-            - path: attendance_features
-              reason: 考勤 Tab 的 HCMWebViewPage.armEngine() 调用 HCMClient.shared.adopt(cookies:) 与 HCMSession.bootstrap()/ensureEngineParked()，直接驱动 HCM 原生通信栈。
     location_features:
         dir_name: 位置模拟与传送控制
         title: 位置模拟与传送控制
@@ -132,9 +140,11 @@ modules:
         depends_on: []
         related_to:
             - path: vendor_idevice
-              reason: LocationEngine/PairingService import idevice，并调用 location_simulation_set/clear、rsd.connect、idevice_error_free 等 C ABI。
+              reason: LocationEngine/PairingService/PairingStore import idevice 并调用 location_simulation_new/set/clear、rp_pairing_file_*、idevice_set_global_timeout 等 C ABI。
             - path: attendance_features
-              reason: WeChatJSBridge 读取 UserDefaults 键 fakeLocation.lastCoordinate（由位置模块 BlinkModel 写入）并调用 CoordinateTransform.gcj02ToWgs84 生成打卡兜底坐标。
+              reason: WeChatJSBridge 定位桥读取 UserDefaults 键 fakeLocation.lastCoordinate（BlinkModel 写入），并用 CoordinateTransform.gcj02ToWgs84 回退 Coordinate.guangzhouRailway。
+            - path: build
+              reason: Info.plist 声明 NSBonjourServices `_remotepairing-pairable-host._tcp` 与 localdevvpn/livecontainer 查询白名单，分别由 PairableHostAdvertiser 与 LoopbackVPNLink 使用。
     root:
         dir_name: 通广铁（GT Go）iOS 应用顶层设计契约与共享资源层
         title: 通广铁（GT Go）iOS 应用顶层设计契约与共享资源层
@@ -153,7 +163,6 @@ modules:
             - build
             - data_services
             - file_features
-            - hcm_services
             - location_features
             - sandbox
             - support
@@ -180,7 +189,11 @@ modules:
         source_files: []
         children: []
         depends_on: []
-        related_to: []
+        related_to:
+            - path: location_features
+              reason: StartLocationSimulationIntent 以 AppRouter.shared.enqueue(.simulateLocation) 入队，GTGoApp.consumePending 取出后调用 blinkModel.select 与 apply() 完成传送。
+            - path: file_features/home_search_favorites
+              reason: SearchFilesIntent 入队 .searchQuery，GTGoApp 将其写入 router.pendingSearchQuery 并跳转 .search，SearchView 在 onAppear 消费该关键词。
     vendor_idevice:
         dir_name: idevice C FFI 预编译依赖（DVT 位置模拟与远程配对桥接）
         title: idevice C FFI 预编译依赖（DVT 位置模拟与远程配对桥接）
@@ -191,4 +204,4 @@ modules:
         depends_on: []
         related_to:
             - path: build
-              reason: project.pbxproj 通过 SWIFT_INCLUDE_PATHS、LIBRARY_SEARCH_PATHS 与 OTHER_LDFLAGS -lidevice_ffi 链接 Vendor/idevice 的静态库与 module.modulemap。
+              reason: project.pbxproj 将 HEADER/LIBRARY/SWIFT_INCLUDE_PATHS 指向 Vendor/idevice 并以 -lidevice_ffi 链接该静态库及模块映射。

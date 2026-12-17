@@ -1,6 +1,6 @@
 {
-  "version": "4.3.0-beta.109",
-  "build": 109,
-  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.3.0-beta.109/GTGo-beta-4.3.0-109.ipa",
-  "note": "人资页回顶三通道：状态栏点击拦截 + 系统 Tab/状态栏手势经 1pt 垫层命中 WebView 后转发页面内滚动容器回顶；页面顶部下拉即可刷新（触底快速重载会话保留）；悬浮按钮停手 3 秒自动隐藏；含此前全部修复"
+  "version": "4.4.0-beta.110",
+  "build": 110,
+  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.4.0-beta.110/GTGo-beta-4.4.0-110.ipa",
+  "note": "沙箱通道收敛为 hotd0g：完全移除 worse_query（容器定位改为热狗列目录 + 容器标识匹配，授权句柄 192 条 LRU 复用），访问设置去掉通道路由选项；人资右上角跳转默认广铁通工作台 /mobile/uk/application，跳转目标支持自定义路径；人资按钮改名「快捷跳转」；含此前全部修复"
 }

@@ -5,7 +5,7 @@ import WebKit
 struct AttendanceSettingsView: View {
     @AppStorage("hcm.webUA") private var webUA = "wechat"
     @AppStorage("punch.mode") private var punchMode = "deeplink"
-    @AppStorage("punch.path") private var punchPath = "/mobile/attend"
+    @AppStorage("punch.path") private var punchPath = "/mobile/uk/application"
     @AppStorage("punch.shortcutName") private var punchShortcutName = "广铁通快捷指令"
     @State private var confirmClearWeb = false
     @State private var clearDone = false
@@ -57,7 +57,7 @@ struct AttendanceSettingsView: View {
             } header: {
                 Text("右上角按钮跳转")
             } footer: {
-                Text("深链直达：按广铁通小组件同款形态 <scheme>://WidgetExtension?<web路径> 直达对应页面（默认考勤打卡 /mobile/attend），目标可从全量路由中选择。快捷指令：运行指定名称的快捷指令（广铁通官方 App Intent WVAttendanceIntent）。不可用时自动回退为仅打开广铁通。")
+                Text("深链直达：按广铁通小组件同款形态 <scheme>://WidgetExtension?<web路径> 直达对应页面（默认广铁通工作台 /mobile/uk/application），目标可选预设页面或自定义路径。快捷指令：运行指定名称的快捷指令（广铁通官方 App Intent WVAttendanceIntent）。不可用时自动回退为仅打开广铁通。")
             }
 
             Section {
@@ -90,12 +90,37 @@ struct AttendanceSettingsView: View {
     }
 }
 
-/// 深链目标选择：内置广铁通全部可跳转 Web 路由。
+/// 深链目标选择：支持自定义路径输入，也内置广铁通全部可跳转 Web 路由。
 private struct DeepLinkTargetPicker: View {
     @Binding var selected: String
 
+    private var isPreset: Bool {
+        EmobileDeepLinks.items.contains { $0.path == selected }
+    }
+
     var body: some View {
         List {
+            Section {
+                HStack {
+                    Text("自定义路径")
+                    Spacer(minLength: 8)
+                    TextField("/mobile/…", text: $selected)
+                        .multilineTextAlignment(.trailing)
+                        .font(.footnote.monospaced())
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                }
+                if !isPreset, selected.trimmingCharacters(in: .whitespaces).isEmpty {
+                    Text("留空将回退为广铁通工作台")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            } header: {
+                Text("自定义")
+            } footer: {
+                Text("可输入任意广铁通 Web 路径（如 /mobile/uk/application 工作台）；下方列表为预设页面。")
+            }
+
             Section {
                 ForEach(EmobileDeepLinks.items) { item in
                     Button {
@@ -119,6 +144,8 @@ private struct DeepLinkTargetPicker: View {
                     }
                     .buttonStyle(.plain)
                 }
+            } header: {
+                Text("预设页面")
             } footer: {
                 Text("路径来自广铁通安装包内的 Web 路由常量（部分路径含 id 占位，需在自定义场景中补全）。")
             }

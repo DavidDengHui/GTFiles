@@ -48,15 +48,15 @@ SOURCE.md 记录的构建规格：`target: aarch64-apple-ios`、`profile: releas
 
 **Blink（MIT）**：`THIRD_PARTY_NOTICES.md` 声明「位置」Tab 移植自 Blink（闪现）/ FakeLocation（`https://github.com/DavidDengHui/FakeLocation`，MIT），对应 `GTGo/Features/Location/` 下 `BlinkModel`、`BlinkTheme`、`BlinkGlass` 等命名。
 
-**worse_query**：`THIRD_PARTY_NOTICES.md` 记录 `SandboxEscape.m` 的沙箱逃逸思路来自 forcequitOS 的 worse_query（未列出具体许可证）。
+**worse_query**：已从代码库完整移除（v4.4.0 起仅保留 hotd0g）；`THIRD_PARTY_NOTICES.md` 记录了其移除说明。
 
 ## 6. 许可与声明约定
 
-`THIRD_PARTY_NOTICES.md` 是仓库级第三方组件登记表：按组件列出上游 URL、许可证与相关文件路径——idevice（MIT，指向 `Vendor/idevice/SOURCE.md`）、Blink（MIT）、hotd0g / WQ Files（GPL-3.0-or-later，列出 `Hotdog.h`、`Hotdog.m`、`HotdogShim.h`）、worse_query 思路来源。对 GPL 组件，该文件说明「该组件以 GPL-3.0-or-later 分发；GTGo 源码公开发布于 GitHub（含上述修改后的同源文件），满足 GPL 对源码可获得性的要求」，并给出完整 GPL-3.0 文本链接；仓库根目录未检入通用 `LICENSE` 文件（`LICENSE*` 仅存在于 `Vendor/idevice/`）。idevice 的 Rust 依赖许可则由 `Vendor/idevice/LICENSES.txt` 逐包汇总。
+`THIRD_PARTY_NOTICES.md` 是仓库级第三方组件登记表：按组件列出上游 URL、许可证与相关文件路径——idevice（MIT，指向 `Vendor/idevice/SOURCE.md`）、Blink（MIT）、hotd0g / WQ Files（GPL-3.0-or-later，列出 `Hotdog.h`、`Hotdog.m`、`SandboxEscape.h/m`、`HotdogShim.h`）。对 GPL 组件，该文件说明「该组件以 GPL-3.0-or-later 分发；GTGo 源码公开发布于 GitHub（含上述修改后的同源文件），满足 GPL 对源码可获得性的要求」，并给出完整 GPL-3.0 文本链接；仓库根目录未检入通用 `LICENSE` 文件（`LICENSE*` 仅存在于 `Vendor/idevice/`）。idevice 的 Rust 依赖许可则由 `Vendor/idevice/LICENSES.txt` 逐包汇总。
 
 ## 7. 运行期依赖路由
 
-两条沙箱逃逸实现由偏好键 `sandbox.accessRoute` 选择（`GTGo/Features/Access/HotdogSupport.swift` 定义键与 `auto / worseQuery / hotdog` 取值）：`SandboxEscape.m` 在 `auto` 下先尝试 worse_query、不可用时回退 hotd0g，`worseQuery` 只走 worse_query，`hotdog` 优先 hotd0g；`route` 属性返回实际使用的 `worse_query` / `hotd0g` / `none`。切换偏好时 `HotdogSupport.setRoutePreference` 调用 `SandboxEscape.resetHotdog` 清空连接与载体缓存。hotd0g 需要一个由 `UIDocumentPicker` 选出的 FileProvider 载体文件夹（`HotdogCarrierPicker`），并暴露服务探测、身份问题与状态文案供 UI 呈现。
+唯一沙箱逃逸实现为 hotd0g（原 worse_query 已移除，无路由偏好）：`SandboxEscape.m` 的 `grantAccess` 直接走 hotd0g；`route` 属性恒返回 `hotd0g`。`resetHotdog` 同时清空已缓存的 hotd0g handle 与连接/载体缓存。hotd0g 需要一个由 `UIDocumentPicker` 选出的 FileProvider 载体文件夹（`HotdogCarrierPicker`），并暴露服务探测、身份问题与状态文案供 UI 呈现。
 
 ## 8. 依赖提供方文档化的接口契约
 

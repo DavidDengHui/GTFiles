@@ -2,18 +2,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// hotd0g 访问通道的界面支持：载体文件夹选择与 Siri 服务探测。
-/// hotd0g 移植自 WQ Files / hotd0g（GPL-3.0-or-later）。
+/// 移植自 WQ Files / hotd0g（GPL-3.0-or-later）。
 enum HotdogSupport {
-    static let routeKey = "sandbox.accessRoute"   // auto / worseQuery / hotdog
-
-    static var routePreference: String {
-        UserDefaults.standard.string(forKey: routeKey) ?? "auto"
-    }
-
-    static func setRoutePreference(_ value: String) {
-        UserDefaults.standard.set(value, forKey: routeKey)
-        SandboxEscape.shared().resetHotdog()
-    }
 
     static var hasCarrier: Bool { SandboxEscape.shared().hotdogHasCarrier }
     static var status: String { SandboxEscape.shared().hotdogStatus }

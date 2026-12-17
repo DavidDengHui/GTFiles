@@ -2,42 +2,40 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// Sandbox escape that grants access to other app containers on iOS 26.0-27.2.
-/// Uses the worse_query technique (App Group Caches swap -> containermanagerd
-/// token -> sandbox_extension_consume). Needs the App Group entitlement.
+/// Sandbox escape via hotd0g: grants access to other app containers through
+/// the Siri Shortcuts XPC service (resolveBookmarkData) with forged FileProvider
+/// identifiers. Replaces worse_query which was patched in iOS 27.3 beta 2.
+///
+/// Needs a FileProvider carrier bookmark (UIDocumentPicker folder under
+/// "On My iPhone") or an automatically discoverable one (iCloud Drive
+/// Mobile Documents or the app's own Documents folder via File Sharing).
 @interface SandboxEscape : NSObject
 
 + (instancetype)shared;
 
 /// Find the data container of the app with the given bundle ID.
-/// Tries, in order: a path remembered from an earlier run, the LaunchServices
-/// database (bundle id -> container mapping), listing the Data/Application
-/// parent, and a fsgetpath object-id scan. Returns nil when the container
-/// can't be found or reached.
+/// Lists /private/var/mobile/Containers/Data/Application via hotd0g
+/// and reads each container's identifier attribute to match.
 - (nullable NSString *)findContainerForBundleID:(nonnull NSString *)bundleID;
 
-/// Grant sandbox read-write access to the given path. Returns YES when the
-/// path can afterwards be opened by FileManager.
+/// Grant sandbox read-write access to the given path via hotd0g.
 - (BOOL)grantAccess:(nonnull NSString *)path;
 
-/// Whether the escape can work on this device right now.
+/// Whether hotd0g can work on this device (carrier available).
 @property (nonatomic, readonly) BOOL available;
 
 /// Human-readable status for the UI.
 @property (nonatomic, readonly, copy) NSString *statusDescription;
 
-/// The route that will be used: "worse_query" or "none".
+/// Always "hotd0g" (only route).
 @property (nonatomic, readonly, copy) NSString *route;
 
-/// Diagnostics log (oldest lines dropped when long), for the in-app log view.
+/// Diagnostics log (oldest lines dropped when long).
 @property (nonatomic, readonly, copy) NSString *logText;
 
-/// Progress line of the running container search, for the UI.
-@property (atomic, readonly, copy, nullable) NSString *progressText;
+#pragma mark - hotd0g
 
-#pragma mark - hotd0g (second access route)
-
-/// Last hotd0g diagnostic ("not probed yet" until the first attempt).
+/// Last hotd0g diagnostic.
 @property (nonatomic, readonly, copy) NSString *hotdogStatus;
 /// Whether a FileProvider carrier bookmark is saved or discoverable.
 @property (nonatomic, readonly) BOOL hotdogHasCarrier;
@@ -45,12 +43,11 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, readonly) BOOL hotdogAvailable;
 /// The signature-identity problem the Shortcuts service reported, if any.
 @property (nonatomic, readonly, copy, nullable) NSString *hotdogIdentityProblem;
-/// Save a carrier folder picked by the user (a folder under 我的 iPhone).
+/// Save a carrier folder picked by the user.
 - (BOOL)setHotdogCarrierURL:(nonnull NSURL *)url;
-/// Forget connection/carrier caches; next grant connects again.
+/// Forget connection/carrier caches.
 - (void)resetHotdog;
-/// One harmless round trip to the service; returns 0 answering, 1 not
-/// running, 2 not answering, 3 refusing, 4 unknown. \c detail gets the error.
+/// Probe the Shortcuts service (0 answering · 1 not running · 2 not answering · 3 refusing · 4 unknown).
 - (NSInteger)probeHotdogServiceWithDetail:(NSString *_Nullable *_Nullable)detail;
 
 @end

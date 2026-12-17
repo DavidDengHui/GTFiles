@@ -10,13 +10,12 @@
 - 上游：https://github.com/DavidDengHui/FakeLocation （MIT）
 
 ## hotd0g / WQ Files（GPL-3.0-or-later）
-备用沙箱访问通道 hotd0g 移植自 WQ Files 的 hotd0g 实现：
+沙箱访问通道 hotd0g 移植自 WQ Files 的 hotd0g 实现：
 - WQ Files：https://github.com/kolbicz/WQFiles （GPL-3.0-or-later）
 - hotd0g 原始 PoC：Simon Münch (lostfnm)，https://github.com/lostfnm/hotd0g （GPL-3.0-or-later）
-- 相关文件：`GTGo/Sandbox/Hotdog.h`、`GTGo/Sandbox/Hotdog.m`、`GTGo/Sandbox/HotdogShim.h`
+- 相关文件：`GTGo/Sandbox/Hotdog.h`、`GTGo/Sandbox/SandboxEscape.h`、`GTGo/Sandbox/SandboxEscape.m`、`GTGo/Sandbox/Hotdog.m`、`GTGo/Sandbox/HotdogShim.h`
 - 该组件以 GPL-3.0-or-later 分发；GTGo 源码公开发布于 https://github.com/DavidDengHui/GTGo
   （含上述修改后的同源文件），满足 GPL 对源码可获得性的要求。完整 GPL-3.0 文本见
   https://www.gnu.org/licenses/gpl-3.0.txt
 
-## worse_query（sandbox escape）
-`GTGo/Sandbox/SandboxEscape.m` 的沙箱逃逸思路来自 forcequitOS 的 worse_query。
+原先的 worse_query 沙箱通道（forcequitOS/worse_query，GPL-3.0-or-later）已于 v4.4.0 完整移除。

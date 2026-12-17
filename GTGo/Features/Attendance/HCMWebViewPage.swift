@@ -105,7 +105,7 @@ struct HCMWebViewPage: View {
                 NotificationCenter.default.post(name: .hcmWebReload, object: nil)
             }
             Spacer()
-            GlassCircleButton(symbol: "checkmark.seal", label: "考勤打卡") {
+            GlassCircleButton(symbol: "checkmark.seal", label: "快捷跳转") {
                 if !EmobileDeepLinks.openSaved() {
                     loadError = "未检测到广铁通或快捷指令：请安装「广铁通2.0」并在人资设置中配置跳转方式"
                 }

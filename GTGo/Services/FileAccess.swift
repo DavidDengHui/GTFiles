@@ -1,7 +1,7 @@
 import Foundation
 
 /// Wraps a sandbox-escaped path to the Guangtie 2.0 data container.
-/// Access is obtained via worse_query (iOS 26+) or hotd0g fallback.
+/// Access is obtained via hotd0g.
 final class FileAccess: @unchecked Sendable {
     let containerURL: URL
     let resourceURL: URL
@@ -22,7 +22,7 @@ final class FileAccess: @unchecked Sendable {
     }
 
     // API compatibility with the old lock-based open/close pattern.
-    // These are no-ops now since worse_query tokens are consumed once and cached.
+    // These are no-ops now since hotd0g handles are cached once consumed.
     func open() { _ = ensureAccess() }
     func close() {}
     @discardableResult

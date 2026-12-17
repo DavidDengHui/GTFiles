@@ -7,11 +7,13 @@ source_files: []
 depends_on: []
 related_to:
     - path: vendor_idevice
-      reason: LocationEngine/PairingService import idevice，并调用 location_simulation_set/clear、rsd.connect、idevice_error_free 等 C ABI。
+      reason: LocationEngine/PairingService/PairingStore import idevice 并调用 location_simulation_new/set/clear、rp_pairing_file_*、idevice_set_global_timeout 等 C ABI。
     - path: attendance_features
-      reason: WeChatJSBridge 读取 UserDefaults 键 fakeLocation.lastCoordinate（由位置模块 BlinkModel 写入）并调用 CoordinateTransform.gcj02ToWgs84 生成打卡兜底坐标。
+      reason: WeChatJSBridge 定位桥读取 UserDefaults 键 fakeLocation.lastCoordinate（BlinkModel 写入），并用 CoordinateTransform.gcj02ToWgs84 回退 Coordinate.guangzhouRailway。
+    - path: build
+      reason: Info.plist 声明 NSBonjourServices `_remotepairing-pairable-host._tcp` 与 localdevvpn/livecontainer 查询白名单，分别由 PairableHostAdvertiser 与 LoopbackVPNLink 使用。
 kk_module_id: 6d488b33-ef43-481c-b4c5-104f2c7bd8c9
-kk_ordinal: 8
+kk_ordinal: 7
 kk_cards:
     architecture_design:
         id: bc493f3c-0cc0-4345-842b-3616803f34c6

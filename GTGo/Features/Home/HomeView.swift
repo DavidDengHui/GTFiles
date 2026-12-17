@@ -9,7 +9,7 @@ struct HomeView: View {
 
     var body: some View {
         List {
-            if model.mode == .searching || model.mode == .unavailable {
+            if model.mode == .unavailable || !model.isResolved {
                 statusSection
             }
 
@@ -161,7 +161,7 @@ struct HomeView: View {
                     Text(model.accessLabel)
                         .foregroundStyle(.primary)
                     Spacer()
-                    if model.mode == .searching {
+                    if !model.isResolved {
                         ProgressView()
                             .controlSize(.small)
                     } else {
@@ -239,7 +239,6 @@ struct HomeView: View {
         switch model.mode {
         case .direct: return Theme.green
         case .escaped: return Theme.accent
-        case .searching: return Theme.amber
         case .unavailable: return Theme.red
         }
     }

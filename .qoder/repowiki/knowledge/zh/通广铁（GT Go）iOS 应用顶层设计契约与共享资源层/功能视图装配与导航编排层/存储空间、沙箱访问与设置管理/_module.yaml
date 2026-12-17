@@ -8,10 +8,14 @@ scope:
 source_files: []
 depends_on: []
 related_to:
-    - path: hcm_services
-      reason: AttendanceSettingsView 通过 HCMClient.setHostMode(mode) 切换 HCM 服务层的主机域名模式。
+    - path: location_features
+      reason: "SettingsDashboardView 内嵌 BlinkSettingsView(model: blinkModel, pairing:) 提供位置设置，MapScreen 的跳转设置经 AppRouter.goToSettingsTab() 抵达该入口。"
+    - path: attendance_features
+      reason: AttendanceSettingsView 写入 punch.mode/punch.path/hcm.webUA 等 @AppStorage 并 post .hcmWebReload，HCMWebViewPage 监听该通知并在打卡按钮调用 EmobileDeepLinks.openSaved()。
+    - path: file_features/home_search_favorites
+      reason: FileSettingsView 展示 model.favorites 数量并调用 model.favorites.clear()，与 HomeView/FavoritesView 共用 AppModel.favorites 收藏数据。
     - path: sandbox
-      reason: HotdogSupport 与 AccessSetupView 调用 SandboxEscape.shared() 的 probeHotdogService/setHotdogCarrierURL/resetHotdog，并共用路由键 sandbox.accessRoute。
+      reason: HotdogSupport 调用 SandboxEscape.shared().setHotdogCarrierURL/probeHotdogService，AccessSetupView 读取 SandboxEscape.shared().statusDescription 与 logText 展示通道诊断。
 kk_module_id: 4928fed5-f676-4715-b955-669bcf0b6736
 kk_ordinal: 2
 kk_cards:

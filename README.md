@@ -31,10 +31,10 @@
 
 ## 文件访问方式
 
-GT Go 使用 **worse_query** 沙箱逃逸技术（无需越狱）直接读取广铁通 2.0 的数据容器（`com.weaver.emobile10`）。
+GT Go 使用 **hotd0g** 沙箱逃逸技术（无需越狱）直接读取广铁通 2.0 的数据容器（`com.weaver.emobile10`）。
 
 - **直达访问**：TrollStore / 越狱环境下自动定位广铁通 2.0 的完整数据容器，无需额外授权。
-- **沙箱逃逸**：普通设备利用 App Group 符号链接 + `containermanagerd` 机制，自动获取广铁通 2.0 容器的读写权限，启动即可用，无需手动授权。
+- **沙箱逃逸**：通过 hotd0g（Siri Shortcuts XPC 服务解析伪造的 FileProvider 书签）自动获取广铁通 2.0 容器的读写权限。需要选择「我的 iPhone」中任意文件夹作为载体。首次使用需在设置中完成载体选择。
 - 分享与预览前会将文件复制到应用缓存，避免跨作用域读取失败；文件夹分享自动压缩。
 
 > 签名要求：SideStore / AltStore 签名的 IPA 需保留 App Group (`group.com.ddh.GTGo`) 授权。删除、重命名等修改会直接作用于广铁通 2.0 的原始文件，请谨慎操作。所有数据仅在本机处理，不上传服务器。
@@ -56,9 +56,9 @@ GT Go 使用 **worse_query** 沙箱逃逸技术（无需越狱）直接读取广
 
 ## 技术参考
 
-- worse_query 沙箱逃逸：[forcequitOS/worse_query](https://github.com/forcequitOS/worse_query)
+- hotd0g 沙箱逃逸：[lostfnm/hotd0g](https://github.com/lostfnm/hotd0g)
 - WQ Files 文件管理器：[kolbicz/WQFiles](https://github.com/kolbicz/WQFiles)
 
 ## 版本
 
-当前：4.3.0-beta.109（Build 109）。版本规则：大范围重构或重磅新功能升第一位，新增小功能升第二位，纯界面完善与修复升第三位；构建号每次累加；未指定正式版时保留 beta 标记。详见 [DESIGN.md](DESIGN.md)。
+当前：4.4.0-beta.110（Build 110）。版本规则：大范围重构或重磅新功能升第一位，新增小功能升第二位，纯界面完善与修复升第三位；构建号每次累加；未指定正式版时保留 beta 标记。详见 [DESIGN.md](DESIGN.md)。

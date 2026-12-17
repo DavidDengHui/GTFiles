@@ -8,12 +8,10 @@ scope:
 source_files: []
 depends_on: []
 related_to:
-    - path: file_features/home_search_favorites
-      reason: FavoritesView 通过 model.favorites 读取、删除与清空 FavoritesStore 的持久化收藏项。
     - path: sandbox
-      reason: sandbox 的 FileService 调用 data_services 的 ZipWriter.zip(directory:to:) 与 ZipReader.extract 完成压缩和解压。
+      reason: FileService.extractZip/zip 调用 ZipReader.entries(in:)、ZipReader.extract(data:entries:to:) 与 ZipWriter.zip(directory:to:)，由 data_services 提供纯 Swift ZIP 编解码。
 kk_module_id: 20d1cab7-2a97-461e-baca-e215bf489207
-kk_ordinal: 5
+kk_ordinal: 4
 kk_cards:
     architecture_design:
         id: d951965a-c2a5-4ca8-976e-df0103143771
