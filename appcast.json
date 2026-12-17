@@ -1,7 +1,7 @@
 {
-  "version": "4.7.4-beta.122",
-  "build": 122,
-  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.4-beta.122/com.ddh.GTGo.ipa",
-  "sidestoreUrl": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.4-beta.122/com.ddh.GTGo.ipa",
-  "note": "人资页全页面顶部适配增强：topFix 对所有可见 SPA 页面容器分别测量（修复缓存多容器导致其他页面被状态栏遮挡），对 teleport 到根容器外部的面板/日历页头增加顶层容器兜底留白；同时对固定/吸顶顶栏下移避开状态栏"
+  "version": "4.7.5-beta.123",
+  "build": 123,
+  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.5-beta.123/com.ddh.GTGo.ipa",
+  "sidestoreUrl": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.5-beta.123/com.ddh.GTGo.ipa",
+  "note": "人资页巡检修复：首页应用列表补足底部留白可完整滚动；底部弹窗、全屏弹窗与工作流表单的底部操作栏抬到标签栏上方；旧版 Angular 页绝对定位顶栏下移避开状态栏并同步内容留白"
 }

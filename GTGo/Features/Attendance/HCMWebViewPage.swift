@@ -475,6 +475,8 @@ private struct HCMWebViewHost: UIViewRepresentable {
         var lastUA: String = "browser"
         /// 本次登录导航是否指向「重置密码」入口（载入后点击 .password-forgotten）。
         var pendingPasswordReset = false
+        var evalFileTimer: Timer?
+        var evalFileMtime: Date?
         private var scrollObs: NSKeyValueObservation?
         private var scrollTopArmed = false
         private var lastOffsetY: CGFloat = 0
@@ -691,6 +693,25 @@ private struct HCMWebViewHost: UIViewRepresentable {
                         }
                     }
                 }
+            }
+            if let evalPath = ProcessInfo.processInfo.environment["GT_HCM_EVAL_FILE"], !evalPath.isEmpty {
+                evalFileTimer?.invalidate()
+                let timer = Timer.scheduledTimer(withTimeInterval: 0.7, repeats: true) { [weak webView] _ in
+                    guard let webView else { return }
+                    let attrs = try? FileManager.default.attributesOfItem(atPath: evalPath)
+                    let mtime = attrs?[.modificationDate] as? Date ?? .distantPast
+                    guard mtime != self.evalFileMtime else { return }
+                    self.evalFileMtime = mtime
+                    guard let script = try? String(contentsOfFile: evalPath, encoding: .utf8), !script.isEmpty else { return }
+                    webView.evaluateJavaScript(script) { result, error in
+                        if let error {
+                            NSLog("[GT_EVAL_FILE] error %@", error.localizedDescription)
+                        } else {
+                            NSLog("[GT_EVAL_FILE] %@", String(describing: result ?? "nil"))
+                        }
+                    }
+                }
+                self.evalFileTimer = timer
             }
 #endif
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self, weak webView] in
