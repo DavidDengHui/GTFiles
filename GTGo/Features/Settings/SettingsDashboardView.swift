@@ -10,6 +10,8 @@ struct SettingsDashboardView: View {
     @State private var showMinTabAlert = false
     @State private var showPermissionSheet = false
     @State private var confirmRestart = false
+    @State private var showSourceEditor = false
+    @State private var sourceDraft = ""
     @State private var draggingTab: AppTab?
     @AppStorage("gt.pendingRestart") private var pendingRestart = false
     #if DEBUG
@@ -62,7 +64,24 @@ struct SettingsDashboardView: View {
                 Button {
                     showPermissionSheet = true
                 } label: {
-                    settingsRow("权限设置", symbol: "hand.raised.fill", tint: Theme.amber)
+                    HStack {
+                        settingsRow("权限设置", symbol: "hand.raised.fill", tint: Theme.amber)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                Button {
+                    sourceDraft = AppUpdateService.sourceURL
+                    showSourceEditor = true
+                } label: {
+                    HStack(spacing: 8) {
+                        settingsRow("更新源", symbol: "link", tint: Theme.indigo)
+                        Text(AppUpdateService.sourceDisplay)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 Button {
@@ -70,11 +89,11 @@ struct SettingsDashboardView: View {
                 } label: {
                     HStack {
                         settingsRow("检查更新", symbol: "arrow.triangle.2.circlepath", tint: Theme.green)
-                        Spacer()
                         if updater.state == .checking {
                             ProgressView().controlSize(.small)
                         }
                     }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             } header: {
@@ -147,10 +166,20 @@ struct SettingsDashboardView: View {
         } message: {
             Text("需要至少启用一个功能标签，才能正常使用 App。")
         }
+        .alert("更新源", isPresented: $showSourceEditor) {
+            TextField("https://raw.githubusercontent.com/…/appcast.json", text: $sourceDraft)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            Button("保存") { AppUpdateService.setSource(sourceDraft) }
+            Button("恢复默认") { sourceDraft = ""; AppUpdateService.setSource("") }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("默认：\(AppUpdateService.defaultSource)\n支持简易 appcast（version/build/url/note）或 AltStore 源；访问时自动并发直连与多条加速反代/镜像。留空或恢复默认即清除自定义源。")
+        }
         .alert("发现新版本", isPresented: availableBinding) {
             Button("立即更新") {
-                if let appcast = updater.latestAppcast {
-                    updater.install(ipaURLString: appcast.url)
+                if let url = updater.latestUpdate?.url, !url.isEmpty {
+                    updater.install(ipaURLString: url)
                 }
                 updater.reset()
             }

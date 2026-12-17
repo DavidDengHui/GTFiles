@@ -1,6 +1,6 @@
 {
-  "version": "4.4.2-beta.112",
-  "build": 112,
-  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.4.2-beta.112/GTGo-beta-4.4.2-112.ipa",
-  "note": "人资页交互改版：顶部悬浮按钮移除，改为页面顶部下拉出现「快捷人资」胶囊（点击跳转），继续下拉跟随手指显示刷新、超过阈值松手才刷新（回拉不触发）；移除「最新聊天图片」全部入口（长按/快捷/深链/Intent）；文件页「最新」分组取消逐行小字、页脚统一「长按查看全部」；设置页「权限设置」「检查更新」整行可点；人资设置默认微信内置 UA；含此前全部修复"
+  "version": "4.4.3-beta.113",
+  "build": 113,
+  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.4.3-beta.113/GTGo-beta-4.4.3-113.ipa",
+  "note": "人资页体验修复：下拉手势在页面轻微回弹（scrollTop 1-6px）时也能触发，超过阈值松手才刷新、回拉不刷新；顶部全屏延伸到状态栏（蓝色背景铺满状态栏，搜索框自动下移不被遮挡）；页内「首页/我的」导航保持原样式全宽悬浮于 App 标签栏上方，内容可延伸到标签栏玻璃后透出并可滚动操作；水印清除覆盖 mask_div 平铺水印层。检查更新改为多反代/镜像并发竞速、支持自定义更新源（设置→更新源），并按运行环境自动调用 LiveContainer/SideStore/AltStore 完成安装；仓库已公开作为默认更新源。"
 }

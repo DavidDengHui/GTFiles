@@ -34,7 +34,7 @@
 
 1. **幽灵文件预清理**：`find GTGo -name "* 2.swift" -delete` 与 `rm -f "appcast 2.json"`。脚本注释说明原因：知识库同步偶发产生「 2」重复源文件，同名类型重复定义会毁掉构建。`.gitignore` 亦排除 `* 2.swift|json|md|yaml` 与 `* ?.swift|json|md|yaml` 等同步产物。
 2. **读取版本**：`xcodebuild -showBuildSettings` 提取 `MARKETING_VERSION` 与 `CURRENT_PROJECT_VERSION`；任一为空即报错退出（脚本强制校验）。
-3. **推导命名**：按版本号是否含 `-beta.*` 后缀决定标记 `beta`/`release`，输出路径 `build/GTGo-{标记}-{主.次.修订}-{构建号}.ipa`（与 DESIGN.md §8 命名规范一致，由脚本 case 分支实现；当前实际产出 `GTGo-beta-4.4.0-110.ipa`，与 `appcast.json` 的下载 URL 文件名一致）。
+3. **推导命名**：按版本号是否含 `-beta.*` 后缀决定标记 `beta`/`release`，输出路径 `build/GTGo-{标记}-{主.次.修订}-{构建号}.ipa`（与 DESIGN.md §8 命名规范一致，由脚本 case 分支实现；当前实际产出 `GTGo-beta-4.3.0-109.ipa`，与 `appcast.json` 的下载 URL 文件名一致）。
 4. **构建**：清空 `build/DerivedData` 后，`xcodebuild -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build/DerivedData` 并显式传入 `CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO` 关闭签名；构建后校验 `GTGo.app` 产物存在，缺失即失败退出。
 5. **在暂存副本上 ad-hoc 重签**：`mktemp -d` 建暂存目录，`cp -R` 产物到 `Payload/`，`xattr -cr` 清理扩展属性后 `codesign -f -s - --entitlements Config/GTGo.entitlements` 对主二进制签名。脚本注释说明两处意图：新版 macOS 会给 DerivedData 内可执行文件附着 `com.apple.provenance` 等来源追踪属性导致 codesign 直接拒绝，故在暂存副本上清属性再签名；嵌入 entitlements 是为了让侧载签名工具保留/注册 App Groups，否则沙箱逃逸拿不到 group。
 6. **打包与校验**：在暂存目录内 `COPYFILE_DISABLE=1 /usr/bin/zip -qry -X` 生成 IPA（避免 macOS 元数据），删除暂存目录，`unzip -t` 做完整性校验，最后输出路径与 `shasum -a 256` 校验和。
@@ -42,9 +42,9 @@
 ## 5. 版本号、发布清单与发布约定
 
 - DESIGN.md §8（文档明文规定）：版本格式 `主版本.次版本.修订号-beta.构建号`；未明确指定为正式版时保留 `-beta.构建号` 标记，`CFBundleShortVersionString` 与 `MARKETING_VERSION` 一致；语义化递增——大范围重构/重磅独立新功能主版本 +1（次、修订归 0），新增小功能次版本 +1（修订归 0），纯界面完善与修复修订号 +1，每次构建构建号 +1；构建号（`CURRENT_PROJECT_VERSION` / `CFBundleVersion`）只增不减、不随版本重置；发版同步更新工程内两个版本字段与 README 版本段落；IPA 命名统一为 `GTGo-标记-版本号-构建号.ipa`。
-- 当前三处版本值一致：`project.pbxproj` 中 `MARKETING_VERSION = "4.4.0-beta.110"`、`CURRENT_PROJECT_VERSION = 110`；`README.md`「版本」段落为“当前：4.4.0-beta.110（Build 110）”；`appcast.json` 为 `{"version": "4.4.0-beta.110", "build": 109, "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.4.0-beta.110/GTGo-beta-4.4.0-110.ipa", "note": ...}`。上一版卡片记录的 README 版本漂移（2.7.2-beta.56）已消除。
+- 当前三处版本值一致：`project.pbxproj` 中 `MARKETING_VERSION = "4.3.0-beta.109"`、`CURRENT_PROJECT_VERSION = 109`；`README.md`「版本」段落为“当前：4.3.0-beta.109（Build 109）”；`appcast.json` 为 `{"version": "4.3.0-beta.109", "build": 109, "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.3.0-beta.109/GTGo-beta-4.3.0-109.ipa", "note": ...}`。上一版卡片记录的 README 版本漂移（2.7.2-beta.56）已消除。
 - `appcast.json` 是应用内更新清单：`GTGo/Services/AppUpdateService.swift` 从 `https://raw.githubusercontent.com/DavidDengHui/GTGo/main/appcast.json`（含 gh-proxy 反代回退）拉取，以 `appcast.build > currentBuild` 判定有可用更新并展示 `note`。DESIGN.md §8 的发版同步清单未列出 `appcast.json`，实际发版需同时改动这三处（观测到的一致性，非文档规定）。
-- `ATTENDANCE_ANALYSIS.md` 维护逐版构建记录表（版本 / 构建号 / 日期 / 变更），已补至 `4.4.0-beta.110`（2026-12-17，沙箱访问完全迁移 hotd0g、访问设置移除通道路由、深链默认工作台并支持自定义路径）；其 `4.2.0-beta.106` 行记录删除自建隧道整套与 HCM 原生服务层（约 -5000 行），人资页仅保留 WebView 主页 + 深链按钮——这些删除未改变工程/链接配置，仅在 `Info.plist` 的 ATS 与 scheme 白名单上留下痕迹。
+- `ATTENDANCE_ANALYSIS.md` 维护逐版构建记录表（版本 / 构建号 / 日期 / 变更），已补至 `4.3.0-beta.109`（2026-12-16，回顶三通道、下拉 2s 去抖刷新、悬浮按钮 3s 隐藏）；其 `4.2.0-beta.106` 行记录删除自建隧道整套与 HCM 原生服务层（约 -5000 行），人资页仅保留 WebView 主页 + 深链按钮——这些删除未改变工程/链接配置，仅在 `Info.plist` 的 ATS 与 scheme 白名单上留下痕迹。
 - DESIGN.md §9 提交前检查清单包含“版本号与构建号是否按规范更新”一项（人工检查项，非自动化强制）。
 
 ## 6. 产物、发布通道与仓库卫生

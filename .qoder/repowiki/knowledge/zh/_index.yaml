@@ -1,13 +1,13 @@
 # 知识卡导出索引文件
 schema_version: 1
 locale: zh-CN
-commit: 3185fa5c82cb691466a47b8a0972a42350039881
+commit: f673320c4f98ae61b7c2cd3713d50d5790de1438
 branch: main
-exported_at: "2026-12-17T10:32:53Z"
+exported_at: "2026-12-17T13:49:09Z"
 modules:
     app_core:
-        dir_name: 应用核心：入口路由、全局状态与共享模型
-        title: 应用核心：入口路由、全局状态与共享模型
+        dir_name: GT Go 广铁通沙箱逃逸文件助手 iOS 应用
+        title: GT Go 广铁通沙箱逃逸文件助手 iOS 应用
         scope:
             - GTGo/App/
             - GTGo/Design/
@@ -37,8 +37,8 @@ modules:
             - path: build
               reason: Config/Info.plist 定义 gtgo/blink URL scheme 与 emobile10/shortcuts 查询白名单，GTGoApp.handleOpenURL 与 EmobileDeepLinks 为实际消费方。
     attendance_features:
-        dir_name: 人资 WebView Tab、微信定位桥与广铁通深链入口
-        title: 人资 WebView Tab、微信定位桥与广铁通深链入口
+        dir_name: 人资 HCM WebView 与微信定位桥 _ 下拉快捷跳转模块
+        title: 人资 HCM WebView 与微信定位桥 / 下拉快捷跳转模块
         scope:
             - GTGo/Features/Attendance/
         source_files: []
@@ -48,8 +48,8 @@ modules:
             - path: build
               reason: Info.plist 的 LSApplicationQueriesSchemes(com.weaver.emobile10/emobile10/shortcuts) 是 EmobileDeepLinks.openSaved() 做 canOpenURL 校验的前提，人资页打卡按钮依赖该跳转。
     build:
-        dir_name: 构建配置与未签名 IPA 打包
-        title: 构建配置与未签名 IPA 打包
+        dir_name: 应用入口与全局状态路由（GTGo App 层）
+        title: 应用入口与全局状态路由（GTGo App 层）
         scope:
             - scripts/
             - GTGo.xcodeproj/
@@ -72,8 +72,8 @@ modules:
             - path: sandbox
               reason: FileService.extractZip/zip 调用 ZipReader.entries(in:)、ZipReader.extract(data:entries:to:) 与 ZipWriter.zip(directory:to:)，由 data_services 提供纯 Swift ZIP 编解码。
     file_features:
-        dir_name: 功能视图装配与导航编排层
-        title: 功能视图装配与导航编排层
+        dir_name: 通广铁（GT Go）iOS 应用编排层
+        title: 通广铁（GT Go）iOS 应用编排层
         scope:
             - GTGo/Features/
         source_files: []
@@ -84,8 +84,8 @@ modules:
         depends_on: []
         related_to: []
     file_features/access_storage_settings:
-        dir_name: 存储空间、沙箱访问与设置管理
-        title: 存储空间、沙箱访问与设置管理
+        dir_name: 沙箱访问状态、存储概览与功能设置中心
+        title: 沙箱访问状态、存储概览与功能设置中心
         scope:
             - GTGo/Features/Access/
             - GTGo/Features/Storage/
@@ -120,8 +120,8 @@ modules:
             - path: file_features/home_search_favorites
               reason: HomeView 以 router.path.append(.attachments/.imageGallery/.search/.favorites) 打开浏览/附件视图，SearchView/FavoritesView 又以 .browser(url) 跳回 BrowserView。
     file_features/home_search_favorites:
-        dir_name: 主页搜索与收藏功能模块
-        title: 主页搜索与收藏功能模块
+        dir_name: 文件主页、应用内搜索与收藏视图
+        title: 文件主页、应用内搜索与收藏视图
         scope:
             - GTGo/Features/Home/
             - GTGo/Features/Search/
@@ -170,8 +170,8 @@ modules:
         depends_on: []
         related_to: []
     sandbox:
-        dir_name: 沙箱逃逸与容器文件访问
-        title: 沙箱逃逸与容器文件访问
+        dir_name: 通广铁（GT Go）iOS 文件快捷助手应用
+        title: 通广铁（GT Go）iOS 文件快捷助手应用
         scope:
             - GTGo/Sandbox/
             - GTGo/Services/FileAccess.swift

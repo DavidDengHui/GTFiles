@@ -18,9 +18,10 @@
 ## 注入脚本（WeChatJSBridge）
 
 - 模拟微信 `WeixinJSBridge`：`getLocation` / `geoLocation` 立即回坐标（取「位置」页选中模拟点或默认广州铁路集团），`navigator.geolocation` 同样包装固定坐标。
-- `bottomFix` v3：页面贴底 fixed 导航按「标签栏实测遮挡高度」（原生 `tabBarOverlap()` 测量后注入 `window.__gtgoTabInset`，缺失回退 86）抬高并记录原始 bottom；内容留白只按「页面自身底部导航高度 + 间隙」计算、只加在真实可滚动的容器上（不再 html/body 双写）——内容可滚到屏幕底，透过底部标签栏液态玻璃透视页面。
-- `pullDetectJS`：仅在触摸链处于顶端时检测下拉，touchmove 上报 `gtPull {pull: 距离}`、touchend 上报 `{pullEnd: 松手距离}`，由原生按阈值判定刷新或钉住「快捷人资」。
-- `watermarkRemovalJS`：水印清除——隐藏 `watermark`/`shuiyin` 命名元素与「fixed/absolute + pointer-events:none + 大面积 + data:image 平铺背景或 canvas」判据命中的覆盖层，MutationObserver + 2s 巡检防页面重建。
+- `bottomFix`：`.el-footer` 设为 `display:contents` 移出布局流；`.bottom-menu`（首页/我的）保持原样式全宽、`position:fixed; bottom=window.__gtgoTabInset`（原生实测标签栏高度）悬浮在 App 标签栏上方；内容区 `padding-bottom` 收缩到 6px，内容可延伸到标签栏玻璃后透出。
+- `pullDetectJS`：仅在触摸链处于顶端时检测下拉（scrollTop 容差 6px），touchmove 上报 `gtPull {pull: 距离}`、touchend 上报 `{pullEnd: 松手距离}`，由原生按阈值判定刷新或钉住「快捷人资」。
+- `watermarkRemovalJS`：水印清除——隐藏 `watermark`/`shuiyin`/`mask_div` 命名元素与「fixed/absolute + pointer-events:none + data:image 平铺背景 / 低透明度旋转覆盖层 / canvas」判据命中的覆盖层，MutationObserver + 2s 巡检防重建。
+- `topFixJS`：WebView 全屏延伸到状态栏后，按页面首个搜索框/文本元素的原始位置测算，只补状态栏遮挡的差值，页面顶部蓝色背景图保持贴顶。
 - 下拉刷新：touchstart 记录控件链均在顶，touchmove 下拉开合后发 `refresh`，原生 2s 去抖后 reload（复用加载浮层）。
 - 回顶：`window.__gtgoScrollTop`（窗口 + 页面内滚动容器平滑回顶）。
 

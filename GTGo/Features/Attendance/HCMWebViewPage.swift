@@ -38,7 +38,7 @@ struct HCMWebViewPage: View {
                 isLoading: $isLoading,
                 onPull: handlePull
             )
-            .ignoresSafeArea(.container, edges: [.bottom])
+            .ignoresSafeArea(.container, edges: [.top, .bottom])
 
             statusBarTapArea
 
@@ -354,6 +354,11 @@ private struct HCMWebViewHost: UIViewRepresentable {
             forMainFrameOnly: true
         ))
         controller.addUserScript(WKUserScript(
+            source: WeChatJSBridge.topFixJS,
+            injectionTime: .atDocumentEnd,
+            forMainFrameOnly: true
+        ))
+        controller.addUserScript(WKUserScript(
             source: """
             (function () {
               try {
@@ -385,7 +390,7 @@ private struct HCMWebViewHost: UIViewRepresentable {
         webView.navigationDelegate = context.coordinator
         webView.uiDelegate = context.coordinator
         webView.allowsBackForwardNavigationGestures = true
-        webView.scrollView.contentInsetAdjustmentBehavior = .always
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
         // 与原生列表一致：点选中的 Tab / 点状态栏时页面回顶。
         webView.scrollView.scrollsToTop = true
         webView.isOpaque = false
@@ -531,6 +536,9 @@ private struct HCMWebViewHost: UIViewRepresentable {
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
             if message.name == WeChatJSBridge.pullHandlerName,
                let body = message.body as? [String: Any] {
+#if DEBUG
+                NSLog("[GT_PULL] %@", String(describing: body))
+#endif
                 if let end = body["pullEnd"] as? Double {
                     host.onPull?(CGFloat(end), true)
                 } else if let pull = body["pull"] as? Double {
@@ -652,9 +660,28 @@ private struct HCMWebViewHost: UIViewRepresentable {
             }
             if let lastDark { applyColorScheme(dark: lastDark, force: true) }
             webView.evaluateJavaScript("window.__gtgoTabInset = \(Double(tabBarOverlap()))")
+            let topInset = webView.safeAreaInsets.top > 0 ? webView.safeAreaInsets.top : (webView.window?.safeAreaInsets.top ?? 0)
+            webView.evaluateJavaScript("window.__gtgoTopInset = \(Double(topInset)); window.__gtgoApplyTopInset && window.__gtgoApplyTopInset();")
             let fixed = WeChatJSBridge.fixedCoordinate
             webView.evaluateJavaScript("window.__gtgoSetFixedLocation && window.__gtgoSetFixedLocation(\(fixed.latitude),\(fixed.longitude),60)")
             probeGuestState(webView)
+#if DEBUG
+            NSLog("[GT_TABINSET] %.1f", tabBarOverlap())
+            webView.evaluateJavaScript("JSON.stringify({pull:!!window.__gtgoPullDetect,wm:!!window.__gtgoNoWatermark,bf:!!window.__gtgoBottomFix,handler:!!window.webkit.messageHandlers.gtPull})") { result, error in
+                NSLog("[GT_FLAGS] %@ %@", String(describing: result ?? "nil"), error.map { $0.localizedDescription } ?? "nil")
+            }
+            if let script = ProcessInfo.processInfo.environment["GT_HCM_EVAL"], !script.isEmpty {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                    webView.evaluateJavaScript(script) { result, error in
+                        if let error {
+                            NSLog("[GT_HCM_EVAL] error %@", error.localizedDescription)
+                        } else {
+                            NSLog("[GT_HCM_EVAL] %@", String(describing: result ?? "nil"))
+                        }
+                    }
+                }
+            }
+#endif
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self, weak webView] in
                 guard let self, let webView else { return }
                 self.probeGuestState(webView)

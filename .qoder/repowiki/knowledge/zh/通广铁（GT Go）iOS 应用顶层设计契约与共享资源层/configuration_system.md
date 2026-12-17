@@ -62,7 +62,7 @@
 |---|---|---|
 | `gt.shortcutMenu` | 主屏幕快捷项的有序 action 原始值数组 | `ShortcutMenuStore.enabledActions`（`stringArray`/`set`） |
 
-`ShortcutAction` 枚举当前为 9 种：latestChat、latestProcess、latestMedia、search、favorites、browse、web、quickAttendance、location（`web` 显示名「人资主页」，`quickAttendance` 显示名「快捷人资」）。`shortcutType` 形如 `com.ddh.GTGo.action.<rawValue>`；`requiredTab` 把 action 映射到 files/attendance/location。默认列表为 `[.latestChat, .latestProcess, .latestMedia, .location]`。`apply()` 过滤依赖 Tab 被禁用的 action 后重建 `UIApplicationShortcutItem` 列表；编辑界面 `maxCount = 4`，达到上限时拒绝新增并提示。`toPendingAction()` 覆盖 latest*、search、favorites、browse；web/punch/location 返回 nil，由 `AppDelegate.handleTabShortcut` 转为 `gtgo://web|punch|location`。
+`ShortcutAction` 枚举当前为 10 种：latestChat、latestProcess、latestChatImage、latestMedia、search、favorites、browse、web、punch、location（`web` 显示名「考勤」，`punch` 显示名「打卡」；原 attendance/calendar 等已随原生考勤删除）。`shortcutType` 形如 `com.ddh.GTGo.action.<rawValue>`；`requiredTab` 把 action 映射到 files/attendance/location。默认列表为 `[.latestChat, .latestProcess, .search, .favorites]`。`apply()` 过滤依赖 Tab 被禁用的 action 后重建 `UIApplicationShortcutItem` 列表；编辑界面 `maxCount = 4`，达到上限时拒绝新增并提示。`toPendingAction()` 覆盖 latest*、search、favorites、browse；web/punch/location 返回 nil，由 `AppDelegate.handleTabShortcut` 转为 `gtgo://web|punch|location`。
 
 `AppDelegate` 处理冷启动 `launchOptions[.shortcutItem]` 与 `performActionFor`，并注册自定义 `GTSceneDelegate` 处理场景热启动的快捷项与 `openURLContexts`；未自定义场景代理时系统不会把热启动快捷项交给 App（代码注释说明）。
 
@@ -82,7 +82,7 @@
 ### 文件浏览、访问与位置
 
 - 文件浏览（BrowserView 专用）：`gt.sortKey` 默认 `date`、`gt.sortAscending` 默认 `false`、`gt.gridMode` 默认 `false`
-- 沙箱通道：仅 hotd0g（原 `sandbox.accessRoute` 路由偏好已随 worse_query 一起移除）；`GTContainerPath` 缓存广铁通 2.0 容器路径；`WQHotdogCarrierBookmark.v1` 保存 hotd0g carrier bookmark，`WQHotdogKeepExtensions` 为调试用保留扩展开关
+- 沙箱通道：`sandbox.accessRoute`（`auto` / `worseQuery` / `hotdog`），`AccessSetupView` 的 `@AppStorage` 与 `SandboxEscape.m`、`HotdogSupport.routeKey` 共用；`GTContainerPath` 缓存广铁通 2.0 容器路径；`WQHotdogCarrierBookmark.v1` 保存 hotd0g carrier bookmark，`WQHotdogKeepExtensions` 为调试用保留扩展开关
 - 账户范围：`GTAccountScope`（`AppModel.accountScopeKey`），`nil` 表示全部账户，变更时写入或移除
 - 位置模块（前缀 `fakeLocation.`）：`joystickSpeed`、`cellularCycle`、`routeTransmit`、`cellularMode`、`cellularOnboarded`、`lastCoordinate`、`lastName`、`favorites`；数值键读取时以 `> 0` 判断有效存档，否则回退代码内默认值（0.2 / 30 / 10）；另有 `inputCoordinateSystemWgs84` 控制坐标输入是否按 WGS-84
 - HCM Cookie：`HCMClient` 使用 `HTTPCookieStorage.shared`，并从 Application Support 下的 `hcm_cookies.json` 恢复；`adopt`/`clearCookies`/请求后调用 `persistCookies()` 原子写回
@@ -102,7 +102,7 @@
 | 变量 | 用途 | 使用位置 |
 |---|---|---|
 | `GT_DEMO_ROOT` | 覆盖容器根路径指向本地 Demo 目录，未设置时回退 `DemoContainer` Bundle 资源 | `AppModel` |
-| `GT_DEMO_SCREEN` | 启动后跳转：`browser`/`search`/`favorites`/`attachments`/`gallery`/`storage`/`accounts`/`settings`/`access`/`info`/`latestChat`/`latestMedia`/`attendance`/`hcmWeb`（考勤 Tab）/`blinkLocation`（位置 Tab） | `GTGoApp.applyDebugRouteIfNeeded()` |
+| `GT_DEMO_SCREEN` | 启动后跳转：`browser`/`search`/`favorites`/`attachments`/`gallery`/`storage`/`accounts`/`settings`/`access`/`info`/`latestChat`/`latestChatImage`/`attendance`/`hcmWeb`（考勤 Tab）/`blinkLocation`（位置 Tab） | `GTGoApp.applyDebugRouteIfNeeded()` |
 | `GT_DEMO_QUERY` | 预填充搜索关键词 | `SearchView` |
 | `GT_SHORTCUT_MENU` | 启动后自动打开快捷菜单设置页 | `SettingsDashboardView` |
 | `GT_SHOW_PERMISSIONS` | 启动后自动弹出权限浮层 | `SettingsDashboardView` |

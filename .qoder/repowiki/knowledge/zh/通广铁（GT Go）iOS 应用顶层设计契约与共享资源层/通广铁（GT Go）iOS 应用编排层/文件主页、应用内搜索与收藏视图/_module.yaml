@@ -1,0 +1,28 @@
+schema_version: 1
+module_path: file_features/home_search_favorites
+title: 文件主页、应用内搜索与收藏视图
+scope:
+    - GTGo/Features/Home/
+    - GTGo/Features/Search/
+    - GTGo/Features/Favorites/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: aee66eba-8ec5-49e2-adee-009beeb44ba1
+kk_ordinal: 1
+kk_cards:
+    architecture_design:
+        id: 86f958d1-1f9e-433c-9616-78104c313017
+        title: 文件主页、应用内搜索与收藏视图
+    coding_conventions:
+        id: f4f20675-54ed-470d-85ac-940364f505fd
+        title: 文件主页、应用内搜索与收藏视图
+    overview:
+        id: 0dccaf9e-cfda-460d-b4f9-feccfb23dffd
+        title: 文件主页、应用内搜索与收藏视图
+    tech_stack:
+        id: 6d34c6ce-2be1-4614-958b-757051ecc976
+        title: 文件主页、应用内搜索与收藏视图
+    unique_setup_and_commands:
+        id: b4718bdd-152b-4ca8-a961-58605bce06b8
+        title: 文件主页、应用内搜索与收藏视图
