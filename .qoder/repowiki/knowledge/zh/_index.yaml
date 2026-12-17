@@ -1,9 +1,9 @@
 # 知识卡导出索引文件
 schema_version: 1
 locale: zh-CN
-commit: f673320c4f98ae61b7c2cd3713d50d5790de1438
+commit: 9dfd56ab3d848c7b9eb04c01e229cb4f04aff8d9
 branch: main
-exported_at: "2026-12-17T13:49:09Z"
+exported_at: "2026-12-17T15:47:48Z"
 modules:
     app_core:
         dir_name: GT Go 广铁通沙箱逃逸文件助手 iOS 应用
@@ -48,8 +48,8 @@ modules:
             - path: build
               reason: Info.plist 的 LSApplicationQueriesSchemes(com.weaver.emobile10/emobile10/shortcuts) 是 EmobileDeepLinks.openSaved() 做 canOpenURL 校验的前提，人资页打卡按钮依赖该跳转。
     build:
-        dir_name: 应用入口与全局状态路由（GTGo App 层）
-        title: 应用入口与全局状态路由（GTGo App 层）
+        dir_name: Xcode 工程配置与无签名 IPA 打包发布
+        title: Xcode 工程配置与无签名 IPA 打包发布
         scope:
             - scripts/
             - GTGo.xcodeproj/

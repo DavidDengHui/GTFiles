@@ -9,6 +9,7 @@ struct BlinkSettingsView: View {
     @State private var confirmForget = false
     @State private var importError: String?
     @AppStorage(CellularDataSwitch.modeKey) private var cellularMode = "manual"
+    @AppStorage("fakeLocation.fieldworkPlaceId") private var fieldworkPlaceId = ""
 
     /// When embedded in a parent NavigationStack, suppress the local NavigationStack and toolbar.
     var embedded = false
@@ -44,6 +45,26 @@ struct BlinkSettingsView: View {
                     Text("连接状态")
                 } footer: {
                     Text("开发者服务配对只接受经回环 VPN 隧道（10.7.0.1:49152）的连接。")
+                }
+
+                Section {
+                    if model.favorites.isEmpty {
+                        Text("暂无收藏地址：请先在位置页收藏一个地址")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Picker("预选地址", selection: $fieldworkPlaceId) {
+                            Text("未选择").tag("")
+                            ForEach(model.favorites) { place in
+                                Text(place.name).tag(place.id.uuidString)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                    }
+                } header: {
+                    Text("自助外勤")
+                } footer: {
+                    Text("「自助外勤」快捷操作（快捷指令 / 桌面快捷 / gtgo://selffieldwork）会用这里的地址直接开始模拟位置，成功后深链跳转广铁通控制台。")
                 }
 
                 Section {

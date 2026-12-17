@@ -1,6 +1,6 @@
 schema_version: 1
 module_path: build
-title: 应用入口与全局状态路由（GTGo App 层）
+title: Xcode 工程配置与无签名 IPA 打包发布
 scope:
     - scripts/
     - GTGo.xcodeproj/
@@ -13,13 +13,16 @@ kk_ordinal: 6
 kk_cards:
     architecture_design:
         id: 2126e814-d498-443e-acf5-9b7e021b8885
-        title: 应用入口与全局状态路由（GTGo App 层）
+        title: Xcode 工程配置与无签名 IPA 打包发布
     coding_conventions:
         id: 59e04dbe-7c58-4088-88bf-ea73eb1b569a
-        title: 应用入口与全局状态路由（GTGo App 层）
+        title: Xcode 工程配置与无签名 IPA 打包发布
     overview:
         id: 35fbd73b-e520-4876-882b-825992a04637
-        title: 应用入口与全局状态路由（GTGo App 层）
+        title: Xcode 工程配置与无签名 IPA 打包发布
     tech_stack:
         id: b155b6ad-ef54-4ee8-9dd0-1904bbc79a44
-        title: 应用入口与全局状态路由（GTGo App 层）
+        title: Xcode 工程配置与无签名 IPA 打包发布
+    unique_setup_and_commands:
+        id: 0a82c021-cedb-49d6-8203-2958bdd79a42
+        title: Xcode 工程配置与无签名 IPA 打包发布

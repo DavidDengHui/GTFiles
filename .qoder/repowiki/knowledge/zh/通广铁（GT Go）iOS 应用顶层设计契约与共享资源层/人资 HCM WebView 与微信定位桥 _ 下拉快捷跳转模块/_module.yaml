@@ -23,3 +23,6 @@ kk_cards:
     tech_stack:
         id: e3992e04-181b-4f60-930a-9745284710cf
         title: 人资 HCM WebView 与微信定位桥 / 下拉快捷跳转模块
+    unique_setup_and_commands:
+        id: 22afd8e5-cd83-4b20-8b01-c632bcc061fa
+        title: 人资 HCM WebView 与微信定位桥 / 下拉快捷跳转模块

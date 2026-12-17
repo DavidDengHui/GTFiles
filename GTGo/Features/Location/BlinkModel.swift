@@ -150,7 +150,34 @@ final class BlinkModel: ObservableObject {
         guard !isBusy, !pairing.isBusy else { return }
         let target = selected
         let name = selectedName
-        Task { await apply(target: target, name: name) }
+        Task { _ = await apply(target: target, name: name) }
+    }
+
+    static let fieldworkPlaceKey = "fakeLocation.fieldworkPlaceId"
+
+    /// 设置中预选的「自助外勤」地址（来自收藏地点）。
+    var fieldworkPlace: Place? {
+        guard let id = UserDefaults.standard.string(forKey: Self.fieldworkPlaceKey), !id.isEmpty else { return nil }
+        return favorites.first { $0.id.uuidString == id }
+    }
+
+    /// 自助外勤：用预选地址直接开始位置模拟，成功后深链跳转到广铁通控制台。
+    @discardableResult
+    func performSelfFieldwork() async -> Bool {
+        guard let place = fieldworkPlace else {
+            errorMessage = "尚未预选「自助外勤」地址：请到 设置 → 位置设置 → 自助外勤 选择一个收藏地址。"
+            return false
+        }
+        guard !isBusy, !pairing.isBusy else {
+            errorMessage = "位置模拟正在进行中，请稍后再试。"
+            return false
+        }
+        select(place.coordinate, name: place.name)
+        let ok = await apply(target: place.coordinate, name: place.name)
+        if ok {
+            _ = EmobileDeepLinks.openSaved()
+        }
+        return ok
     }
 
     func restore() {
@@ -510,10 +537,11 @@ final class BlinkModel: ObservableObject {
     }
 
 
-    private func apply(target: Coordinate, name: String) async {
+    @discardableResult
+    private func apply(target: Coordinate, name: String) async -> Bool {
         guard target.isValid else {
             errorMessage = FakeLocationError.invalidCoordinate.localizedDescription
-            return
+            return false
         }
         isBusy = true
         errorMessage = nil
@@ -529,7 +557,7 @@ final class BlinkModel: ObservableObject {
             try ensurePairing()
             cellularFlow = !NetworkStatus.onWiFi
             if cellularFlow {
-                guard await prepareCellularLink() else { return }
+                guard await prepareCellularLink() else { return false }
                 activityText = "正在传送位置…"
                 try await LocationEngine.perform(.set(target), pairingPath: try PairingStore.fileURL().path)
                 activityText = nil
@@ -542,7 +570,7 @@ final class BlinkModel: ObservableObject {
                 updateJoystickLoop()
                 remember(target: target, name: name)
             } else {
-                guard await ensureTunnelReady() else { return }
+                guard await ensureTunnelReady() else { return false }
                 activityText = "正在传送位置…"
                 try await LocationEngine.perform(.set(target), pairingPath: try PairingStore.fileURL().path)
                 activityText = nil
@@ -554,6 +582,7 @@ final class BlinkModel: ObservableObject {
             }
             startKeepalive()
             UINotificationFeedbackGenerator().notificationOccurred(.success)
+            return true
         } catch {
             lastDiagnostic = await LocationEngine.lastFailureDetails()
             let cellular = cellularFlow
@@ -563,6 +592,7 @@ final class BlinkModel: ObservableObject {
             if cellular {
                 errorMessage = (errorMessage ?? "") + "\n异常中断：已恢复为数据开、VPN 关。"
             }
+            return false
         }
     }
 

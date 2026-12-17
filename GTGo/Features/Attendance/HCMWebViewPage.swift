@@ -14,12 +14,14 @@ struct HCMWebViewPage: View {
     @State private var chooserShownForGuest = false
     /// 顶部下拉手势的实时距离（跟随手指），0 表示未在下拉。
     @State private var pullDistance: CGFloat = 0
+    /// 本次下拉到达过的最大距离；松手不在最高点时视为回拉、不刷新。
+    @State private var pullPeak: CGFloat = 0
     /// 短距离下拉松手后钉住的「快捷人资」胶囊。
     @State private var quickPill = false
     @State private var quickPillTask: Task<Void, Never>?
 
     /// 松手执行刷新的下拉距离。
-    static let refreshPullThreshold: CGFloat = 110
+    static let refreshPullThreshold: CGFloat = 170
     /// 松手后出现「快捷人资」按钮的最小下拉距离。
     static let pullShowThreshold: CGFloat = 28
     /// 胶囊跟随手指的最大位移。
@@ -103,16 +105,17 @@ struct HCMWebViewPage: View {
 
     /// 状态栏区域点击 → 页面回顶（WebView 不参与系统状态栏手势的兜底通道）。
     private var statusBarTapArea: some View {
-        GeometryReader { proxy in
-            Color.clear
-                .frame(height: max(24, proxy.safeAreaInsets.top))
-                .frame(maxWidth: .infinity)
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    NotificationCenter.default.post(name: .hcmWebScrollTop, object: nil)
-                }
-        }
-        .ignoresSafeArea(edges: .top)
+        let top = (UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first?.keyWindow?.safeAreaInsets.top) ?? 47
+        return Color.clear
+            .frame(maxWidth: .infinity)
+            .frame(height: max(24, top))
+            .contentShape(Rectangle())
+            .onTapGesture {
+                NotificationCenter.default.post(name: .hcmWebScrollTop, object: nil)
+            }
+            .ignoresSafeArea(edges: .top)
     }
 
     /// 顶部下拉头：跟随手指出现「快捷人资」，拉过阈值变「松手刷新」。
@@ -120,7 +123,7 @@ struct HCMWebViewPage: View {
     @ViewBuilder
     private var pullHeader: some View {
         if pullDistance > 4 || quickPill {
-            let armed = pullDistance >= Self.refreshPullThreshold
+            let armed = pullDistance >= Self.refreshPullThreshold && pullDistance >= pullPeak - 4
             Button {
                 guard quickPill else { return }
                 dismissQuickPill()
@@ -169,15 +172,20 @@ struct HCMWebViewPage: View {
         }
     }
 
-    private func handlePull(_ distance: CGFloat, _ isEnd: Bool) {
+    private func handlePull(_ distance: CGFloat, _ isEnd: Bool, _ peak: CGFloat) {
+        let peakValue = max(peak, distance)
         if isEnd {
-            if distance >= Self.refreshPullThreshold {
+            // 只有到达最高点后立即松手才刷新；任何回拉（松手点低于最高点 >4pt）都取消。
+            let retreated = peakValue - distance > 4
+            if !retreated, distance >= Self.refreshPullThreshold {
                 dismissQuickPill()
                 pullDistance = 0
+                pullPeak = 0
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                 NotificationCenter.default.post(name: .hcmWebReload, object: nil)
-            } else if distance >= Self.pullShowThreshold {
+            } else if !retreated, distance >= Self.pullShowThreshold {
                 pullDistance = 0
+                pullPeak = 0
                 quickPill = true
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 quickPillTask?.cancel()
@@ -188,11 +196,13 @@ struct HCMWebViewPage: View {
                 }
             } else {
                 pullDistance = 0
+                pullPeak = 0
                 dismissQuickPill()
             }
         } else {
             if quickPill { dismissQuickPill() }
             pullDistance = max(0, distance)
+            if pullDistance <= 4 { pullPeak = 0 } else { pullPeak = max(pullPeak, peakValue) }
         }
     }
 
@@ -313,7 +323,7 @@ private struct HCMWebViewHost: UIViewRepresentable {
     @Binding var loadError: String?
     @Binding var isLoading: Bool
     /// 滚动方向回调：true = 下滚（悬浮按钮避让），false = 上滚或停手恢复。
-    var onPull: ((_ distance: CGFloat, _ isEnd: Bool) -> Void)? = nil
+    var onPull: ((_ distance: CGFloat, _ isEnd: Bool, _ peak: CGFloat) -> Void)? = nil
 
     /// 浏览器模式 UA：定位走 navigator.geolocation（带固定坐标兜底）。
     static let safariUA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
@@ -485,7 +495,7 @@ private struct HCMWebViewHost: UIViewRepresentable {
             let sv = webView.scrollView
             guard sv.contentSize.height <= sv.bounds.height + 0.5 else { return }
             sv.contentInset.bottom = max(sv.contentInset.bottom, 1)
-            sv.setContentOffset(CGPoint(x: 0, y: 0.8), animated: false)
+            sv.setContentOffset(CGPoint(x: 0, y: 0.9), animated: false)
         }
 
         /// App 底部标签栏在窗口中的实际遮挡高度：只按这个高度抬高页面底部导航，
@@ -524,7 +534,7 @@ private struct HCMWebViewHost: UIViewRepresentable {
                 let prev = self.lastOffsetY
                 self.lastOffsetY = y
                 // 系统回顶是一次上行跳变；手动拖动/惯性滚动均有对应标志位，不会误触。
-                guard prev - y > 1, y < 1.2,
+                guard prev - y > 0.25, y < 1.2,
                       !sv.isDragging, !sv.isDecelerating, !sv.isTracking,
                       Date().timeIntervalSince(self.lastTopFireAt) > 1 else { return }
                 self.lastTopFireAt = Date()
@@ -539,12 +549,13 @@ private struct HCMWebViewHost: UIViewRepresentable {
 #if DEBUG
                 NSLog("[GT_PULL] %@", String(describing: body))
 #endif
+                let peak = (body["pullMax"] as? NSNumber)?.doubleValue ?? 0
                 if let end = body["pullEnd"] as? Double {
-                    host.onPull?(CGFloat(end), true)
+                    host.onPull?(CGFloat(end), true, CGFloat(peak))
                 } else if let pull = body["pull"] as? Double {
-                    host.onPull?(CGFloat(pull), false)
+                    host.onPull?(CGFloat(pull), false, CGFloat(peak))
                 } else if let pull = body["pull"] as? Int {
-                    host.onPull?(CGFloat(pull), false)
+                    host.onPull?(CGFloat(pull), false, CGFloat(peak))
                 }
                 return
             }

@@ -1,6 +1,6 @@
 {
-  "version": "4.4.3-beta.113",
-  "build": 113,
-  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.4.3-beta.113/GTGo-beta-4.4.3-113.ipa",
-  "note": "人资页体验修复：下拉手势在页面轻微回弹（scrollTop 1-6px）时也能触发，超过阈值松手才刷新、回拉不刷新；顶部全屏延伸到状态栏（蓝色背景铺满状态栏，搜索框自动下移不被遮挡）；页内「首页/我的」导航保持原样式全宽悬浮于 App 标签栏上方，内容可延伸到标签栏玻璃后透出并可滚动操作；水印清除覆盖 mask_div 平铺水印层。检查更新改为多反代/镜像并发竞速、支持自定义更新源（设置→更新源），并按运行环境自动调用 LiveContainer/SideStore/AltStore 完成安装；仓库已公开作为默认更新源。"
+  "version": "4.5.0-beta.114",
+  "build": 114,
+  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.5.0-beta.114/GTGo-beta-4.5.0-114.ipa",
+  "note": "新增「自助外勤」快捷操作：在设置→位置设置预选一个收藏地址，支持快捷指令/桌面长按快捷项/gtgo://selffieldwork 调用，直接用该地址开始位置模拟，成功后深链跳转广铁通控制台；下拉刷新阈值提高到 170pt 且仅在到达最远点立即松手才刷新，任何回拉都取消；修复人资页状态栏点击与点选中的 Tab 回顶（按真实安全区高度、回顶检测阈值放宽）；检查更新为 SideStore 增加全自动安装流程（先检 Apple ID 服务连通，再检回环链路，必要时自动拉起 LocalDevVPN 并等待就绪，安装返回后自动关 VPN 并软重启；缺条件弹窗指导含重试/下载安装包）"
 }

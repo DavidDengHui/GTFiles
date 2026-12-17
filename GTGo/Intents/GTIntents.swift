@@ -86,6 +86,17 @@ struct SearchFilesIntent: AppIntent {
     }
 }
 
+struct SelfFieldworkIntent: AppIntent {
+    static var title: LocalizedStringResource = "自助外勤"
+    static var description = IntentDescription("用设置中预选的地址开始模拟位置，成功后深链跳转广铁通控制台。")
+    static var openAppWhenRun: Bool = true
+
+    func perform() async throws -> some IntentResult {
+        await AppRouter.shared.enqueue(.selfFieldwork)
+        return .result()
+    }
+}
+
 struct StartLocationSimulationIntent: AppIntent {
     static var title: LocalizedStringResource = "位置模拟（经纬度）"
     static var description = IntentDescription("传入经纬度，打开 App 并立即开始位置模拟。")
@@ -178,6 +189,15 @@ struct GTGoShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "搜索关键词",
             systemImageName: "magnifyingglass"
+        )
+        AppShortcut(
+            intent: SelfFieldworkIntent(),
+            phrases: [
+                "用\(.applicationName)自助外勤",
+                "让\(.applicationName)开始自助外勤",
+            ],
+            shortTitle: "自助外勤",
+            systemImageName: "figure.walk"
         )
         AppShortcut(
             intent: StartLocationSimulationIntent(),

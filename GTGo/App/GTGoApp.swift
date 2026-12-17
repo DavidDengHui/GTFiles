@@ -121,6 +121,7 @@ struct RootView: View {
         .onChange(of: scenePhase) { phase in
             if phase == .active {
                 ShortcutMenuStore.apply()
+                AppUpdateService.shared.handleForegroundAfterInstallIfNeeded()
                 if model.isResolved { consumePending() }
             }
         }
@@ -204,6 +205,9 @@ struct RootView: View {
         case "location", "cellular":
             switchToTab(.location)
             blinkModel.handleOpenURL(url)
+        case "selffieldwork":
+            switchToTab(.location)
+            router.enqueue(.selfFieldwork)
         default:
             break
         }
@@ -239,6 +243,12 @@ struct RootView: View {
             switchToTab(.files)
             router.pendingSearchQuery = query
             router.path = [.search]
+        case .selfFieldwork:
+            switchToTab(.location)
+            Task {
+                let ok = await blinkModel.performSelfFieldwork()
+                if !ok { switchToTab(.location) }
+            }
         case .simulateLocation(let latitude, let longitude, let name):
             switchToTab(.location)
             let coordinate = Coordinate(latitude: latitude, longitude: longitude)

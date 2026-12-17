@@ -189,7 +189,7 @@ enum WeChatJSBridge {
           if (e.touches && e.touches.length > 1) { start = null; return; }
           var t = e.touches && e.touches[0];
           if (!t) { start = null; return; }
-          start = { x: t.clientX, y: t.clientY, ok: chainAtTop(e.target), active: false };
+          start = { x: t.clientX, y: t.clientY, ok: chainAtTop(e.target), active: false, max: 0 };
         }, true);
         document.addEventListener('touchmove', function (e) {
           if (!start) { return; }
@@ -199,18 +199,19 @@ enum WeChatJSBridge {
           var dx = Math.abs(t.clientX - start.x);
           if (dy > 6 && dx < dy && start.ok) {
             start.active = true;
+            if (dy > start.max) { start.max = dy; }
             var now = Date.now();
-            if (now - lastSent > 16) { lastSent = now; send({ pull: Math.round(dy) }); }
+            if (now - lastSent > 16) { lastSent = now; send({ pull: Math.round(dy), pullMax: Math.round(start.max) }); }
           } else if (start.active && dy <= 6) {
             start.active = false;
-            send({ pull: 0 });
+            send({ pull: 0, pullMax: 0 });
           }
         }, true);
         var end = function (e) {
           if (!start) { return; }
           var t = e.changedTouches && e.changedTouches[0];
           var dy = start.active && t ? Math.max(0, t.clientY - start.y) : 0;
-          if (start.active) { send({ pullEnd: Math.round(dy) }); }
+          if (start.active) { send({ pullEnd: Math.round(dy), pullMax: Math.round(start.max) }); }
           start = null;
         };
         document.addEventListener('touchend', end, true);

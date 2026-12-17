@@ -46,6 +46,12 @@
 操作: 打开收藏文件列表
 ```
 
+### SelfFieldworkIntent
+```
+标题: 自助外勤
+操作: 用预选的收藏地址开始模拟位置，成功后深链跳转广铁通控制台
+```
+
 ### StartLocationSimulationIntent
 ```
 标题: 位置模拟（经纬度）
@@ -67,6 +73,7 @@ gtgo://favorites       → 文件 Tab, router.path = [.favorites]
 gtgo://browse          → 文件 Tab, openBrowse()
 gtgo://attendance|web  → 人资 Tab
 gtgo://location|cellular → 位置 Tab
+gtgo://selffieldwork → 自助外勤
 gtgo://settings|access|storage|gallery|accounts|info → 对应页面
 ```
 
