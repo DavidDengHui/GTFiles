@@ -1,7 +1,7 @@
 {
-  "version": "4.7.10-beta.128",
-  "build": 128,
-  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.10-beta.128/com.ddh.GTGo.ipa",
-  "sidestoreUrl": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.10-beta.128/com.ddh.GTGo.ipa",
-  "note": "收藏改为每排最多2个按钮纵向排列；长按按钮使用原生液态玻璃 context menu，可按住直接滑到菜单项选择；收藏编辑拖拽时按钮跟随手指，松手排序；设置页保持逐个置顶排序"
+  "version": "4.7.11",
+  "build": 129,
+  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.11/com.ddh.GTGo.ipa",
+  "sidestoreUrl": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.11/com.ddh.GTGo.ipa",
+  "note": "正式版：应用快捷菜单行箭头样式统一；位置模拟页跳转设置改为直接进入位置设置页；收录收藏原生菜单、两列布局、拖拽跟手、设置逐个置顶等全部改进"
 }

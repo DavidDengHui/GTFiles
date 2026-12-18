@@ -25,10 +25,6 @@ struct MapScreen: View {
         }
         .ignoresSafeArea(.container, edges: .top)
         .background(Color(uiColor: .systemBackground))
-        .sheet(isPresented: $model.showSettings) {
-            BlinkSettingsView(model: model, pairing: model.pairing)
-                .presentationDragIndicator(.visible)
-        }
         .sheet(isPresented: $showCoordinateEntry) {
             CoordinateEntryView { coordinate, name in
                 select(coordinate, name: name, focus: true)
@@ -55,7 +51,7 @@ struct MapScreen: View {
             if model.tunnelState == .offline || !model.pairing.hasPairing {
                 Button("打开设置") {
                     model.errorMessage = nil
-                    AppRouter.shared.goToSettingsTab()
+                    AppRouter.shared.goToLocationSettings()
                 }
             }
             Button("好", role: .cancel) { model.errorMessage = nil }
@@ -80,7 +76,7 @@ struct MapScreen: View {
                 #endif
                 if !stay {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                        AppRouter.shared.goToSettingsTab()
+                        AppRouter.shared.goToLocationSettings()
                     }
                 }
             }
@@ -382,7 +378,7 @@ struct MapScreen: View {
             if model.pairing.hasPairing {
                 model.connectLoopbackVPN()
             } else {
-                AppRouter.shared.goToSettingsTab()
+                AppRouter.shared.goToLocationSettings()
             }
         } label: {
             HStack(spacing: 11) {
@@ -403,7 +399,7 @@ struct MapScreen: View {
                 if model.pairing.hasPairing {
                     Button("设置") {
                         searchFocused = false
-                        AppRouter.shared.goToSettingsTab()
+                        AppRouter.shared.goToLocationSettings()
                     }
                     .font(.caption.weight(.semibold))
                     .buttonStyle(.borderless)

@@ -13,9 +13,9 @@ struct SettingsDashboardView: View {
     @State private var showUpdateSheet = false
     @State private var confirmRestart = false
     @State private var settingsTab: AppTab?
+    @State private var showShortcutMenu = false
     @AppStorage("gt.pendingRestart") private var pendingRestart = false
     #if DEBUG
-    @State private var debugShowShortcutMenu = false
     @State private var debugShowAttendanceSettings = false
     @State private var debugShowFileSettings = false
     #endif
@@ -76,10 +76,14 @@ struct SettingsDashboardView: View {
                 tabFlags[tab] = tab.isEnabled()
             }
             orderedTabs = TabFeatureFlags.orderedTabs
+            if let pending = router.pendingSettingsTab {
+                router.pendingSettingsTab = nil
+                settingsTab = pending
+            }
             #if DEBUG
             let env = ProcessInfo.processInfo.environment
             if env["GT_SHORTCUT_MENU"] != nil {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { debugShowShortcutMenu = true }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { showShortcutMenu = true }
             }
             if env["GT_SHOW_PERMISSIONS"] != nil {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { showPermissionSheet = true }
@@ -93,9 +97,6 @@ struct SettingsDashboardView: View {
             #endif
         }
         #if DEBUG
-        .navigationDestination(isPresented: $debugShowShortcutMenu) {
-            ShortcutMenuSettingsView()
-        }
         .navigationDestination(isPresented: $debugShowAttendanceSettings) {
             AttendanceSettingsView()
         }
@@ -103,6 +104,14 @@ struct SettingsDashboardView: View {
             FileSettingsView()
         }
         #endif
+        .onChange(of: router.pendingSettingsTab) { _, pending in
+            guard let pending else { return }
+            router.pendingSettingsTab = nil
+            settingsTab = pending
+        }
+        .navigationDestination(isPresented: $showShortcutMenu) {
+            ShortcutMenuSettingsView()
+        }
         .navigationDestination(item: $settingsTab) { tab in
             switch tab {
             case .files:
@@ -199,8 +208,8 @@ struct SettingsDashboardView: View {
                     settingsTab = tab
                 }
             }
-            NavigationLink {
-                ShortcutMenuSettingsView()
+            Button {
+                showShortcutMenu = true
             } label: {
                 HStack(spacing: 12) {
                     Color.clear
@@ -211,9 +220,11 @@ struct SettingsDashboardView: View {
                     Text("应用快捷菜单")
                         .foregroundStyle(.primary)
                     Spacer(minLength: 8)
+                    rowChevron
                 }
                 .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
         } header: {
             Text("功能")
         } footer: {

@@ -35,11 +35,12 @@ final class AppRouter: ObservableObject {
 
     @Published var path: [Route] = []
     @Published var showAccessSetup = false
-    @Published var showSettings = false
     @Published var pending: PendingAction?
     @Published var pendingSearchQuery: String?
     @Published var externalURL: URL?
     @Published var navigateToSettingsTab = false
+    /// 从位置页跳转设置 Tab 时，进一步推入位置设置页。
+    @Published var pendingSettingsTab: AppTab?
     private var lastExternal: (url: URL, at: Date)?
 
     /// Deep-link 入口（onOpenURL 与 SceneDelegate 双通道共用），1.5 秒内同 URL 去重。
@@ -56,6 +57,11 @@ final class AppRouter: ObservableObject {
     }
 
     func goToSettingsTab() {
+        navigateToSettingsTab = true
+    }
+
+    func goToLocationSettings() {
+        pendingSettingsTab = .location
         navigateToSettingsTab = true
     }
 

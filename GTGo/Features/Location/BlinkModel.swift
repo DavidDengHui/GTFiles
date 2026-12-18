@@ -18,7 +18,6 @@ final class BlinkModel: ObservableObject {
     @Published private(set) var isSimulating = false
     @Published private(set) var appliedCoordinate: Coordinate?
     @Published private(set) var isBusy = false
-    @Published var showSettings = false
     @Published private(set) var tunnelState: TunnelState = .unknown
     @Published private(set) var isLinkingVPN = false
     @Published private(set) var activityText: String?
@@ -1047,15 +1046,11 @@ final class BlinkModel: ObservableObject {
 
     private func ensurePairing() throws {
         guard pairing.hasPairing else {
-            showSettings = true
             throw FakeLocationError.pairingMissing
         }
     }
 
     private func handle(_ error: Error) {
-        if let error = error as? FakeLocationError, error == .pairingMissing {
-            showSettings = true
-        }
         let description = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         errorMessage = lastDiagnostic.isEmpty ? description : description + "\n" + lastDiagnostic
     }
