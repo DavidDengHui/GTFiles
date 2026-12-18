@@ -133,15 +133,29 @@ struct UpdateSheetView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
+                    if updater.isInstalling {
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small)
+                            Text("正在更新中…")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                     HStack(spacing: 12) {
                         Button {
                             install()
                         } label: {
-                            Text("立即安装")
-                                .font(.subheadline.weight(.semibold))
-                                .frame(maxWidth: .infinity)
+                            HStack(spacing: 8) {
+                                if updater.isInstalling {
+                                    ProgressView().controlSize(.small).tint(.white)
+                                }
+                                Text(updater.isInstalling ? "正在更新中…" : "立即安装")
+                                    .font(.subheadline.weight(.semibold))
+                            }
+                            .frame(maxWidth: .infinity)
                         }
                         .nativeGlassButtonStyle(prominent: true)
+                        .disabled(updater.isInstalling)
 
                         Button {
                             updater.mute(version)
@@ -151,7 +165,7 @@ struct UpdateSheetView: View {
                                 .frame(maxWidth: .infinity)
                         }
                         .nativeGlassButtonStyle()
-                        .disabled(updater.mutedVersion == version)
+                        .disabled(updater.mutedVersion == version || updater.isInstalling)
                     }
                     .padding(.top, 2)
                 }

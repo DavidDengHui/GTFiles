@@ -585,6 +585,21 @@ struct MapScreen: View {
                     .tint(BlinkTheme.accent)
                     .disabled(model.isBusy || model.pairing.isBusy)
                 }
+
+                if model.isSimulating && !model.isNavigating {
+                    Button { openWorkbench() } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "square.grid.2x2")
+                            Text("工作台")
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .frame(height: 44)
+                        .padding(.horizontal, 14)
+                        .contentShape(Rectangle())
+                    }
+                    .nativeGlassButtonStyle()
+                    .accessibilityLabel("打开广铁通工作台")
+                }
             }
 
             if model.isSimulating && !model.monitor.canRunInBackground {
@@ -656,6 +671,13 @@ struct MapScreen: View {
             Text("每 5 秒保持")
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
+        }
+    }
+
+    private func openWorkbench() {
+        if EmobileDeepLinks.open(path: "/mobile/uk/application") { return }
+        if !EmobileDeepLinks.openApp() {
+            model.errorMessage = "未检测到广铁通。"
         }
     }
 

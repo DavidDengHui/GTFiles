@@ -10,6 +10,10 @@ struct HomeView: View {
     @State private var favoriteFrames: [String: CGRect] = [:]
     @State private var favoriteDragSnapshot: [String: CGRect] = [:]
     @State private var draggingFavorite: String?
+    @State private var favoritePressTask: Task<Void, Never>?
+    @State private var favoritePressPoint: CGPoint?
+    @State private var favoritePressFired = false
+    @State private var favoriteMenuTarget: FavoriteItem?
 
     var body: some View {
         List {
@@ -116,6 +120,21 @@ struct HomeView: View {
             }
         }
         .task(id: model.isResolved) { await loadAccounts() }
+        .onDisappear { cancelFavoriteLongPress() }
+        .alert(favoriteMenuTarget?.name ?? "收藏",
+               isPresented: favoriteMenuBinding,
+               presenting: favoriteMenuTarget) { item in
+            if let entry = model.favoriteEntry(item) {
+                Button("分享") { model.share([entry]) }
+                Button("简介") { model.showInfo(entry) }
+            }
+            Button("取消收藏", role: .destructive) {
+                model.favorites.remove(relativePath: item.relativePath)
+            }
+            Button("取消", role: .cancel) {}
+        } message: { _ in
+            Text("选择操作")
+        }
     }
 
     private func loadAccounts() async {
@@ -218,23 +237,18 @@ struct HomeView: View {
                                 favoriteChipView(item, index: index)
                             }
                         }
-                        .padding(.vertical, 2)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 6)
                     }
                     .scrollDisabled(favoritesEditing)
-                    .coordinateSpace(name: "favoritesCard")
                     .onPreferenceChange(FavoriteChipFramePreferenceKey.self) { frames in
                         favoriteFrames = frames
                     }
                 }
-                .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+                .coordinateSpace(name: "favoritesCard")
                 .contentShape(Rectangle())
-                .simultaneousGesture(
-                    LongPressGesture(minimumDuration: 0.35).onEnded { _ in
-                        if !favoritesEditing {
-                            withAnimation(.snappy(duration: 0.2)) { favoritesEditing = true }
-                        }
-                    }
-                )
+                .simultaneousGesture(favoritePressGesture)
             }
         } header: {
             HStack {
@@ -263,8 +277,8 @@ struct HomeView: View {
     private func favoriteChipView(_ item: FavoriteItem, index: Int) -> some View {
         let core = TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !favoritesEditing)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
-            let angle = favoritesEditing ? sin(t * 16 + Double(index) * 0.9) * 2.4 : 0
-            FavoriteChip(item: item, isEditing: favoritesEditing)
+            let angle = favoritesEditing ? sin(t * 14 + Double(index) * 0.8) * 0.9 : 0
+            FavoriteChip(item: item, isEditing: favoritesEditing, onTap: { openFavorite(item) })
                 .rotationEffect(.degrees(angle))
         }
         .background(
@@ -275,6 +289,7 @@ struct HomeView: View {
                 )
             }
         )
+        .contentShape(Rectangle())
         if favoritesEditing {
             core.highPriorityGesture(
                 DragGesture(minimumDistance: 2, coordinateSpace: .named("favoritesCard"))
@@ -284,6 +299,94 @@ struct HomeView: View {
         } else {
             core
         }
+    }
+
+    private var favoritePressGesture: some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .named("favoritesCard"))
+            .onChanged { value in
+                guard !favoritesEditing else { return }
+                if favoritePressPoint == nil {
+                    favoritePressPoint = value.startLocation
+                    favoritePressFired = false
+                    scheduleFavoriteLongPress(at: value.startLocation)
+                }
+                if let start = favoritePressPoint,
+                   hypot(value.location.x - start.x, value.location.y - start.y) > 12 {
+                    favoritePressFired = true
+                    cancelFavoriteLongPress()
+                }
+            }
+            .onEnded { value in
+                let tapPoint = favoritePressPoint
+                let shouldTap = favoritePressPoint != nil && !favoritePressFired && !favoritesEditing
+                cancelFavoriteLongPress()
+                if shouldTap { handleFavoriteTap(at: tapPoint ?? value.location) }
+                favoritePressFired = false
+            }
+    }
+
+    private func scheduleFavoriteLongPress(at point: CGPoint) {
+        favoritePressTask?.cancel()
+        favoritePressTask = Task {
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            guard !Task.isCancelled else { return }
+            await MainActor.run { handleFavoriteLongPress(at: point) }
+        }
+    }
+
+    private func cancelFavoriteLongPress() {
+        favoritePressTask?.cancel()
+        favoritePressTask = nil
+        favoritePressPoint = nil
+    }
+
+    private func handleFavoriteLongPress(at point: CGPoint) {
+        guard !Task.isCancelled else { return }
+        favoritePressFired = true
+        favoritePressTask = nil
+        favoritePressPoint = nil
+        guard !favoritesEditing else { return }
+        let hit = favoriteItem(at: point)
+        if let hit {
+            favoriteMenuTarget = hit
+        } else {
+            withAnimation(.snappy(duration: 0.2)) { favoritesEditing = true }
+        }
+    }
+
+    private func handleFavoriteTap(at point: CGPoint) {
+        guard !favoritesEditing else { return }
+        if let item = favoriteItem(at: point) {
+            openFavorite(item)
+        }
+    }
+
+    private func favoriteItem(at point: CGPoint) -> FavoriteItem? {
+        model.favorites.items.first { item in
+            guard let frame = favoriteFrames[item.id] else { return false }
+            return frame.insetBy(dx: -4, dy: -4).contains(point)
+        }
+    }
+
+    private func openFavorite(_ item: FavoriteItem) {
+        if let entry = model.favoriteEntry(item) {
+            if entry.isDirectory {
+                router.path.append(.browser(entry.url))
+            } else {
+                model.preview(entry)
+            }
+        } else {
+            model.alert = AlertPayload(title: "收藏已失效", message: item.name)
+        }
+    }
+
+    private var favoriteMenuBinding: Binding<Bool> {
+        Binding(
+            get: { favoriteMenuTarget != nil },
+            set: { shown in
+                if !shown { favoriteMenuTarget = nil }
+            }
+        )
     }
 
     private func handleFavoriteDrag(_ item: FavoriteItem, value: DragGesture.Value) {
@@ -356,55 +459,45 @@ private struct ActionRowLabel: View {
 
 struct FavoriteChip: View {
     @EnvironmentObject private var model: AppModel
-    @EnvironmentObject private var router: AppRouter
 
     let item: FavoriteItem
     var isEditing: Bool = false
+    var onTap: (() -> Void)? = nil
 
     var body: some View {
         let entry = model.favoriteEntry(item)
 
         Button {
-            guard !isEditing else { return }
-            open(entry)
+            onTap?()
         } label: {
             chipLabel(entry: entry)
         }
         .nativeGlassButtonStyle()
         .buttonBorderShape(.capsule)
+        .allowsHitTesting(false)
     }
 
     private func chipLabel(entry: FileEntry?) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 7) {
             if let entry {
-                FileIcon(entry: entry, size: 30)
+                FileIcon(entry: entry, size: 20)
             } else {
                 Image(systemName: "questionmark.folder")
+                    .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(.secondary)
-                    .frame(width: 34, height: 30)
+                    .frame(width: 20, height: 20)
             }
             Text(item.name)
-                .font(.footnote)
+                .font(.subheadline)
                 .foregroundStyle(.primary)
                 .lineLimit(1)
                 .frame(maxWidth: 132, alignment: .leading)
         }
         .padding(.horizontal, 11)
-        .padding(.vertical, 8)
+        .padding(.vertical, 7)
         .contentShape(Capsule())
     }
 
-    private func open(_ entry: FileEntry?) {
-        if let entry {
-            if entry.isDirectory {
-                router.path.append(.browser(entry.url))
-            } else {
-                model.preview(entry)
-            }
-        } else {
-            model.alert = AlertPayload(title: "收藏已失效", message: item.name)
-        }
-    }
 }
 
 private struct FavoriteChipFramePreferenceKey: PreferenceKey {

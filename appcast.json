@@ -1,7 +1,7 @@
 {
-  "version": "4.7.7-beta.125",
-  "build": 125,
-  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.7-beta.125/com.ddh.GTGo.ipa",
-  "sidestoreUrl": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.7-beta.125/com.ddh.GTGo.ipa",
-  "note": "修复人资页下滑时顶部留白持续增加；设置功能行合并二级设置入口并支持拖拽排序与点击进入；修复快捷菜单拖拽排序；收藏卡片支持长按空白进入抖动编辑并拖拽排序；重启确认居中、关于名称修正、登录按钮图标修复、文案精简"
+  "version": "4.7.8-beta.126",
+  "build": 126,
+  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.8-beta.126/com.ddh.GTGo.ipa",
+  "sidestoreUrl": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.8-beta.126/com.ddh.GTGo.ipa",
+  "note": "收藏长按按钮恢复操作菜单，仅空白长按进入轻度抖动编辑并拖拽排序；收藏图标与文字比例协调；设置拖拽排序增加跟随手指的浮动预览；修正位置设置标题；立即更新显示菊花与正在更新中反馈；模拟成功后新增工作台按钮"
 }

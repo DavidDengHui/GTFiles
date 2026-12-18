@@ -126,6 +126,7 @@ struct ShortcutMenuSettingsView: View {
     @State private var dragSnapshot: [String: CGRect] = [:]
     @State private var dropTarget: ShortcutAction?
     @State private var rowFrames: [String: CGRect] = [:]
+    @State private var dragPoint: CGPoint?
 
     private let maxCount = 4
 
@@ -179,6 +180,17 @@ struct ShortcutMenuSettingsView: View {
         .onPreferenceChange(ShortcutRowFramePreferenceKey.self) { frames in
             rowFrames = frames
         }
+        .overlay {
+            GeometryReader { geo in
+                if let action = dragging, let point = dragPoint {
+                    shortcutDragPreview(action)
+                        .frame(width: max(0, geo.size.width - 32))
+                        .position(x: geo.size.width / 2,
+                                  y: min(max(point.y, 34), max(34, geo.size.height - 34)))
+                }
+            }
+            .allowsHitTesting(false)
+        }
         .navigationTitle("应用快捷菜单")
         .navigationBarTitleDisplayMode(.inline)
         .alert("最多添加 \(maxCount) 个", isPresented: $showMaxHint) {
@@ -223,9 +235,9 @@ struct ShortcutMenuSettingsView: View {
             Spacer()
 
             Image(systemName: "line.3.horizontal")
-                .font(.system(size: 14))
+                .font(.system(size: 13))
                 .foregroundStyle(.secondary)
-                .frame(width: 44, height: 44)
+                .frame(width: 44, height: 28)
                 .contentShape(Rectangle())
                 .accessibilityLabel("拖拽调整\(action.title)顺序")
                 .accessibilityIdentifier("shortcutDrag-\(action.rawValue)")
@@ -283,6 +295,7 @@ struct ShortcutMenuSettingsView: View {
             dragSnapshot = rowFrames
             dropTarget = nil
         }
+        dragPoint = value.location
         let selectedSet = Set(rows.prefix(selectedCount))
         guard let targetId = nearestRowId(to: value.location.y, excluding: action.rawValue),
               let target = ShortcutAction(rawValue: targetId) else { return }
@@ -309,6 +322,7 @@ struct ShortcutMenuSettingsView: View {
             persist()
         }
         dragging = nil
+        dragPoint = nil
         dropTarget = nil
         dragSnapshot = [:]
     }
@@ -367,6 +381,24 @@ struct ShortcutMenuSettingsView: View {
             }
         }
         persist()
+    }
+
+    private func shortcutDragPreview(_ action: ShortcutAction) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: action.symbol)
+                .frame(width: 24)
+                .foregroundStyle(Theme.accent)
+            Text(action.title)
+                .foregroundStyle(.primary)
+            Spacer(minLength: 0)
+            Image(systemName: "line.3.horizontal")
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 54)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .opacity(0.96)
     }
 
     private func persist() {

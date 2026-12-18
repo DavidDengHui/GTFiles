@@ -15,6 +15,7 @@ struct SettingsDashboardView: View {
     @State private var draggingTab: AppTab?
     @State private var dragSnapshot: [String: CGRect] = [:]
     @State private var tabRowFrames: [String: CGRect] = [:]
+    @State private var tabDragPoint: CGPoint?
     @State private var settingsTab: AppTab?
     @AppStorage("gt.pendingRestart") private var pendingRestart = false
     #if DEBUG
@@ -75,6 +76,17 @@ struct SettingsDashboardView: View {
         .coordinateSpace(name: "settingsReorder")
         .onPreferenceChange(TabRowFramePreferenceKey.self) { frames in
             tabRowFrames = frames
+        }
+        .overlay {
+            GeometryReader { geo in
+                if let tab = draggingTab, let point = tabDragPoint {
+                    tabDragPreview(tab)
+                        .frame(width: max(0, geo.size.width - 32))
+                        .position(x: geo.size.width / 2,
+                                  y: min(max(point.y, 34), max(34, geo.size.height - 34)))
+                }
+            }
+            .allowsHitTesting(false)
         }
         .navigationTitle("设置")
         .navigationBarTitleDisplayMode(.inline)
@@ -165,7 +177,7 @@ struct SettingsDashboardView: View {
                     Image(systemName: "line.3.horizontal")
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
-                        .frame(width: 30, height: 28)
+                        .frame(width: 44, height: 28)
                         .contentShape(Rectangle())
                         .accessibilityLabel("拖拽调整\(tab.title)顺序")
                         .accessibilityIdentifier("tabDrag-\(tab.rawValue)")
@@ -221,7 +233,7 @@ struct SettingsDashboardView: View {
             } label: {
                 HStack(spacing: 12) {
                     Color.clear
-                        .frame(width: 30, height: 28)
+                        .frame(width: 44, height: 28)
                     Image(systemName: "contextualmenu.and.cursorarrow")
                         .frame(width: 26)
                         .foregroundStyle(Theme.accent)
@@ -243,6 +255,7 @@ struct SettingsDashboardView: View {
             draggingTab = tab
             dragSnapshot = tabRowFrames
         }
+        tabDragPoint = value.location
         guard let from = orderedTabs.firstIndex(of: tab) else { return }
         let others = orderedTabs.filter { $0 != tab }
         let above = others.filter { item in
@@ -267,7 +280,29 @@ struct SettingsDashboardView: View {
             pendingRestart = true
         }
         draggingTab = nil
+        tabDragPoint = nil
         dragSnapshot = [:]
+    }
+
+    private func tabDragPreview(_ tab: AppTab) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "line.3.horizontal")
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+            Image(systemName: tab.symbol)
+                .frame(width: 26)
+                .foregroundStyle(Theme.accent)
+            Text(tab.title)
+                .foregroundStyle(.primary)
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 54)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .opacity(0.96)
     }
 
     /// 完整版本号本身已含构建号（如 4.7.0-beta.118），不再重复追加 (build)。

@@ -122,6 +122,7 @@ final class AppUpdateService: ObservableObject {
 
     @Published var state: CheckState = .idle
     @Published var updatePrompt: UpdatePrompt?
+    @Published var isInstalling = false
     private(set) var latestUpdate: UpdateInfo?
     /// 供「选择安装方式」弹窗定位：更新抽屉里「检查更新」行的全局坐标
     var chooserAnchorInWindow: CGRect?
@@ -488,9 +489,13 @@ final class AppUpdateService: ObservableObject {
     /// 发现多个时弹窗让用户选择用哪个安装；均不可用时打开 IPA 下载链接。
     @MainActor
     func install(ipaURLString rawURL: String) {
+        isInstalling = true
         // 所有安装器（LiveContainer / SideStore / AltStore）与「下载安装包」都使用反代后的地址
         let ipaURLString = proxiedDownloadURL(rawURL)
-        guard let ipa = URL(string: ipaURLString) else { return }
+        guard let ipa = URL(string: ipaURLString) else {
+            isInstalling = false
+            return
+        }
         let encoded = ipaURLString.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ipaURLString
         // SideStore 远程安装会把 URL 文件名（去扩展名）当作期望的 bundleIdentifier 校验，
         // 因此给它的是同内容、文件名为 <bundleID>.ipa 的地址。
@@ -508,6 +513,7 @@ final class AppUpdateService: ObservableObject {
         }
         guard !channels.isEmpty else {
             UIApplication.shared.open(ipa)
+            isInstalling = false
             return
         }
         if channels.count == 1 {
@@ -522,6 +528,7 @@ final class AppUpdateService: ObservableObject {
         switch channel.kind {
         case .direct:
             UIApplication.shared.open(channel.url)
+            isInstalling = false
         case .sideStore:
             Task { await runSideStoreUpdate(ipaURLString: channel.ipa, installURL: channel.url) }
         }
@@ -543,8 +550,11 @@ final class AppUpdateService: ObservableObject {
         }
         alert.addAction(UIAlertAction(title: "下载安装包", style: .default) { _ in
             if let url = URL(string: ipaURLString) { UIApplication.shared.open(url) }
+            Task { @MainActor in self.isInstalling = false }
         })
-        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
+        alert.addAction(UIAlertAction(title: "取消", style: .cancel) { _ in
+            Task { @MainActor in self.isInstalling = false }
+        })
         if let pop = alert.popoverPresentationController {
             pop.sourceView = top.view
             if let anchor = chooserAnchorInWindow, anchor.width > 0, anchor.height > 0 {
@@ -561,8 +571,10 @@ final class AppUpdateService: ObservableObject {
     /// 回环不通时尝试调用 LocalDevVPN 开启并等待就绪；全部满足才发起安装。
     @MainActor
     private func runSideStoreUpdate(ipaURLString: String, installURL: URL) async {
+        isInstalling = true
         // 1. 互联网 → Apple ID 服务
         guard await Self.appleReachable() else {
+            isInstalling = false
             presentGuide(
                 title: "网络不可用",
                 message: "无法连接 Apple ID 服务，请检查网络。",
@@ -580,6 +592,7 @@ final class AppUpdateService: ObservableObject {
         var probe = await NetworkStatus.probe(timeout: 1.5)
         if !probe.reachable {
             guard await LoopbackVPNLink.enable() else {
+                isInstalling = false
                 presentGuide(
                     title: "回环链路不可用",
                     message: "请先安装并打开 LocalDevVPN。",
@@ -606,6 +619,7 @@ final class AppUpdateService: ObservableObject {
             }
             if !ready {
                 _ = await LoopbackVPNLink.disable()
+                isInstalling = false
                 presentGuide(
                     title: "回环链路未就绪",
                     message: "回环连接失败，请检查 VPN 配置。",
@@ -627,6 +641,7 @@ final class AppUpdateService: ObservableObject {
         let opened = await UIApplication.shared.open(installURL)
         if !opened {
             UserDefaults.standard.set(false, forKey: Self.sideStorePendingKey)
+            isInstalling = false
         }
     }
 
@@ -652,6 +667,7 @@ final class AppUpdateService: ObservableObject {
         guard UIApplication.shared.applicationState == .active else { return }
         guard UserDefaults.standard.bool(forKey: Self.sideStorePendingKey) else { return }
         UserDefaults.standard.set(false, forKey: Self.sideStorePendingKey)
+        isInstalling = false
         Task { @MainActor in
             _ = await LoopbackVPNLink.disable()
             try? await Task.sleep(nanoseconds: 1_200_000_000)

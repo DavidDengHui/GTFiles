@@ -154,7 +154,7 @@ struct BlinkSettingsView: View {
                     Text("关于")
                 }
             }
-            .navigationTitle("设置")
+            .navigationTitle(embedded ? "位置设置" : "设置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if !embedded {
