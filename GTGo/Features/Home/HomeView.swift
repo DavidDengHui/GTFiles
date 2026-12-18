@@ -452,6 +452,7 @@ private struct ActionRowLabel: View {
 
 struct FavoriteChip: View {
     @EnvironmentObject private var model: AppModel
+    @Environment(\.colorScheme) private var colorScheme
 
     let item: FavoriteItem
     var isEditing: Bool = false
@@ -464,6 +465,7 @@ struct FavoriteChip: View {
         }
         .nativeGlassButtonStyle()
         .buttonBorderShape(.capsule)
+        .tint(colorScheme == .dark ? Color.primary : nil)
         .allowsHitTesting(false)
     }
 
