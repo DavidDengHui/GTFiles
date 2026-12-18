@@ -2,13 +2,6 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-private struct SearchRowFramesKey: PreferenceKey {
-    static var defaultValue: [String: CGRect] = [:]
-    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
-        value.merge(nextValue()) { _, new in new }
-    }
-}
-
 struct SearchView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var router: AppRouter
@@ -76,20 +69,23 @@ struct SearchView: View {
     @State private var debounce: Task<Void, Never>?
     @State private var selection: Set<String> = []
     @State private var selectionMode = false
-    @StateObject private var frameStore = RowFrameStore()
-    @State private var dragCovered: Set<String> = []
-    @State private var dragOrigin: CGPoint?
-    @State private var dragActive = false
-    @State private var lastDragPoint: CGPoint?
-    @State private var containerHeight: CGFloat = 0
-    @StateObject private var scrollProxy = ScrollProxy()
-    @StateObject private var edgeDriver = EdgeScrollDriver()
-    @StateObject private var readerBox = ReaderBox()
-    @State private var dragStartRow: String?
-    @State private var dragCurrentRow: String?
 
     private var visibleResults: [SearchHit] {
         results.filter { matchesType($0.entry) && matchesSource($0.entry) }
+    }
+
+    private var rows: [NativeListRowItem] {
+        visibleResults.map { hit in
+            NativeListRowItem(
+                id: hit.entry.id,
+                title: hit.entry.name,
+                subtitle: hit.relativePath,
+                monospacedSubtitle: true,
+                symbol: FileKind.symbol(for: hit.entry),
+                tint: UIColor(FileKind.tint(for: hit.entry)),
+                showsChevron: hit.entry.isDirectory
+            )
+        }
     }
 
     var body: some View {
@@ -100,7 +96,15 @@ struct SearchView: View {
             } else if visibleResults.isEmpty {
                 placeholder
             } else {
-                resultList
+                NativeSelectionListView(
+                    rows: rows,
+                    caption: browseAll ? "所有文件 · \(visibleResults.count)" : "\(visibleResults.count) 个结果",
+                    accessibilityPrefix: "srow-",
+                    editing: selectionMode,
+                    selection: $selection,
+                    onOpen: { id in open(id) },
+                    menuActions: { id in menuActions(for: id) }
+                )
             }
         }
         .navigationTitle("广铁通搜索")
@@ -122,9 +126,14 @@ struct SearchView: View {
                 sourceMenu
             }
         }
-        .safeAreaInset(edge: .bottom) {
+        .nativeBottomBar {
             if !selection.isEmpty {
-                shareBar
+                NativeShareBarButton(title: "分享 \(selection.count) 个文件") {
+                    let chosen = visibleResults.map(\.entry).filter { selection.contains($0.id) }
+                    selection = []
+                    UISelectionFeedbackGenerator().selectionChanged()
+                    model.share(chosen)
+                }
             }
         }
         .onSubmit(of: .search) {
@@ -132,6 +141,9 @@ struct SearchView: View {
         }
         .onChange(of: query) { newValue in
             scheduleSearch(newValue)
+        }
+        .onChange(of: selectionMode) { _, active in
+            if !active { selection = [] }
         }
         .onAppear {
             if let pending = router.pendingSearchQuery, !pending.isEmpty {
@@ -206,226 +218,52 @@ struct SearchView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private var resultList: some View {
-        ZStack {
-        ScrollViewReader { reader in
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    Text(browseAll ? "所有文件 · \(visibleResults.count)" : "\(visibleResults.count) 个结果")
-                    Spacer()
-                    if isSearching {
-                        ProgressView().controlSize(.mini)
-                    }
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                ForEach(visibleResults) { hit in
-                    row(hit)
-                        .padding(.horizontal, 16)
-                    Divider().padding(.leading, 16)
-                }
-            }
-            .background(ScrollViewProbe(proxy: scrollProxy))
+    private func open(_ id: String) {
+        guard let hit = visibleResults.first(where: { $0.entry.id == id }) else { return }
+        if hit.entry.isDirectory {
+            router.path.append(.browser(hit.entry.url))
+        } else {
+            model.preview(hit.entry)
         }
-        .environmentObject(frameStore)
-        .overlay(alignment: .leading) {
-            if selectionMode {
-                selectStrip
-            }
-        }
-        .background(
-            GeometryReader { proxy in
-                Color.clear
-                    .onAppear { containerHeight = proxy.size.height }
-                    .onChange(of: proxy.size.height) { h in containerHeight = h }
-            }
-        )
-        .onAppear { readerBox.reader = reader }
-        }
-        }
-        .coordinateSpace(name: "searchList")
     }
 
-    private var selectStrip: some View {
-        SelectStripPan(enabled: selectionMode, onChanged: { stripDragChanged($0) }, onEnded: { stripDragEnded() })
-            .frame(width: 48)
-            .frame(maxHeight: .infinity)
-    }
-
-    private func stripDragChanged(_ loc: CGPoint) {
-        guard selectionMode else { return }
-        if dragOrigin == nil {
-            dragOrigin = loc
-            dragStartRow = frameStore.frames.first { $0.value.contains(loc) }?.key
-        }
-        if let hit = frameStore.frames.first(where: { $0.value.contains(loc) })?.key {
-            dragCurrentRow = hit
-        }
-        guard let start = dragStartRow, let current = dragCurrentRow else { return }
-        let order = visibleResults.map(\.entry.id)
-        guard let s = order.firstIndex(of: start), let e = order.firstIndex(of: current) else { return }
-        let target = Set(order[min(s, e)...max(s, e)])
-        for id in target.subtracting(dragCovered).union(dragCovered.subtracting(target)) {
-            if selection.contains(id) {
-                selection.remove(id)
-            } else {
-                selection.insert(id)
-            }
-        }
-        dragCovered = target
-        lastDragPoint = loc
-        edgeDriver.update(location: loc, height: containerHeight, proxy: scrollProxy, onTick: {
-            self.applyDragAtLastPoint()
-        }, scrollStep: { dir in
-            let order = visibleResults.map(\.entry.id)
-            guard let c = dragCurrentRow ?? dragStartRow, let i = order.firstIndex(of: c) else { return }
-            let ni = min(max(i + Int(dir), 0), order.count - 1)
-            readerBox.reader?.scrollTo(order[ni], anchor: dir > 0 ? .top : .bottom)
-        })
-    }
-
-    private func stripDragEnded() {
-        dragOrigin = nil
-        dragActive = false
-        dragStartRow = nil
-        dragCurrentRow = nil
-        dragCovered = []
-        lastDragPoint = nil
-        edgeDriver.stop()
-        UISelectionFeedbackGenerator().selectionChanged()
-    }
-
-    private func applyDragAtLastPoint() {
-        guard let point = lastDragPoint,
-              let hit = frameStore.frames.first(where: { $0.value.contains(point) })?.key else { return }
-        dragCurrentRow = hit
-        guard let start = dragStartRow, let current = dragCurrentRow else { return }
-        let order = visibleResults.map(\.entry.id)
-        guard let s = order.firstIndex(of: start), let e = order.firstIndex(of: current) else { return }
-        let target = Set(order[min(s, e)...max(s, e)])
-        for id in target.subtracting(dragCovered).union(dragCovered.subtracting(target)) {
-            if selection.contains(id) {
-                selection.remove(id)
-            } else {
-                selection.insert(id)
-            }
-        }
-        dragCovered = target
-    }
-
-    private var shareBar: some View {
-        Button {
-            let chosen = visibleResults.map(\.entry).filter { selection.contains($0.id) }
-            selection = []
-            UISelectionFeedbackGenerator().selectionChanged()
-            model.share(chosen)
-        } label: {
-            Label("分享 \(selection.count) 个文件", systemImage: "square.and.arrow.up")
-                .font(.headline)
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 14)
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("shareBar")
-        .glassCapsule()
-        .padding(.horizontal, 16)
-        .padding(.bottom, 8)
-    }
-
-    private func row(_ hit: SearchHit) -> some View {
-        HStack(spacing: 12) {
-            if selectionMode {
-                Image(systemName: selection.contains(hit.entry.id) ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 20))
-                    .foregroundStyle(selection.contains(hit.entry.id) ? Theme.accent : Color.secondary.opacity(0.45))
-            }
-            FileIcon(entry: hit.entry)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(hit.entry.name)
-                    .font(.body)
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Text(hit.relativePath)
-                    .font(.caption2.monospaced())
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-
-            Spacer(minLength: 4)
-
-            if hit.entry.isDirectory && !selectionMode {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.tertiary)
-            }
-        }
-        .padding(.vertical, 3)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityIdentifier("srow-\(hit.entry.id)")
-        .onTapGesture {
-            if selectionMode {
-                if selection.contains(hit.entry.id) {
-                    selection.remove(hit.entry.id)
-                } else {
-                    selection.insert(hit.entry.id)
-                }
-                UISelectionFeedbackGenerator().selectionChanged()
-            } else if hit.entry.isDirectory {
-                router.path.append(.browser(hit.entry.url))
-            } else {
-                model.preview(hit.entry)
-            }
-        }
-        .background(
-            GeometryReader { proxy in
-                Color.clear
-                    .onAppear { frameStore.frames[hit.entry.id] = proxy.frame(in: .named("searchList")) }
-                    .onChange(of: proxy.frame(in: .named("searchList"))) { frame in
-                        frameStore.frames[hit.entry.id] = frame
-                    }
-            }
-        )
-        .contextMenu {
-            Button {
+    private func menuActions(for id: String) -> [NativeMenuAction] {
+        guard let hit = visibleResults.first(where: { $0.entry.id == id }) else { return [] }
+        let entry = hit.entry
+        var actions: [NativeMenuAction] = [
+            NativeMenuAction(title: selection.contains(id) ? "取消选择" : "选择", systemImage: "checkmark.circle") {
                 selectionMode = true
-                if selection.contains(hit.entry.id) {
-                    selection.remove(hit.entry.id)
+                if selection.contains(id) {
+                    selection.remove(id)
                 } else {
-                    selection.insert(hit.entry.id)
+                    selection.insert(id)
                 }
-            } label: {
-                Label(selection.contains(hit.entry.id) ? "取消选择" : "选择", systemImage: "checkmark.circle")
-            }
-            Button {
-                model.share([hit.entry])
-            } label: {
-                Label("分享", systemImage: "square.and.arrow.up")
-            }
-            Button {
-                model.toggleFavorite(hit.entry)
-            } label: {
-                Label(model.isFavorite(hit.entry) ? "取消收藏" : "收藏", systemImage: model.isFavorite(hit.entry) ? "star.slash" : "star")
-            }
-            Button {
-                model.showInfo(hit.entry)
-            } label: {
-                Label("简介", systemImage: "info.circle")
-            }
-            Button {
-                UIPasteboard.general.string = hit.entry.url.path
+            },
+            NativeMenuAction(title: "分享", systemImage: "square.and.arrow.up") {
+                model.share([entry])
+            },
+            NativeMenuAction(title: model.isFavorite(entry) ? "取消收藏" : "收藏",
+                             systemImage: model.isFavorite(entry) ? "star.slash" : "star") {
+                model.toggleFavorite(entry)
+            },
+            NativeMenuAction(title: "简介", systemImage: "info.circle") {
+                model.showInfo(entry)
+            },
+            NativeMenuAction(title: "复制路径", systemImage: "doc.on.doc") {
+                UIPasteboard.general.string = entry.url.path
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
-            } label: {
-                Label("复制路径", systemImage: "doc.on.doc")
-            }
+            },
+        ]
+        if entry.isDirectory {
+            actions.insert(NativeMenuAction(title: "打开", systemImage: "folder") {
+                router.path.append(.browser(entry.url))
+            }, at: 0)
+        } else {
+            actions.insert(NativeMenuAction(title: "预览", systemImage: "eye") {
+                model.preview(entry)
+            }, at: 0)
         }
+        return actions
     }
 
     private func matchesType(_ entry: FileEntry) -> Bool {

@@ -283,32 +283,36 @@ struct FavoriteChip: View {
     @EnvironmentObject private var router: AppRouter
 
     let item: FavoriteItem
-    @State private var showMenu = false
 
     var body: some View {
         let entry = model.favoriteEntry(item)
 
-        chipLabel(entry: entry)
-            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .onTapGesture { open(entry) }
-            .onLongPressGesture(minimumDuration: 0.45) {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                showMenu = true
-            }
-            .confirmationDialog(item.name, isPresented: $showMenu, titleVisibility: .visible) {
-                if let entry {
-                    Button("分享") {
-                        model.share([entry])
-                    }
-                    Button("简介") {
-                        model.showInfo(entry)
-                    }
+        Button {
+            open(entry)
+        } label: {
+            chipLabel(entry: entry)
+        }
+        .nativeGlassButtonStyle()
+        .buttonBorderShape(.capsule)
+        .contextMenu {
+            if let entry {
+                Button {
+                    model.share([entry])
+                } label: {
+                    Label("分享", systemImage: "square.and.arrow.up")
                 }
-                Button("取消收藏", role: .destructive) {
-                    model.favorites.remove(relativePath: item.relativePath)
+                Button {
+                    model.showInfo(entry)
+                } label: {
+                    Label("简介", systemImage: "info.circle")
                 }
-                Button("取消", role: .cancel) {}
             }
+            Button(role: .destructive) {
+                model.favorites.remove(relativePath: item.relativePath)
+            } label: {
+                Label("取消收藏", systemImage: "star.slash")
+            }
+        }
     }
 
     private func chipLabel(entry: FileEntry?) -> some View {
@@ -328,7 +332,7 @@ struct FavoriteChip: View {
         }
         .padding(.horizontal, 11)
         .padding(.vertical, 8)
-        .background(Color(.tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .contentShape(Capsule())
     }
 
     private func open(_ entry: FileEntry?) {
@@ -351,61 +355,29 @@ struct ChatFilePickerView: View {
     let payload: ChatSelectionPayload
     @State private var selection: Set<String> = []
 
+    private var rows: [NativeListRowItem] {
+        payload.files.map { file in
+            NativeListRowItem(
+                id: file.id,
+                title: file.name,
+                subtitle: "\(Format.bytes(file.size)) · \(Format.listDate(file.modifiedAt))",
+                symbol: FileKind.symbol(for: file),
+                tint: UIColor(FileKind.tint(for: file))
+            )
+        }
+    }
+
     var body: some View {
         NavigationStack {
-            List {
-                Section {
-                    ForEach(payload.files) { file in
-                        Button {
-                            toggle(file)
-                        } label: {
-                            HStack(spacing: 12) {
-                                FileIcon(entry: file)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(file.name)
-                                        .font(.body)
-                                        .foregroundStyle(.primary)
-                                        .lineLimit(1)
-                                    Text("\(Format.bytes(file.size)) · \(Format.listDate(file.modifiedAt))")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Image(systemName: selection.contains(file.id) ? "checkmark.circle.fill" : "circle")
-                                    .font(.system(size: 20))
-                                    .foregroundStyle(selection.contains(file.id) ? Theme.accent : Color.secondary.opacity(0.45))
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .contextMenu {
-                            Button {
-                                model.preview(file)
-                            } label: {
-                                Label("预览", systemImage: "eye")
-                            }
-                            Button {
-                                model.share([file])
-                            } label: {
-                                Label("分享", systemImage: "square.and.arrow.up")
-                            }
-                            Button {
-                                model.toggleFavorite(file)
-                                UINotificationFeedbackGenerator().notificationOccurred(.success)
-                            } label: {
-                                Label(model.isFavorite(file) ? "取消收藏" : "收藏", systemImage: model.isFavorite(file) ? "star.slash" : "star")
-                            }
-                            Button {
-                                model.showInfo(file)
-                            } label: {
-                                Label("简介", systemImage: "info.circle")
-                            }
-                        }
-                    }
-                } header: {
-                    Text("“\(payload.folder.name)” · \(payload.files.count) 个文件")
-                }
-            }
+            NativeSelectionListView(
+                rows: rows,
+                caption: "“\(payload.folder.name)” · \(payload.files.count) 个文件",
+                accessibilityPrefix: "pick-",
+                editing: true,
+                selection: $selection,
+                onOpen: { _ in },
+                menuActions: { _ in [] }
+            )
             .navigationTitle("选择文件")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -430,17 +402,16 @@ struct ChatFilePickerView: View {
                     .disabled(selection.isEmpty)
                 }
             }
+            .nativeBottomBar {
+                if !selection.isEmpty {
+                    NativeShareBarButton(title: "分享 \(selection.count) 个文件") {
+                        let chosen = payload.files.filter { selection.contains($0.id) }
+                        model.shareChatFiles(chosen)
+                    }
+                }
+            }
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
-    }
-
-    private func toggle(_ file: FileEntry) {
-        if selection.contains(file.id) {
-            selection.remove(file.id)
-        } else {
-            selection.insert(file.id)
-        }
-        UISelectionFeedbackGenerator().selectionChanged()
     }
 }

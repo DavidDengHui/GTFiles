@@ -167,17 +167,9 @@ struct StorageOverviewView: View {
                         .monospacedDigit()
                 }
 
-                GeometryReader { proxy in
-                    let ratio = totalBytes > 0 ? CGFloat(category.bytes) / CGFloat(max(totalBytes, 1)) : 0
-                    ZStack(alignment: .leading) {
-                        Capsule()
-                            .fill(Color.primary.opacity(0.06))
-                        Capsule()
-                            .fill(tint(for: category.id).gradient)
-                            .frame(width: max(6, proxy.size.width * ratio))
-                    }
-                }
-                .frame(height: 6)
+                ProgressView(value: Double(category.bytes), total: Double(max(totalBytes, 1)))
+                    .progressViewStyle(.linear)
+                    .tint(tint(for: category.id))
 
                 Text("\(category.itemCount) 个项目")
                     .font(.caption2)
@@ -256,17 +248,11 @@ struct AccountFilesView: View {
                                         .foregroundStyle(.primary)
                                     if model.accountScope == folder.hash {
                                         Text("当前")
-                                            .font(.system(size: 9, weight: .bold))
-                                            .padding(.horizontal, 5)
-                                            .padding(.vertical, 1.5)
-                                            .background(Theme.green.opacity(0.14), in: Capsule())
+                                            .font(.caption2.weight(.semibold))
                                             .foregroundStyle(Theme.green)
                                     } else if index == 0 {
                                         Text("最大")
-                                            .font(.system(size: 9, weight: .bold))
-                                            .padding(.horizontal, 5)
-                                            .padding(.vertical, 1.5)
-                                            .background(Theme.accent.opacity(0.14), in: Capsule())
+                                            .font(.caption2.weight(.semibold))
                                             .foregroundStyle(Theme.accent)
                                     }
                                 }

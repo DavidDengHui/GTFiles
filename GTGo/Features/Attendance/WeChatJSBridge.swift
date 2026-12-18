@@ -54,23 +54,59 @@ enum WeChatJSBridge {
           // 通用固定底栏 / 底部按钮：保持原样式，抬到 App 标签栏上方
           var els = document.querySelectorAll('div,nav,footer,section,button');
           var maxBarH = 0;
-          for (var j = 0; j < els.length && j < 1500; j++) {
+          for (var j = 0; j < els.length; j++) {
             var el = els[j];
+            var r = el.getBoundingClientRect();
+            if (r.height < 12 || r.height > innerHeight * 0.7) { continue; }
+            if (r.bottom < innerHeight - 190) { continue; }
+            if (r.width < 40) { continue; }
             var cs = getComputedStyle(el);
-            if (cs.position !== 'fixed') { continue; }
+            var isFixed = cs.position === 'fixed';
+            var isSticky = cs.position === 'sticky';
+            var isAbsolute = cs.position === 'absolute';
+            if (!isFixed && !isSticky && !isAbsolute) { continue; }
+            if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0) { continue; }
+            // 贴底吸顶条只在其确实压到 App 标签栏区域时抬升；抬升后仍保留为底部栏计入高度
+            if (isSticky && r.bottom < innerHeight - offset - 1) { continue; }
+            if (r.width >= Math.min(innerWidth * 0.5, 120) && r.height <= 160 && r.bottom >= innerHeight - offset - 2) {
+              maxBarH = Math.max(maxBarH, r.height);
+            }
+            if (isAbsolute) {
+              if (Math.abs(r.bottom - innerHeight) > 14) { continue; }
+              var clsName = (el.className && el.className.toString()) || '';
+              var interactive = el.querySelector && el.querySelector('button,a,input,select,textarea,.el-button');
+              if (!interactive && !/button|footer|foot|bar/i.test(clsName)) { continue; }
+            }
             var b = parseFloat(cs.bottom) || 0;
             var lifted = el.getAttribute('data-gtgo-liftbase') != null;
-            if (!lifted && !(b >= 0 && b < 8)) { continue; }
-            var r = el.getBoundingClientRect();
-            if (r.height < 12 || r.height > 240) { continue; }
-            if (r.width < Math.min(innerWidth * 0.5, 120)) { continue; }
-            if (r.height > innerHeight * 0.6) { continue; }
+            if (!lifted && !(b >= 0 && b <= 12)) {
+              // 贴底附近的小型悬浮按钮（如回顶按钮）：若压到 App 标签栏，刚好上移到其上方
+              if (r.height > 12 && r.height < 120 && r.width < innerWidth * 0.9 && r.bottom > innerHeight - offset - 2) {
+                if (el.getAttribute('data-gtgo-floatbase') == null) {
+                  el.setAttribute('data-gtgo-floatbase', String(b));
+                }
+                var fbase = parseFloat(el.getAttribute('data-gtgo-floatbase')) || 0;
+                var overlap = Math.max(0, r.bottom - (innerHeight - offset));
+                el.style.setProperty('bottom', Math.round(fbase + overlap + 4) + 'px', 'important');
+              }
+              continue;
+            }
             if (!lifted) {
               el.setAttribute('data-gtgo-liftbase', String(b));
             }
             var base = parseFloat(el.getAttribute('data-gtgo-liftbase')) || 0;
-            el.style.setProperty('bottom', (base + offset) + 'px', 'important');
-            maxBarH = Math.max(maxBarH, r.height);
+            if (isSticky || isAbsolute) {
+              // sticky/absolute 的 bottom 是相对容器/吸顶约束的偏移；
+              // 先剔除已施加的抬升量得到自然位置，只抬超出 App 标签栏的那一段，
+              // 避免整段加上 offset 造成底栏悬空过多留白。
+              var prevShift = lifted ? Math.max(0, b - base) : 0;
+              var naturalBottom = r.bottom + prevShift;
+              var liftAmt = Math.max(0, naturalBottom - (innerHeight - offset));
+              if (liftAmt <= 0) { continue; }
+              el.style.setProperty('bottom', Math.round(base + liftAmt) + 'px', 'important');
+            } else {
+              el.style.setProperty('bottom', (base + offset) + 'px', 'important');
+            }
           }
           // 贴底弹窗 / 底部抽屉：抬到 App 标签栏上方，避免底部按钮被标签栏遮挡
           var dlgs = document.querySelectorAll('.el-dialog, .el-message-box, .van-dialog, .el-drawer');
@@ -93,28 +129,43 @@ enum WeChatJSBridge {
             dg.setAttribute('data-gtgo-dlglift', '1');
             dg.style.setProperty('translate', '0 -' + offset + 'px', 'important');
           }
-          // 内容区底部留白：有页内底栏/底部按钮时留出「标签栏 + 底栏 + 间隙」，
-          // 让最后一屏内容（如首页应用列表最后一行）能完整滚到页内底栏上方；
-          // 没有底栏的页面只留 6px，让内容透到标签栏后面。
-          var padTarget = maxBarH > 0 ? Math.round(offset + maxBarH + 8) : 6;
+          // 内容区底部留白：只给真正会滚动、且底部延伸到导航遮挡区的容器补足
+          // 「刚好越过页内底栏 + App 标签栏」所需的高度，避免嵌套滚动区重复留白。
+          var chromeTop = innerHeight - offset - maxBarH;
           var padOne = function (node) {
             if (!node || !node.style) { return; }
+            var nr = node.getBoundingClientRect();
+            if (nr.top > innerHeight) { return; }
+            var visibleBottom = Math.min(nr.bottom, innerHeight);
+            var need = Math.max(0, Math.round(visibleBottom - chromeTop));
             if (node.getAttribute('data-gtgo-padbase') == null) {
               node.setAttribute('data-gtgo-padbase', String(parseFloat(getComputedStyle(node).paddingBottom) || 0));
             }
             var pbase = parseFloat(node.getAttribute('data-gtgo-padbase')) || 0;
-            node.style.setProperty('padding-bottom', Math.max(pbase, padTarget) + 'px', 'important');
+            var target = Math.max(pbase, need);
+            if (target <= 0) {
+              node.style.removeProperty('padding-bottom');
+            } else {
+              node.style.setProperty('padding-bottom', target + 'px', 'important');
+            }
+          };
+          var padIfScrolling = function (node) {
+            if (!node || !node.style) { return; }
+            var ncs = getComputedStyle(node);
+            if (ncs.display === 'none' || ncs.visibility === 'hidden') { return; }
+            if (node.scrollHeight <= node.clientHeight + 8) { return; }
+            padOne(node);
           };
           var scrollers = document.querySelectorAll('.plugin-scroll-content, .el-main, .flow-plugin');
-          for (var k = 0; k < scrollers.length; k++) { padOne(scrollers[k]); }
+          for (var k = 0; k < scrollers.length; k++) { padIfScrolling(scrollers[k]); }
           var divs = document.querySelectorAll('div,main,section');
-          for (var d = 0; d < divs.length && d < 2500; d++) {
+          for (var d = 0; d < divs.length; d++) {
             var dv = divs[d];
-            var dcs = getComputedStyle(dv);
-            if (dcs.overflowY !== 'auto' && dcs.overflowY !== 'scroll' && dcs.overflowY !== 'overlay') { continue; }
             if (dv.clientHeight < 150 || dv.scrollHeight <= dv.clientHeight + 20) { continue; }
             if (dv.getBoundingClientRect().width < innerWidth * 0.6) { continue; }
-            padOne(dv);
+            var dcs = getComputedStyle(dv);
+            if (dcs.overflowY !== 'auto' && dcs.overflowY !== 'scroll' && dcs.overflowY !== 'overlay') { continue; }
+            padIfScrolling(dv);
           }
           // 工作流/表单页底部的 返回/提交/查看审批人 操作栏位于滚动容器内，
           // 给其滚动容器追加底部留白，使操作栏完整落在 App 标签栏上方
@@ -135,13 +186,18 @@ enum WeChatJSBridge {
               wsp.setAttribute('data-gtgo-wfbase', String(parseFloat(getComputedStyle(wsp).paddingBottom) || 0));
             }
             var wbase = parseFloat(wsp.getAttribute('data-gtgo-wfbase')) || 0;
-            wsp.style.setProperty('padding-bottom', Math.max(wbase, Math.round(offset + 8)) + 'px', 'important');
+            wsp.style.setProperty('padding-bottom', Math.max(wbase, Math.round(offset + maxBarH + 8)) + 'px', 'important');
           }
         };
         apply();
-        setTimeout(apply, 400);
+        setTimeout(apply, 250);
+        setTimeout(apply, 800);
         setTimeout(apply, 1500);
-        setInterval(apply, 2000);
+        setInterval(apply, 1000);
+        window.addEventListener('hashchange', function () {
+          var delays = [120, 300, 600, 1000, 1600, 2400, 3500, 5000, 6500];
+          for (var hi = 0; hi < delays.length; hi++) { setTimeout(apply, delays[hi]); }
+        });
       } catch (e) {}
     })();
     """
@@ -159,65 +215,88 @@ enum WeChatJSBridge {
           if (rr0.height < 80 || rr0.width < 80) { return; }
           var cs0 = getComputedStyle(root);
           if (cs0.display === 'none' || cs0.visibility === 'hidden' || parseFloat(cs0.opacity) === 0) { return; }
-          var key = route + "|" + Math.round(rr0.left) + "," + Math.round(rr0.width);
-          if (root.getAttribute('data-gtgo-toproute') !== key) {
-            root.setAttribute('data-gtgo-toproute', key);
-            root.removeAttribute('data-gtgo-topbase');
-          }
-          var base = parseFloat(root.getAttribute('data-gtgo-topbase') || '');
-          if (!isFinite(base)) {
-            var minTop = Infinity;
-            var visibleRect = function (el) {
-              var cs = getComputedStyle(el);
-              if (cs.display === 'none' || cs.visibility === 'hidden') { return null; }
-              if (parseFloat(cs.opacity) === 0) { return null; }
-              if (cs.position === 'absolute' || cs.position === 'fixed') { return null; }
-              var r = el.getBoundingClientRect();
-              if (r.height <= 6 || r.width <= 10) { return null; }
-              if (r.top < 0 || r.top > 400) { return null; }
-              return r;
-            };
-            var picked = root.querySelectorAll('input, [class*="search"], [contenteditable]');
-            for (var i = 0; i < picked.length && i < 30; i++) {
-              var r = visibleRect(picked[i]);
-              if (r) { minTop = Math.min(minTop, r.top); }
+          var isDocRoot = (root === document.scrollingElement || root === document.body || root === document.documentElement);
+          var scrolled = (root.scrollTop || 0) + (isDocRoot ? (window.pageYOffset || 0) : 0);
+          var pad = parseFloat(cs0.paddingTop) || 0;
+          var minContentTop = Infinity;
+          var contentTopOf = function (el) {
+            var cs = getComputedStyle(el);
+            if (cs.display === 'none' || cs.visibility === 'hidden') { return null; }
+            if (parseFloat(cs.opacity) === 0) { return null; }
+            var r = el.getBoundingClientRect();
+            if (cs.position === 'absolute' || cs.position === 'fixed') {
+              // 顶部标签上的小徽标/角标（如待阅数字）绝对定位且比文字更靠上，
+              // 排除背景图与浮层，仅把小型文字角标纳入顶部基准。
+              if (r.width < 8 || r.width > 64 || r.height < 8 || r.height > 28) { return null; }
             }
-            if (!isFinite(minTop)) {
-              var nodes = root.querySelectorAll('*');
-              var hasOwnText = function (node) {
-                for (var n = 0; n < node.childNodes.length; n++) {
-                  var child = node.childNodes[n];
-                  if (child.nodeType === 3 && (child.textContent || '').trim().length) { return true; }
-                }
-                return false;
-              };
-              for (var j = 0; j < nodes.length && j < 400; j++) {
-                var el = nodes[j];
-                if (!hasOwnText(el)) { continue; }
-                var rr = visibleRect(el);
-                if (rr) { minTop = Math.min(minTop, rr.top); }
-              }
-            }
-            if (!isFinite(minTop)) { minTop = root.getBoundingClientRect().top; }
-            if (!isFinite(minTop)) { minTop = 0; }
-            base = minTop;
-            root.setAttribute('data-gtgo-topbase', String(base));
+            if (r.height <= 6 || r.width <= 10) { return null; }
+            var ct = r.top + scrolled;
+            if (ct < -8 || ct > 420) { return null; }
+            if (r.right <= 2 || r.left >= innerWidth - 2) { return null; }
+            return ct;
+          };
+          // 同时比较搜索框/输入框与普通文字，取最高的可见内容作为基准，
+          // 保证标题、搜索框等都不会被状态栏遮挡。
+          var picked = root.querySelectorAll('input, [class*="search"], [contenteditable]');
+          for (var i = 0; i < picked.length && i < 40; i++) {
+            var ct = contentTopOf(picked[i]);
+            if (ct != null && ct < minContentTop) { minContentTop = ct; }
           }
-          var needed = Math.max(0, Math.round(inset - base));
-          if (needed === 0) {
+          var nodes = root.querySelectorAll('span,p,div,li,h1,h2,h3,strong,button,a,header');
+          for (var j = 0; j < nodes.length && j < 800; j++) {
+            var nd = nodes[j];
+            var hasOwnText = false;
+            for (var n = 0; n < nd.childNodes.length; n++) {
+              var child = nd.childNodes[n];
+              if (child.nodeType === 3 && (child.textContent || '').trim().length) { hasOwnText = true; break; }
+            }
+            if (!hasOwnText) { continue; }
+            var nct = contentTopOf(nd);
+            if (nct != null && nct < minContentTop) { minContentTop = nct; }
+          }
+          if (!isFinite(minContentTop)) { return; }
+          var desired = Math.max(0, Math.round(pad + inset - minContentTop));
+          if (Math.abs(desired - pad) < 0.5) {
+            if (desired === 0 && pad !== 0) { root.style.removeProperty('padding-top'); }
+            return;
+          }
+          if (desired === 0) {
             root.style.removeProperty('padding-top');
           } else {
-            root.style.setProperty('padding-top', needed + 'px', 'important');
+            root.style.setProperty('padding-top', desired + 'px', 'important');
           }
         };
         var apply = function () {
           var inset = Number(window.__gtgoTopInset) || 0;
           if (inset <= 0) { return; }
           var route = location.href;
-          // SPA 会保留多个页面容器，必须对每个可见滚动根分别适配，不能只取第一个
-          var roots = document.querySelectorAll('.plugin-scroll-content, .el-main');
-          for (var r = 0; r < roots.length; r++) {
-            applyRoot(roots[r], inset, route);
+          // SPA 会保留多个页面容器，必须对每个可见滚动根分别适配，不能只取第一个；
+          // 若 el-main 内已有可见的 plugin-scroll-content，只在最内层根补顶部留白，
+          // 避免外层把顶部背景图一起推离屏幕顶端。
+          var allRoots = document.querySelectorAll('.plugin-scroll-content, .el-main');
+          for (var r = 0; r < allRoots.length; r++) {
+            var root = allRoots[r];
+            if (root.classList && root.classList.contains('el-main')) {
+              var innerRoots = root.querySelectorAll('.plugin-scroll-content');
+              var hasInner = false;
+              for (var ir = 0; ir < innerRoots.length; ir++) {
+                var irr = innerRoots[ir].getBoundingClientRect();
+                if (innerRoots[ir].getClientRects().length && irr.height > 80) { hasInner = true; break; }
+              }
+              if (hasInner) {
+                // 外层已由内层接管：清理可能残留的外层顶部留白
+                if (root.style.paddingTop) {
+                  root.style.removeProperty('padding-top');
+                }
+                continue;
+              }
+            }
+            applyRoot(root, inset, route);
+          }
+          // 顶部背景图保持贴屏幕最顶端，不随顶部内容留白下移
+          var bgImgs = document.querySelectorAll('.top-background, img.top-background');
+          for (var bg = 0; bg < bgImgs.length; bg++) {
+            bgImgs[bg].style.setProperty('top', '0px', 'important');
           }
           // 兜底：顶部内容不在滚动根内（SPA teleport 面板等）时，给其顶层容器补顶部留白
           var tlNodes = window.__gtgoTopLevelNodes || [];
@@ -253,7 +332,31 @@ enum WeChatJSBridge {
             if (gr.left >= innerWidth - 2 || gr.right <= 2) { continue; }
             if (gr.top < minTopAll) { minTopAll = gr.top; topEl = ge; }
           }
-          if (topEl && minTopAll < inset - 1) {
+          // 若顶部内容位于 fixed/absolute 全屏壳内，普通父级 padding 无法移动它，
+          // 交给下方的全屏壳适配；先清理此前可能加在顶层节点上的 padding。
+          var inFixedShell = false;
+          if (topEl) {
+            var shellScan = topEl;
+            for (var ss = 0; ss < 10 && shellScan && shellScan !== document.body; ss++) {
+              var scs = getComputedStyle(shellScan);
+              if (scs.position === 'fixed' || scs.position === 'absolute') {
+                var srect = shellScan.getBoundingClientRect();
+                if (srect.height > innerHeight * 0.5 && srect.width > innerWidth * 0.8) {
+                  inFixedShell = true;
+                  break;
+                }
+              }
+              shellScan = shellScan.parentElement;
+            }
+          }
+          if (inFixedShell || !topEl || minTopAll >= inset - 1 || topEl.closest('.plugin-scroll-content, .el-main')) {
+            for (var tr = 0; tr < tlNodes.length; tr++) {
+              tlNodes[tr].style.removeProperty('padding-top');
+              tlNodes[tr].removeAttribute('data-gtgo-tlbase');
+            }
+            tlNodes = [];
+            window.__gtgoTopLevelNodes = tlNodes;
+          } else if (topEl) {
             var node = topEl;
             while (node.parentElement && node.parentElement !== document.body
                    && node.parentElement !== document.documentElement
@@ -303,6 +406,96 @@ enum WeChatJSBridge {
               ce.style.setProperty('padding-top', Math.round(auiHeaderH + inset) + 'px', 'important');
             }
           }
+          // 全屏表单弹窗（.el-dialog / 抽屉等）顶部贴屏幕：给内容加顶部内边距，
+          // 标题与关闭按钮离开状态栏；底部保持由 bottomFix 收紧到标签栏上方。
+          var fullDialogs = document.querySelectorAll('.el-dialog, .el-drawer, .el-message-box, .van-dialog');
+          for (var fd = 0; fd < fullDialogs.length; fd++) {
+            var dlg = fullDialogs[fd];
+            var dlgcs = getComputedStyle(dlg);
+            if (dlgcs.display === 'none' || dlgcs.visibility === 'hidden') { continue; }
+            var dlgr = dlg.getBoundingClientRect();
+            if (dlgr.width < innerWidth * 0.5 || dlgr.height < innerHeight * 0.5 || dlgr.top > 1) { continue; }
+            if (dlg.getAttribute('data-gtgo-dlgtop') === '1') { continue; }
+            dlg.setAttribute('data-gtgo-dlgtop', '1');
+            var currentPt = parseFloat(dlgcs.paddingTop) || 0;
+            var needTop = Math.max(0, Math.round(inset + 1 - dlgr.top));
+            if (needTop > currentPt) {
+              dlg.style.setProperty('padding-top', needTop + 'px', 'important');
+            }
+          }
+          // 网络错误/提示浮层（hc-dialog-notify 标签）全屏绝对定位，
+          // 给其 .content 增加顶部 margin 到状态栏下方，不改变水平居中定位。
+          var notifies = document.querySelectorAll('hc-dialog-notify, .hc-dialog-notify');
+          for (var nf = 0; nf < notifies.length; nf++) {
+            var nfy = notifies[nf];
+            var ncs = getComputedStyle(nfy);
+            if (ncs.display === 'none' || ncs.visibility === 'hidden') { continue; }
+            var nfr = nfy.getBoundingClientRect();
+            if (nfr.width < innerWidth * 0.5 || nfr.height < innerHeight * 0.5 || nfr.top > 1) { continue; }
+            var ncontent = nfy.querySelector('.content') || nfy.firstElementChild;
+            if (ncontent) {
+              var ncr = ncontent.getBoundingClientRect();
+              if (ncr.top < inset - 1) {
+                var nmt = parseFloat(getComputedStyle(ncontent).marginTop) || 0;
+                ncontent.style.setProperty('margin-top', Math.round(nmt + inset + 1 - ncr.top) + 'px', 'important');
+              }
+            } else if (nfr.top < inset - 1) {
+              nfy.style.setProperty('padding-top', Math.round(inset + 1 - nfr.top) + 'px', 'important');
+            }
+          }
+
+          // 旧版 Angular 全屏 fixed/absolute 壳（例如 .ui-view 固定铺满视口）：
+          // 普通 padding 无法移动它，改为给壳自身加顶部内边距，让内部页头/标签栏离开状态栏。
+          var shells = document.querySelectorAll('.ui-view, div, section, main');
+          for (var sh = 0; sh < shells.length; sh++) {
+            var shell = shells[sh];
+            var shr = shell.getBoundingClientRect();
+            if (shr.top > 1 || shr.height < innerHeight * 0.6 || shr.width < innerWidth * 0.85) { continue; }
+            if (shell.matches && shell.matches('.el-dialog, .el-drawer, .el-message-box, .van-dialog, .hc-dialog-notify, hc-dialog-notify')) { continue; }
+            var shcs = getComputedStyle(shell);
+            if (shcs.position !== 'fixed' && shcs.position !== 'absolute') { continue; }
+            if (shcs.display === 'none' || shcs.visibility === 'hidden') { continue; }
+            // 只处理最内层全屏壳：外层若还包含另一个全屏 fixed/absolute 壳，其 padding 无法移动内层
+            var hasInnerShell = false;
+            var nested = shell.querySelectorAll('div,section,main,ui-view');
+            for (var ns = 0; ns < nested.length; ns++) {
+              var ne = nested[ns];
+              if (ne === shell) { continue; }
+              var nr2 = ne.getBoundingClientRect();
+              if (nr2.top > 1 || nr2.height < innerHeight * 0.6 || nr2.width < innerWidth * 0.85) { continue; }
+              var ncs2 = getComputedStyle(ne);
+              if (ncs2.position === 'fixed' || ncs2.position === 'absolute') {
+                hasInnerShell = true;
+                break;
+              }
+            }
+            if (hasInnerShell) { continue; }
+            // 仅处理内部确有贴顶导航/标签元素的壳
+            var hasTopNav = false;
+            var shKids = shell.querySelectorAll('*');
+            for (var sk = 0; sk < shKids.length && sk < 400; sk++) {
+              var ke = shKids[sk];
+              var kr = ke.getBoundingClientRect();
+              if (kr.top > 110 || kr.height < 20) { continue; }
+              if (kr.height > 120 || kr.width < innerWidth * 0.4 || kr.top >= inset - 1 || kr.top < -4) { continue; }
+              var kcs = getComputedStyle(ke);
+              if (kcs.display === 'none' || kcs.visibility === 'hidden') { continue; }
+              var ownText = false;
+              for (var kn = 0; kn < ke.childNodes.length; kn++) {
+                if (ke.childNodes[kn].nodeType === 3 && (ke.childNodes[kn].textContent || '').trim().length) { ownText = true; break; }
+              }
+              if (ownText || /tab|nav|header/i.test((ke.className && ke.className.toString()) || '')) {
+                hasTopNav = true;
+                break;
+              }
+            }
+            if (!hasTopNav) { continue; }
+            if (shell.getAttribute('data-gtgo-shell') !== '1') {
+              shell.setAttribute('data-gtgo-shell', '1');
+              shell.style.setProperty('padding-top', Math.round(inset + 1) + 'px', 'important');
+            }
+          }
+
           // 顶部固定/吸顶栏（搜索框、日历头）同样需要避开状态栏
           var bars = document.querySelectorAll('div,header,nav,section');
           for (var k = 0; k < bars.length && k < 1500; k++) {
@@ -322,9 +515,14 @@ enum WeChatJSBridge {
         };
         window.__gtgoApplyTopInset = apply;
         apply();
-        setTimeout(apply, 300);
-        setTimeout(apply, 1200);
-        setInterval(apply, 1500);
+        setTimeout(apply, 200);
+        setTimeout(apply, 700);
+        setTimeout(apply, 1400);
+        setInterval(apply, 1000);
+        window.addEventListener('hashchange', function () {
+          var delays = [120, 300, 600, 1000, 1600, 2400, 3500, 5000, 6500];
+          for (var hi = 0; hi < delays.length; hi++) { setTimeout(apply, delays[hi]); }
+        });
       } catch (e) {}
     })();
     """

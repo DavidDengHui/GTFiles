@@ -25,6 +25,9 @@ struct SettingsDashboardView: View {
 
     var body: some View {
         List {
+            if pendingRestart {
+                restartSection
+            }
             featureSection
 
             Section {
@@ -102,13 +105,6 @@ struct SettingsDashboardView: View {
         .contentMargins(.bottom, 64, for: .scrollContent)
         .navigationTitle("设置")
         .navigationBarTitleDisplayMode(.inline)
-        .overlay(alignment: .top) {
-            if pendingRestart {
-                restartBanner
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
-        }
-        .animation(.snappy(duration: 0.3), value: pendingRestart)
         .onAppear {
             for tab in AppTab.allCases {
                 tabFlags[tab] = tab.isEnabled()
@@ -163,40 +159,16 @@ struct SettingsDashboardView: View {
         }
     }
 
-    // MARK: - 重启横幅
+    // MARK: - 重启入口
 
-    private var restartBanner: some View {
-        Button {
-            confirmRestart = true
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: "exclamationmark.arrow.triangle.2.circlepath")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.white)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("功能设置已修改")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
-                    Text("重启应用后生效，点击立即重启")
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.85))
-                }
-                Spacer(minLength: 0)
-                Text("重启")
-                    .font(.footnote.weight(.bold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(.white.opacity(0.22), in: Capsule())
+    private var restartSection: some View {
+        Section {
+            Button {
+                confirmRestart = true
+            } label: {
+                Label("功能设置已修改，点击重启应用", systemImage: "exclamationmark.arrow.triangle.2.circlepath")
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 11)
-            .background(Theme.amber.gradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .shadow(color: .black.opacity(0.2), radius: 10, y: 4)
         }
-        .buttonStyle(.plain)
-        .padding(.horizontal, 14)
-        .padding(.top, 8)
     }
 
     // MARK: - 功能（开关 + 排序）

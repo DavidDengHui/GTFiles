@@ -50,31 +50,35 @@ struct HCMWebViewPage: View {
 
             if isLoading {
                 ProgressView()
+                    .controlSize(.large)
                     .padding(10)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .modifier(NativeGlassPanelBackground(cornerRadius: 12))
                     .padding(.top, 64)
             }
             if let loadError {
                 Text(loadError)
                     .font(.footnote)
                     .foregroundStyle(Theme.red)
-                    .padding(8)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .padding(10)
+                    .modifier(NativeGlassPanelBackground(cornerRadius: 12))
                     .padding(8)
                     .padding(.top, 56)
             }
-
-            if showLoginChooser {
-                HCMLoginChooserOverlay { mode, reset in
-                    showLoginChooser = false
-                    HCMWebViewPage.openLogin(mode: mode, reset: reset)
-                } onDismiss: {
-                    showLoginChooser = false
-                }
-                .transition(.opacity)
-            }
         }
-        .animation(.easeInOut(duration: 0.2), value: showLoginChooser)
+        .alert("登录广铁集团人力资源", isPresented: $showLoginChooser) {
+            Button("验证码登录") {
+                HCMWebViewPage.openLogin(mode: "GETCODE")
+            }
+            Button("账号密码登录") {
+                HCMWebViewPage.openLogin(mode: "PWD")
+            }
+            Button("重置密码") {
+                HCMWebViewPage.openLogin(mode: "GETCODE", reset: true)
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("选择登录方式继续")
+        }
         .toolbar(.hidden, for: .navigationBar)
         .onChange(of: isGuest) { _, guest in
             if guest {
@@ -138,16 +142,10 @@ struct HCMWebViewPage: View {
                 .font(.footnote.weight(.semibold))
                 .padding(.horizontal, 14)
                 .padding(.vertical, 9)
-                .background(.regularMaterial, in: Capsule())
-                .overlay(
-                    Capsule().strokeBorder(
-                        armed ? Theme.accent.opacity(0.55) : Color.white.opacity(0.2),
-                        lineWidth: 0.5
-                    )
-                )
-                .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
             }
-            .buttonStyle(.plain)
+            .nativeGlassButtonStyle()
+            .buttonBorderShape(.capsule)
+            .tint(armed ? Theme.accent : nil)
             .allowsHitTesting(quickPill)
             .offset(y: quickPill ? 8 : min(pullDistance, Self.pullFollowMax))
             .opacity(quickPill ? 1 : min(1, pullDistance / Self.pullShowThreshold))
@@ -162,13 +160,20 @@ struct HCMWebViewPage: View {
         if isGuest {
             HStack {
                 Spacer()
-                GlassCircleButton(symbol: "person.crop.circle.badge.key", label: "登录") {
+                Button {
                     chooserShownForGuest = true
                     showLoginChooser = true
+                } label: {
+                    Image(systemName: "person.crop.circle.badge.key")
+                        .font(.system(size: 17, weight: .semibold))
+                        .frame(width: 44, height: 44)
                 }
+                .nativeGlassButtonStyle()
+                .buttonBorderShape(.circle)
+                .accessibilityLabel("登录")
             }
-            .padding(.horizontal, 14)
-            .padding(.top, 6)
+            .padding(.horizontal, 12)
+            .padding(.top, 4)
         }
     }
 
@@ -210,101 +215,6 @@ struct HCMWebViewPage: View {
         quickPillTask?.cancel()
         quickPillTask = nil
         quickPill = false
-    }
-}
-
-/// 未登录时的原生登录方式选择浮层。点击空白不关闭，只能通过「取消」或选择方式离开；
-/// 关闭后可经人资页右上角「登录」按钮重新唤起。
-private struct HCMLoginChooserOverlay: View {
-    let onPick: (_ mode: String, _ reset: Bool) -> Void
-    let onDismiss: () -> Void
-
-    var body: some View {
-        ZStack {
-            Color.black.opacity(0.45)
-                .ignoresSafeArea()
-
-            VStack(spacing: 14) {
-                Text("登录广铁集团人力资源")
-                    .font(.headline)
-                Text("选择登录方式继续")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                VStack(spacing: 10) {
-                    chooserButton(symbol: "message.fill", tint: Theme.green,
-                                  title: "验证码登录", subtitle: "手机号 + 短信验证码",
-                                  mode: "GETCODE", reset: false)
-                    chooserButton(symbol: "key.fill", tint: Theme.accent,
-                                  title: "账号密码登录", subtitle: "工号/手机号 + 密码",
-                                  mode: "PWD", reset: false)
-                    chooserButton(symbol: "lock.rotation", tint: Theme.amber,
-                                  title: "重置密码", subtitle: "通过短信验证码找回",
-                                  mode: "GETCODE", reset: true)
-                }
-
-                Button("取消") { onDismiss() }
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .padding(.top, 2)
-            }
-            .padding(20)
-            .frame(maxWidth: 320)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .padding(24)
-        }
-    }
-
-    private func chooserButton(symbol: String, tint: Color, title: String, subtitle: String,
-                               mode: String, reset: Bool) -> some View {
-        Button {
-            onPick(mode, reset)
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: symbol)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 36, height: 36)
-                    .background(tint.gradient, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .contentShape(Rectangle())
-            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-private struct GlassCircleButton: View {
-    let symbol: String
-    let label: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(.primary)
-                .frame(width: 38, height: 38)
-                .background(.ultraThinMaterial, in: Circle())
-                .overlay(Circle().strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
-                .shadow(color: .black.opacity(0.15), radius: 6, y: 2)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
     }
 }
 
@@ -393,6 +303,9 @@ private struct HCMWebViewHost: UIViewRepresentable {
         ))
         controller.add(context.coordinator, name: WeChatJSBridge.handlerName)
         controller.add(context.coordinator, name: WeChatJSBridge.pullHandlerName)
+#if DEBUG
+        controller.add(context.coordinator, name: "gtDebug")
+#endif
         cfg.userContentController = controller
 
         let webView = WKWebView(frame: .zero, configuration: cfg)
@@ -546,6 +459,12 @@ private struct HCMWebViewHost: UIViewRepresentable {
         }
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+#if DEBUG
+            if message.name == "gtDebug" {
+                appendDebugMessage(message.body)
+                return
+            }
+#endif
             if message.name == WeChatJSBridge.pullHandlerName,
                let body = message.body as? [String: Any] {
 #if DEBUG
@@ -654,6 +573,32 @@ private struct HCMWebViewHost: UIViewRepresentable {
                 locationManager.requestWhenInUseAuthorization()
             }
         }
+
+#if DEBUG
+        private func appendDebugMessage(_ body: Any) {
+            let text: String
+            if let string = body as? String {
+                text = string
+            } else if JSONSerialization.isValidJSONObject(body),
+                      let data = try? JSONSerialization.data(withJSONObject: body),
+                      let string = String(data: data, encoding: .utf8) {
+                text = string
+            } else {
+                text = String(describing: body)
+            }
+            guard let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+            let url = documents.appendingPathComponent("gt_debug.log")
+            guard let data = (text + "\n").data(using: .utf8) else { return }
+            if FileManager.default.fileExists(atPath: url.path),
+               let handle = try? FileHandle(forWritingTo: url) {
+                handle.seekToEndOfFile()
+                handle.write(data)
+                try? handle.close()
+            } else {
+                try? data.write(to: url)
+            }
+        }
+#endif
 
         func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
             host.loadError = nil

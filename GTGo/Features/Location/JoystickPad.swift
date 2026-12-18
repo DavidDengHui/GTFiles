@@ -9,15 +9,11 @@ struct JoystickPad: View {
         let radius = (size - knob) / 2
         ZStack {
             base
-            Circle()
-                .fill(.white.opacity(0.25))
-                .frame(width: 6, height: 6)
-            Circle()
-                .fill(BlinkTheme.accent.gradient)
-                .frame(width: knob, height: knob)
-                .overlay(Circle().strokeBorder(.white.opacity(0.35), lineWidth: 1))
+            Image(systemName: "circle.fill")
+                .font(.system(size: 6))
+                .foregroundStyle(.secondary)
+            knobView
                 .offset(x: vector.width * radius, y: vector.height * radius)
-                .shadow(color: .black.opacity(0.25), radius: 8, y: 4)
         }
         .frame(width: size, height: size)
         .contentShape(Circle())
@@ -45,10 +41,21 @@ struct JoystickPad: View {
         if #available(iOS 26.0, *) {
             Color.clear.glassEffect(.regular.interactive(), in: Circle())
         } else {
+            Circle().fill(.ultraThinMaterial)
+        }
+    }
+
+    @ViewBuilder
+    private var knobView: some View {
+        if #available(iOS 26.0, *) {
             Circle()
-                .fill(.ultraThinMaterial)
-                .overlay(Circle().strokeBorder(.white.opacity(0.16), lineWidth: 0.8))
-                .shadow(color: .black.opacity(0.16), radius: 16, y: 8)
+                .fill(BlinkTheme.accent)
+                .frame(width: knob, height: knob)
+                .glassEffect(.regular.tint(BlinkTheme.accent).interactive(), in: Circle())
+        } else {
+            Circle()
+                .fill(BlinkTheme.accent)
+                .frame(width: knob, height: knob)
         }
     }
 }

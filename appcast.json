@@ -1,7 +1,7 @@
 {
-  "version": "4.7.5-beta.123",
-  "build": 123,
-  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.5-beta.123/com.ddh.GTGo.ipa",
-  "sidestoreUrl": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.5-beta.123/com.ddh.GTGo.ipa",
-  "note": "人资页巡检修复：首页应用列表补足底部留白可完整滚动；底部弹窗、全屏弹窗与工作流表单的底部操作栏抬到标签栏上方；旧版 Angular 页绝对定位顶栏下移避开状态栏并同步内容留白"
+  "version": "4.7.6-beta.124",
+  "build": 124,
+  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.6-beta.124/com.ddh.GTGo.ipa",
+  "sidestoreUrl": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.6-beta.124/com.ddh.GTGo.ipa",
+  "note": "文件列表/相册选择改用原生 UIKit 多选（系统勾选、原生拖选与滚动）；全项目控件统一为原生 iOS 27 液态玻璃样式（系统玻璃按钮/底部操作栏/原生弹窗）；人资页全屏显示并重做顶部状态栏与底部双层导航适配，页内底栏固定到 App 标签栏上方、背景透出，全量页面与应用巡检通过"
 }

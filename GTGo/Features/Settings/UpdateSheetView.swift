@@ -141,7 +141,7 @@ struct UpdateSheetView: View {
                                 .font(.subheadline.weight(.semibold))
                                 .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.borderedProminent)
+                        .nativeGlassButtonStyle(prominent: true)
 
                         Button {
                             updater.mute(version)
@@ -150,7 +150,7 @@ struct UpdateSheetView: View {
                                 .font(.subheadline.weight(.semibold))
                                 .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.bordered)
+                        .nativeGlassButtonStyle()
                         .disabled(updater.mutedVersion == version)
                     }
                     .padding(.top, 2)
@@ -213,11 +213,10 @@ struct UpdateNoteView: View {
                 .font(.subheadline.weight(.semibold))
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(Array(items.enumerated()), id: \.offset) { _, line in
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Circle()
-                            .fill(Theme.accent)
-                            .frame(width: 4, height: 4)
-                            .offset(y: -2)
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text("•")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.accent)
                         Text(line)
                             .font(.footnote)
                             .foregroundStyle(.secondary)

@@ -2,218 +2,6 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// Row frame store that works inside List (PreferenceKey does not propagate
-/// out of UITableView-hosted rows).
-final class RowFrameStore: ObservableObject {
-    var frames: [String: CGRect] = [:]
-}
-
-/// Holds a ScrollViewProxy for edge auto-scroll stepping.
-final class ReaderBox: ObservableObject {
-    var reader: ScrollViewProxy?
-}
-
-/// Captures the enclosing UIScrollView so drag-selection can auto-scroll at edges.
-final class ScrollProxy: ObservableObject {
-    weak var scrollView: UIScrollView?
-
-    func scrollBy(_ dy: CGFloat) {
-        guard let sv = scrollView else { return }
-        var off = sv.contentOffset
-        off.y += dy
-        let minY = -sv.adjustedContentInset.top
-        let maxY = max(minY, sv.contentSize.height - sv.bounds.height + sv.adjustedContentInset.bottom)
-        off.y = min(max(off.y, minY), maxY)
-        sv.contentOffset = off
-    }
-}
-
-struct ScrollViewProbe: UIViewRepresentable {
-    let proxy: ScrollProxy
-
-    func makeUIView(context: Context) -> UIView {
-        let view = UIView()
-        capture(from: view)
-        return view
-    }
-
-    func updateUIView(_ uiView: UIView, context: Context) {
-        capture(from: uiView)
-    }
-
-    private func capture(from view: UIView) {
-        DispatchQueue.main.async {
-            var cur: UIView? = view
-            while let c = cur {
-                if let sv = c as? UIScrollView {
-                    proxy.scrollView = sv
-                    break
-                }
-                cur = c.superview
-            }
-        }
-    }
-}
-
-/// UIKit pan that only begins for horizontal-dominant drags, so vertical
-/// scrolling stays native while horizontal drags drive selection.
-struct HorizontalSelectPan: UIViewRepresentable {
-    let proxy: ScrollProxy
-    var enabled: Bool
-    var onChanged: (CGPoint) -> Void
-    var onEnded: () -> Void
-
-    func makeUIView(context: Context) -> UIView {
-        let view = UIView()
-        DispatchQueue.main.async {
-            var cur: UIView? = view
-            while let c = cur {
-                if let sv = c as? UIScrollView {
-                    proxy.scrollView = sv
-                    let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handle(_:)))
-                    pan.delegate = context.coordinator
-                    sv.addGestureRecognizer(pan)
-                    context.coordinator.pan = pan
-                    break
-                }
-                cur = c.superview
-            }
-        }
-        return view
-    }
-
-    func updateUIView(_ uiView: UIView, context: Context) {
-        context.coordinator.parent = self
-        context.coordinator.pan?.isEnabled = enabled
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
-
-    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-        var parent: HorizontalSelectPan
-        weak var pan: UIPanGestureRecognizer?
-        init(_ parent: HorizontalSelectPan) { self.parent = parent }
-
-        @objc func handle(_ g: UIPanGestureRecognizer) {
-            guard let sv = g.view as? UIScrollView else { return }
-            let loc = g.location(in: sv)
-            switch g.state {
-            case .began, .changed: parent.onChanged(loc)
-            case .ended, .cancelled, .failed: parent.onEnded()
-            default: break
-            }
-        }
-
-        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
-            true
-        }
-
-        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-            true
-        }
-    }
-}
-
-/// Independent UIKit pan view for the leading check-column strip: dragging it
-/// selects rows while the rest of the list scrolls natively.
-struct SelectStripPan: UIViewRepresentable {
-    var enabled: Bool
-    var onChanged: (CGPoint) -> Void
-    var onEnded: () -> Void
-
-    func makeUIView(context: Context) -> UIView {
-        let view = UIView()
-        view.backgroundColor = .clear
-        let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handle(_:)))
-        view.addGestureRecognizer(pan)
-        context.coordinator.pan = pan
-        pan.isEnabled = enabled
-        return view
-    }
-
-    func updateUIView(_ uiView: UIView, context: Context) {
-        context.coordinator.parent = self
-        context.coordinator.pan?.isEnabled = enabled
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
-
-    final class Coordinator: NSObject {
-        var parent: SelectStripPan
-        weak var pan: UIPanGestureRecognizer?
-        init(_ parent: SelectStripPan) { self.parent = parent }
-
-        @objc func handle(_ g: UIPanGestureRecognizer) {
-            let loc = g.location(in: g.view)
-            switch g.state {
-            case .began, .changed: parent.onChanged(loc)
-            case .ended, .cancelled, .failed: parent.onEnded()
-            default: break
-            }
-        }
-    }
-}
-
-/// Drives smooth, finger-following edge auto-scroll while drag-selecting.
-/// Speed eases with how deep the finger is in the edge zone; onTick re-applies
-/// selection so newly scrolled-in rows under the finger keep toggling.
-@MainActor
-final class EdgeScrollDriver: ObservableObject {
-    private var task: Task<Void, Never>?
-    private var location: CGPoint = .zero
-    private var height: CGFloat = 0
-    private weak var proxy: ScrollProxy?
-    private var onTick: (() -> Void)?
-    private var scrollStep: ((CGFloat) -> Void)?
-
-    private let zone: CGFloat = 80
-
-    private func edgeDepth(_ p: CGPoint, _ h: CGFloat) -> CGFloat {
-        guard h > 0 else { return 0 }
-        if p.y > h - zone { return p.y - (h - zone) }
-        if p.y < zone { return p.y - zone }
-        return 0
-    }
-
-    func update(location: CGPoint, height: CGFloat, proxy: ScrollProxy, onTick: @escaping () -> Void, scrollStep: ((CGFloat) -> Void)? = nil) {
-        self.location = location
-        self.height = height
-        self.proxy = proxy
-        self.onTick = onTick
-        self.scrollStep = scrollStep
-        if edgeDepth(location, height) == 0 {
-            stop()
-            return
-        }
-        guard task == nil else { return }
-        task = Task { [weak self] in
-            var tick = 0
-            while !Task.isCancelled {
-                guard let self else { return }
-                let depth = self.edgeDepth(self.location, self.height)
-                if depth == 0 { break }
-                let t = min(1, abs(depth) / self.zone)
-                let speed = 900 * t * t
-                let dir: CGFloat = depth > 0 ? 1 : -1
-                if let step = self.scrollStep {
-                    tick += 1
-                    if tick % 6 == 0 { step(dir) }
-                } else {
-                    self.proxy?.scrollBy(dir * speed / 60)
-                }
-                self.onTick?()
-                try? await Task.sleep(nanoseconds: 16_000_000)
-            }
-            self?.task = nil
-        }
-    }
-
-    func stop() {
-        task?.cancel()
-        task = nil
-    }
-}
-
 /// Merged selection toolbar cluster in ONE toolbar item so neighbouring
 /// buttons never get collapsed: [✕ exit][选择/全选]. The ✕ slot is always
 /// reserved (invisible when inactive) so 选择/全选 never shifts position.
@@ -322,7 +110,7 @@ struct FileIcon: View {
     var body: some View {
         Image(systemName: FileKind.symbol(for: entry))
             .font(.system(size: size * 0.62, weight: .regular))
-            .foregroundStyle(FileKind.tint(for: entry).gradient)
+            .foregroundStyle(FileKind.tint(for: entry))
             .frame(width: size + 4, height: size)
     }
 }
@@ -349,8 +137,8 @@ struct BusyOverlay: View {
                 }
                 .padding(.horizontal, 24)
                 .padding(.vertical, 20)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .transition(.scale(scale: 0.96).combined(with: .opacity))
+                .modifier(NativeGlassPanelBackground(cornerRadius: 16))
+                .transition(.opacity)
             }
         }
         .animation(.easeOut(duration: 0.16), value: isVisible)
@@ -402,27 +190,6 @@ struct AccountScopeMenu: View {
     }
 }
 
-/// Liquid-glass capsule bar with an accent tint (iOS 26+); material fallback.
-struct GlassCapsule: ViewModifier {
-    var tint: Color = Theme.accent
-
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.glassEffect(.regular.tint(tint).interactive(), in: Capsule())
-        } else {
-            content
-                .background(.ultraThinMaterial, in: Capsule())
-                .overlay(Capsule().fill(tint.opacity(0.35)))
-        }
-    }
-}
-
-extension View {
-    func glassCapsule(tint: Color = Theme.accent) -> some View {
-        modifier(GlassCapsule(tint: tint))
-    }
-}
-
 struct EmptyHint: View {
     let symbol: String
     let title: String
@@ -446,5 +213,70 @@ struct EmptyHint: View {
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 32)
         .padding(.vertical, 40)
+    }
+}
+
+/// System Liquid Glass panel on iOS 26+; system material fallback otherwise.
+struct NativeGlassPanelBackground: ViewModifier {
+    var cornerRadius: CGFloat = 20
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular, in: .rect(cornerRadius: cornerRadius))
+        } else {
+            content.background(.regularMaterial, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        }
+    }
+}
+
+extension View {
+    /// Native Liquid Glass button style on iOS 26+ (`.glass` / `.glassProminent`).
+    @ViewBuilder
+    func nativeGlassButtonStyle(prominent: Bool = false) -> some View {
+        if #available(iOS 26.0, *) {
+            if prominent {
+                buttonStyle(.glassProminent)
+            } else {
+                buttonStyle(.glass)
+            }
+        } else {
+            if prominent {
+                buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+            } else {
+                buttonStyle(.bordered).buttonBorderShape(.capsule)
+            }
+        }
+    }
+
+    /// Native bottom action bar (Liquid Glass `safeAreaBar` on iOS 26+).
+    @ViewBuilder
+    func nativeBottomBar<Bar: View>(@ViewBuilder _ bar: () -> Bar) -> some View {
+        if #available(iOS 26.0, *) {
+            safeAreaBar(edge: .bottom) { bar() }
+        } else {
+            safeAreaInset(edge: .bottom) {
+                bar().frame(maxWidth: .infinity).background(.bar)
+            }
+        }
+    }
+}
+
+/// Selection-mode share action rendered with the native glass bottom bar.
+struct NativeShareBarButton: View {
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label(title, systemImage: "square.and.arrow.up")
+                .font(.headline)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 4)
+        }
+        .nativeGlassButtonStyle(prominent: true)
+        .accessibilityIdentifier("shareBar")
+        .padding(.horizontal, 16)
+        .padding(.bottom, 4)
     }
 }

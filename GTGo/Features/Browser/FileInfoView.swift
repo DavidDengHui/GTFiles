@@ -32,7 +32,7 @@ struct FileInfoView: View {
                         .font(.footnote.weight(.medium))
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
-                        .background(.regularMaterial, in: Capsule())
+                        .modifier(NativeGlassPanelBackground(cornerRadius: 18))
                         .padding(.top, 8)
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
@@ -49,17 +49,7 @@ struct FileInfoView: View {
     }
 
     private func infoRow(_ title: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-            Text(value)
-                .font(.system(size: 13, design: .monospaced))
-                .foregroundStyle(.secondary)
-                .textSelection(.enabled)
-        }
-        .padding(.vertical, 3)
-        .contentShape(Rectangle())
-        .onTapGesture {
+        Button {
             UIPasteboard.general.string = value
             UISelectionFeedbackGenerator().selectionChanged()
             withAnimation(.easeOut(duration: 0.15)) { copiedTitle = title }
@@ -68,6 +58,19 @@ struct FileInfoView: View {
                     withAnimation(.easeIn(duration: 0.15)) { copiedTitle = nil }
                 }
             }
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                Text(value)
+                    .font(.system(size: 13, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 3)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
     }
 }

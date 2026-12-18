@@ -312,12 +312,11 @@ struct RoutePlanningView: View {
             } label: {
                 Label("开始模拟", systemImage: "play.fill")
                     .font(.headline)
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .frame(maxWidth: .infinity, minHeight: 44)
                     .contentShape(Capsule())
             }
-            .buttonStyle(.plain)
-            .blinkGlassCapsule(tint: BlinkTheme.accent, interactive: true)
+            .nativeGlassButtonStyle(prominent: true)
+            .tint(BlinkTheme.accent)
         }
         .padding(16)
         .blinkGlassPanel(cornerRadius: 24)

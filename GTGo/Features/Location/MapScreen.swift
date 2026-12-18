@@ -128,25 +128,25 @@ struct MapScreen: View {
                     MapPolyline(coordinates: route.points.map(\.mapCoordinate))
                         .stroke(BlinkTheme.accent.opacity(0.85), lineWidth: 5)
                     if let origin = route.points.first {
-                        Annotation("起点", coordinate: origin.mapCoordinate) {
-                            RouteBadge(text: "起", color: BlinkTheme.success)
-                                .allowsHitTesting(false)
-                        }
+                        Marker("起点", systemImage: "flag.fill", coordinate: origin.mapCoordinate)
+                            .tint(BlinkTheme.success)
                     }
                     if let finish = route.points.last {
-                        Annotation("终点", coordinate: finish.mapCoordinate) {
-                            RouteBadge(text: "终", color: BlinkTheme.danger)
-                                .allowsHitTesting(false)
-                        }
+                        Marker("终点", systemImage: "flag.checkered", coordinate: finish.mapCoordinate)
+                            .tint(BlinkTheme.danger)
                     }
                 }
                 Annotation("", coordinate: model.selected.mapCoordinate) {
-                    SelectionPin(applied: model.isSimulating && model.appliedCoordinate == model.selected)
+                    Image(systemName: (model.isSimulating && model.appliedCoordinate == model.selected) ? "checkmark.circle.fill" : "location.circle.fill")
+                        .font(.system(size: 32, weight: .semibold))
+                        .foregroundStyle((model.isSimulating && model.appliedCoordinate == model.selected) ? BlinkTheme.success : BlinkTheme.accent)
                         .allowsHitTesting(false)
                 }
                 if let applied = model.appliedCoordinate, applied != model.selected {
                     Annotation("", coordinate: applied.mapCoordinate) {
-                        AppliedPin()
+                        Image(systemName: "location.fill")
+                            .font(.system(size: 22, weight: .semibold))
+                            .foregroundStyle(BlinkTheme.success)
                             .allowsHitTesting(false)
                     }
                 }
@@ -349,20 +349,22 @@ struct MapScreen: View {
     private func cellularPromptCard(_ text: String) -> some View {
         VStack(spacing: 14) {
             HStack(spacing: 18) {
-                controlCenterCellularIcon(on: model.cellularPromptOff,
-                                          caption: model.cellularPromptOff ? "当前：开" : "当前：关")
+                Label(model.cellularPromptOff ? "当前：开" : "当前：关", systemImage: "cellularbars")
+                    .font(.headline)
+                    .foregroundStyle(model.cellularPromptOff ? BlinkTheme.success : .secondary)
                 Image(systemName: "arrow.right")
-                    .font(.title2.weight(.bold))
+                    .font(.title3.weight(.bold))
                     .foregroundStyle(BlinkTheme.danger)
-                controlCenterCellularIcon(on: !model.cellularPromptOff,
-                                          caption: model.cellularPromptOff ? "目标：关" : "目标：开")
+                Label(model.cellularPromptOff ? "目标：关" : "目标：开", systemImage: "cellularbars")
+                    .font(.headline)
+                    .foregroundStyle(model.cellularPromptOff ? .secondary : BlinkTheme.success)
             }
             Text(text)
                 .font(.title3.weight(.bold))
                 .foregroundStyle(BlinkTheme.danger)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("从屏幕右上角下滑打开控制中心，点按上图样式的蜂窝数据图标；不操作无法继续")
+            Text("从屏幕右上角下滑打开控制中心，点按蜂窝数据图标；不操作无法继续")
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(.primary)
                 .multilineTextAlignment(.center)
@@ -371,41 +373,7 @@ struct MapScreen: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 18)
         .padding(.horizontal, 16)
-        .blinkGlassPanel(cornerRadius: 22, tint: BlinkTheme.danger.opacity(0.30))
-        .overlay(RoundedRectangle(cornerRadius: 22).stroke(BlinkTheme.danger.opacity(0.85), lineWidth: 2))
-    }
-
-    // Mirrors the Control Center connectivity tile: glassy rounded square with
-    // a circular badge (green on / gray off) holding white cellular bars.
-    private func controlCenterCellularIcon(on: Bool, caption: String) -> some View {
-        VStack(spacing: 6) {
-            VStack(alignment: .leading, spacing: 3) {
-                Circle()
-                    .fill(on ? Color(red: 0.20, green: 0.78, blue: 0.35) : Color.gray)
-                    .frame(width: 34, height: 34)
-                    .overlay(
-                        Image(systemName: "cellularbars")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(.white)
-                    )
-                Spacer(minLength: 0)
-                Text("蜂窝数据")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.white)
-                Text(on ? "打开" : "关闭")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.white.opacity(0.7))
-            }
-            .padding(10)
-            .frame(width: 92, height: 92)
-            .background(RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(Color.white.opacity(0.16)))
-            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(.white.opacity(0.25), lineWidth: 0.8))
-            Text(caption)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-        }
+        .blinkGlassPanel(cornerRadius: 22, tint: BlinkTheme.danger.opacity(0.24))
     }
 
     private var connectionBanner: some View {
@@ -557,8 +525,8 @@ struct MapScreen: View {
                         .frame(width: 42, height: 42)
                         .contentShape(Circle())
                 }
-                .buttonStyle(.plain)
-                .blinkGlassCapsule(interactive: true)
+                .nativeGlassButtonStyle()
+                .buttonBorderShape(.circle)
                 .accessibilityLabel(model.isFavorite ? "取消收藏" : "收藏此地点")
             }
 
@@ -576,12 +544,11 @@ struct MapScreen: View {
                             Text("恢复")
                         }
                         .font(.subheadline.weight(.semibold))
-                        .frame(height: 50)
-                        .padding(.horizontal, 16)
+                        .frame(height: 44)
+                        .padding(.horizontal, 14)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
-                    .blinkGlassCapsule(interactive: true)
+                    .nativeGlassButtonStyle()
                     .disabled(model.isBusy || model.pairing.isBusy)
                     .accessibilityLabel("恢复真实定位")
                 }
@@ -592,12 +559,11 @@ struct MapScreen: View {
                             Image(systemName: "stop.fill")
                             Text("停止路线").font(.headline)
                         }
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, minHeight: 50)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
-                    .blinkGlassCapsule(tint: BlinkTheme.danger, interactive: true)
+                    .nativeGlassButtonStyle(prominent: true)
+                    .tint(BlinkTheme.danger)
                     .accessibilityLabel("停止路线模拟")
                 } else {
                     Button {
@@ -612,14 +578,12 @@ struct MapScreen: View {
                             }
                             Text(primaryTitle).font(.headline)
                         }
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, minHeight: 50)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
-                    .blinkGlassCapsule(tint: BlinkTheme.accent, interactive: true)
+                    .nativeGlassButtonStyle(prominent: true)
+                    .tint(BlinkTheme.accent)
                     .disabled(model.isBusy || model.pairing.isBusy)
-                    .opacity(model.isBusy || model.pairing.isBusy ? 0.65 : 1)
                 }
             }
 
@@ -671,12 +635,8 @@ struct MapScreen: View {
                 Label(model.isNavigationPaused ? "继续" : "暂停",
                       systemImage: model.isNavigationPaused ? "play.fill" : "pause.fill")
                     .font(.footnote.weight(.semibold))
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .contentShape(Capsule())
             }
-            .buttonStyle(.plain)
-            .blinkGlassCapsule(interactive: true)
+            .nativeGlassButtonStyle()
         }
     }
 
@@ -827,59 +787,5 @@ struct MapScreen: View {
             return "\(minutes / 60) 小时 \(minutes % 60) 分钟"
         }
         return "\(minutes) 分钟"
-    }
-}
-
-private struct RouteBadge: View {
-    let text: String
-    let color: Color
-
-    var body: some View {
-        ZStack {
-            Circle().fill(color).frame(width: 26, height: 26)
-                .shadow(color: color.opacity(0.45), radius: 6, y: 3)
-            Circle().strokeBorder(.white.opacity(0.9), lineWidth: 1.5)
-                .frame(width: 26, height: 26)
-            Text(text)
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(.white)
-        }
-        .padding(4)
-    }
-}
-
-private struct SelectionPin: View {
-    let applied: Bool
-
-    private var color: Color { applied ? BlinkTheme.success : BlinkTheme.accent }
-
-    var body: some View {
-        ZStack {
-            Circle()
-                .fill(color)
-                .frame(width: 36, height: 36)
-                .shadow(color: color.opacity(0.5), radius: 10, y: 5)
-            Circle()
-                .strokeBorder(.white.opacity(0.95), lineWidth: 2)
-                .frame(width: 36, height: 36)
-            Image(systemName: applied ? "checkmark" : "location.fill")
-                .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(.white)
-        }
-        .padding(6)
-    }
-}
-
-private struct AppliedPin: View {
-    var body: some View {
-        ZStack {
-            Circle().fill(.white).frame(width: 30, height: 30)
-                .shadow(color: BlinkTheme.success.opacity(0.45), radius: 8, y: 4)
-            Circle().fill(BlinkTheme.success).frame(width: 21, height: 21)
-            Image(systemName: "location.fill")
-                .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(.white)
-        }
-        .padding(5)
     }
 }

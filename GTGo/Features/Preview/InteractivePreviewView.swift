@@ -54,22 +54,30 @@ struct InteractivePreviewView: View {
             }
         }
         .overlay(alignment: .topTrailing) {
-            HStack(spacing: 18) {
+            HStack(spacing: 12) {
                 Button {
                     model.share([payload.entry])
                 } label: {
                     Image(systemName: "square.and.arrow.up")
+                        .font(.body.weight(.semibold))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Circle())
                 }
+                .nativeGlassButtonStyle()
+                .buttonBorderShape(.circle)
+                .accessibilityLabel("分享")
                 Button {
                     dismiss()
                 } label: {
                     Image(systemName: "xmark")
+                        .font(.body.weight(.semibold))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Circle())
                 }
+                .nativeGlassButtonStyle()
+                .buttonBorderShape(.circle)
+                .accessibilityLabel("关闭")
             }
-            .font(.body.weight(.semibold))
-            .foregroundStyle(.white)
-            .padding(12)
-            .background(.black.opacity(0.35), in: Capsule())
             .padding()
         }
         .sheet(item: $info) { payload in

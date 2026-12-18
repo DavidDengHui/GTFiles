@@ -280,10 +280,9 @@ struct BrowserView: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
-            .padding(14)
-            .frame(maxWidth: .infinity, minHeight: 126, alignment: .topLeading)
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(10)
+            .frame(maxWidth: .infinity, minHeight: 110, alignment: .topLeading)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .contextMenu { menu(for: entry) }
