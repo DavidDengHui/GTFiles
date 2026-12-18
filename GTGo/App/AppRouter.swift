@@ -14,7 +14,6 @@ enum Route: Hashable {
     case imageGallery
     case storage
     case accounts
-    case settings
 }
 
 enum PendingAction: Equatable {
@@ -54,10 +53,6 @@ final class AppRouter: ObservableObject {
 
     func enqueue(_ action: PendingAction) {
         pending = action
-    }
-
-    func goToSettingsTab() {
-        navigateToSettingsTab = true
     }
 
     func goToLocationSettings() {

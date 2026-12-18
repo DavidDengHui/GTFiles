@@ -3,7 +3,6 @@ import SwiftUI
 enum BlinkTheme {
     static let accent = Theme.adaptive(light: 0x1F85FA, dark: 0x58A6FF)
     static let accentFill = Theme.adaptive(light: 0x1F85FA, dark: 0x2E7CE8)
-    static let accentDeep = Theme.adaptive(light: 0x144DDB, dark: 0x7FB2FF)
     static let success = Theme.adaptive(light: 0x29C270, dark: 0x45D98C)
     static let warning = Theme.adaptive(light: 0xFAA329, dark: 0xFFB84D)
     static let danger = Theme.adaptive(light: 0xF0474D, dark: 0xFF6B6B)

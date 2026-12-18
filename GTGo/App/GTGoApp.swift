@@ -195,7 +195,6 @@ struct RootView: View {
                         case .imageGallery: ImageGalleryView()
                         case .storage: StorageOverviewView()
                         case .accounts: AccountFilesView()
-                        case .settings: FileSettingsView()
                         }
                     }
             }

@@ -42,7 +42,6 @@ final class AppModel: ObservableObject {
     private var previewStagingRoot: URL?
 
     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
-    let buildVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
 
     init() {
         favorites = FavoritesStore()

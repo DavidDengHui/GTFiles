@@ -6,7 +6,6 @@ enum Theme {
     static let accent = Color(uiColor: accentUIColor)
     /// 实心高亮按钮填充色：深色模式保持白色文字有足够对比度。
     static let accentFill = adaptive(light: 0x1362DE, dark: 0x2E7CE8)
-    static let deepBlue = adaptive(light: 0x09309E, dark: 0x7FB2FF)
     static let teal = adaptive(light: 0x009EB3, dark: 0x3DD6E8)
     static let indigo = adaptive(light: 0x525CF5, dark: 0x8A94FF)
     static let amber = adaptive(light: 0xF0991F, dark: 0xFFB84D)

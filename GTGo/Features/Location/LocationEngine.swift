@@ -57,11 +57,11 @@ enum LocationEngine {
             // Commands carry map (GCJ-02) coordinates; CoreLocation re-adds the
             // China shift on output, so the wire value must be WGS-84.
             let wgs = CoordinateTransform.gcj02ToWgs84(coordinate)
-            try call("dvt.set", as: .locationSimulationFailed) {
+            try call(as: .locationSimulationFailed) {
                 location_simulation_set(simulation, wgs.latitude, wgs.longitude)
             }
         case .clear:
-            try call("dvt.clear", as: .clearSimulationFailed) {
+            try call(as: .clearSimulationFailed) {
                 location_simulation_clear(simulation)
             }
             cleanup()
@@ -112,7 +112,7 @@ enum LocationEngine {
     private static func connect(host: String, pairingPath: String) throws {
         idevice_set_global_timeout(10)
         var pairing: OpaquePointer?
-        try call("pairing.read", as: .pairingInvalid) {
+        try call(as: .pairingInvalid) {
             pairingPath.withCString { rp_pairing_file_read($0, &pairing) }
         }
         guard let pairing else { throw FakeLocationError.pairingInvalid }
@@ -125,7 +125,7 @@ enum LocationEngine {
         guard host.withCString({ inet_pton(AF_INET, $0, &address.sin_addr) }) == 1 else {
             throw FakeLocationError.tunnelUnavailable
         }
-        try call("tunnel.create", as: .tunnelUnavailable) {
+        try call(as: .tunnelUnavailable) {
             withUnsafePointer(to: &address) { pointer in
                 pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
                     aurora_tunnel_create_rppairing_with_progress($0,
@@ -144,7 +144,6 @@ enum LocationEngine {
                             }
                             // Native callbacks finish before this serialized FFI call returns.
                             LocationEngine.tunnelStage = completed ? nil : name
-                            DiagnosticLog.event("tunnel.\(name).\(completed ? "ok" : "begin")")
                         }
                 }
             }
@@ -154,27 +153,23 @@ enum LocationEngine {
             try? data.write(to: URL(fileURLWithPath: pairingPath),
                             options: [.atomic, .completeFileProtection])
         }
-        try call("rsd.connect", as: .dvtConnectionFailed) {
+        try call(as: .dvtConnectionFailed) {
             remote_server_connect_rsd(adapter, handshake, &server)
         }
-        try call("dvt.location-service", as: .developerImageUnavailable) {
+        try call(as: .developerImageUnavailable) {
             location_simulation_new(server, &simulation)
         }
         connectedHost = host
     }
 
-    private static func call(_ stage: String, as failure: FakeLocationError,
+    private static func call(as failure: FakeLocationError,
                              operation: () -> UnsafeMutablePointer<IdeviceFfiError>?) throws {
-        DiagnosticLog.event("\(stage).begin")
         do {
             try checked(operation(), as: failure)
-            DiagnosticLog.event("\(stage).ok")
         } catch {
-            if let tunnelStage {
-                DiagnosticLog.event("tunnel.\(tunnelStage).failed \(failureDetails)")
+            if tunnelStage != nil {
                 self.tunnelStage = nil
             }
-            DiagnosticLog.event("\(stage).failed \(failureDetails)")
             throw error
         }
     }

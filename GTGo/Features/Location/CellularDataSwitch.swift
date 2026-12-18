@@ -6,7 +6,6 @@ import UIKit
 // the change through NWPathMonitor.
 enum CellularDataSwitch {
     static let modeKey = "fakeLocation.cellularMode"
-    static let onboardedKey = "fakeLocation.cellularOnboarded"
 
     // Shortcuts imports name the file basename, ignoring WFWorkflowName.
     static func name(turnOn: Bool) -> String {

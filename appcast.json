@@ -1,7 +1,7 @@
 {
-  "version": "4.8.0-beta.132",
-  "build": 132,
-  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.8.0-beta.132/com.ddh.GTGo.ipa",
-  "sidestoreUrl": "https://github.com/DavidDengHui/GTGo/releases/download/v4.8.0-beta.132/com.ddh.GTGo.ipa",
-  "note": "深色模式全量适配：自适应主题色、文件图标与位置界面颜色，修复更新弹窗按钮、收藏按钮与地图搜索提示对比度\n设置新增「色彩模式」：跟随系统 / 浅色 / 深色，立即生效并覆盖全局弹窗与人资 WebView 注入\n人资 WebView 深色注入增强：改进深色反转、媒体原色与输入框占位文字可读性，并跟随软件色彩模式\n应用快捷菜单行布局统一：左侧置顶箭头，右侧加/减号\n收藏编辑拖拽升级：拖动时其他收藏按钮弹性散开让位，排序连贯并持久化"
+  "version": "4.8.1-beta.133",
+  "build": 133,
+  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.8.1-beta.133/com.ddh.GTGo.ipa",
+  "sidestoreUrl": "https://github.com/DavidDengHui/GTGo/releases/download/v4.8.1-beta.133/com.ddh.GTGo.ipa",
+  "note": "清理未使用的旧路由入口与废弃函数，移除未启用的详细诊断日志代码，项目结构与构建更精简"
 }

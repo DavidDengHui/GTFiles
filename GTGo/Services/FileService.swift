@@ -317,10 +317,6 @@ struct FileService: Sendable {
         return (media, truncated)
     }
 
-    func latestImage(in root: URL) throws -> FileEntry? {
-        try images(in: root, limit: 1).items.first
-    }
-
     /// 整个相册（图片 + 视频）中修改时间最新的媒体。
     func latestMedia(in root: URL) throws -> FileEntry? {
         try media(in: root, limit: 1).items.first

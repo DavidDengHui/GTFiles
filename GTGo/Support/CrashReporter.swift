@@ -33,20 +33,10 @@ private func handleSignal(_ signum: Int32) {
 /// can be exported from Settings on devices where analytics logs are hard to
 /// reach (sideloaded / container installs).
 enum CrashReporter {
-    static var fileURL: URL { URL(fileURLWithPath: crashReportPath()) }
-
     static func install() {
         NSSetUncaughtExceptionHandler(handleException)
         for sig in [SIGABRT, SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP] {
             signal(sig, handleSignal)
         }
-    }
-
-    static func lastReport() -> String? {
-        try? String(contentsOf: fileURL, encoding: .utf8)
-    }
-
-    static func clear() {
-        try? FileManager.default.removeItem(at: fileURL)
     }
 }

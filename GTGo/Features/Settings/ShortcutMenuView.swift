@@ -56,13 +56,6 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
 
     var shortcutType: String { "com.ddh.GTGo.action.\(rawValue)" }
 
-    var isShareStyle: Bool {
-        switch self {
-        case .latestChat, .latestProcess: return true
-        default: return false
-        }
-    }
-
     func toPendingAction() -> PendingAction? {
         switch self {
         case .latestChat: return .latestChat

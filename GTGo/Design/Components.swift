@@ -92,15 +92,6 @@ enum FileKind {
         if type.conforms(to: .sourceCode) { return Theme.teal }
         return Theme.adaptive(light: 0x6B7684, dark: 0xA3ADBA)
     }
-
-    static func description(for entry: FileEntry) -> String {
-        if entry.isDirectory { return "文件夹" }
-        let ext = entry.pathExtension
-        guard !ext.isEmpty, let type = UTType(filenameExtension: ext), let description = type.localizedDescription else {
-            return ext.isEmpty ? "文件" : "\(ext.uppercased()) 文件"
-        }
-        return description
-    }
 }
 
 struct FileIcon: View {

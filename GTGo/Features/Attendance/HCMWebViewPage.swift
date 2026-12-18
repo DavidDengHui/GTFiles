@@ -380,15 +380,6 @@ private struct HCMWebViewHost: UIViewRepresentable {
         private var scrollTopArmed = false
         private var lastOffsetY: CGFloat = 0
         private var lastTopFireAt = Date.distantPast
-        private var lastRefreshAt = Date.distantPast
-
-        private func refreshPage() {
-            guard Date().timeIntervalSince(lastRefreshAt) > 2.0 else { return }
-            lastRefreshAt = Date()
-            host.loadError = nil
-            host.isLoading = true
-            webView?.reload()
-        }
 
         /// 不满屏页面垫 1pt 可滚动量：让系统「点选中的 Tab/状态栏回顶」能命中本 WebView，
         /// 再由 contentOffset 观察转发为页面内滚动容器回顶。

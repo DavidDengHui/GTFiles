@@ -74,8 +74,4 @@ enum TabFeatureFlags {
         guard let tab = AppTab.allCases.first(where: { $0.tag == tag }) else { return false }
         return tab.isEnabled()
     }
-
-    static func validateAtLeastOneEnabled() -> Bool {
-        AppTab.allCases.contains(where: { $0.isEnabled() })
-    }
 }
