@@ -122,7 +122,8 @@ final class AppUpdateService: ObservableObject {
 
     @Published var state: CheckState = .idle
     @Published var updatePrompt: UpdatePrompt?
-    @Published var isInstalling = false
+    @Published private(set) var isInstalling = false
+    @Published private(set) var installStatusText = "正在更新中…"
     private(set) var latestUpdate: UpdateInfo?
     /// 供「选择安装方式」弹窗定位：更新抽屉里「检查更新」行的全局坐标
     var chooserAnchorInWindow: CGRect?
@@ -489,13 +490,9 @@ final class AppUpdateService: ObservableObject {
     /// 发现多个时弹窗让用户选择用哪个安装；均不可用时打开 IPA 下载链接。
     @MainActor
     func install(ipaURLString rawURL: String) {
-        isInstalling = true
         // 所有安装器（LiveContainer / SideStore / AltStore）与「下载安装包」都使用反代后的地址
         let ipaURLString = proxiedDownloadURL(rawURL)
-        guard let ipa = URL(string: ipaURLString) else {
-            isInstalling = false
-            return
-        }
+        guard let ipa = URL(string: ipaURLString) else { return }
         let encoded = ipaURLString.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ipaURLString
         // SideStore 远程安装会把 URL 文件名（去扩展名）当作期望的 bundleIdentifier 校验，
         // 因此给它的是同内容、文件名为 <bundleID>.ipa 的地址。
@@ -513,7 +510,6 @@ final class AppUpdateService: ObservableObject {
         }
         guard !channels.isEmpty else {
             UIApplication.shared.open(ipa)
-            isInstalling = false
             return
         }
         if channels.count == 1 {
@@ -527,8 +523,21 @@ final class AppUpdateService: ObservableObject {
     private func performInstall(channel: (title: String, url: URL, kind: InstallKind, ipa: String), ipaURLString: String) {
         switch channel.kind {
         case .direct:
-            UIApplication.shared.open(channel.url)
-            isInstalling = false
+            beginInstall("正在打开安装器…")
+            UIApplication.shared.open(channel.url, options: [:]) { [weak self] opened in
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.endInstall()
+                    if !opened {
+                        self.failInstall(
+                            title: "无法打开安装器",
+                            message: "请确认已安装 \(channel.title)。",
+                            downloadURL: ipaURLString,
+                            retry: { [weak self] in self?.performInstall(channel: channel, ipaURLString: ipaURLString) }
+                        )
+                    }
+                }
+            }
         case .sideStore:
             Task { await runSideStoreUpdate(ipaURLString: channel.ipa, installURL: channel.url) }
         }
@@ -550,11 +559,8 @@ final class AppUpdateService: ObservableObject {
         }
         alert.addAction(UIAlertAction(title: "下载安装包", style: .default) { _ in
             if let url = URL(string: ipaURLString) { UIApplication.shared.open(url) }
-            Task { @MainActor in self.isInstalling = false }
         })
-        alert.addAction(UIAlertAction(title: "取消", style: .cancel) { _ in
-            Task { @MainActor in self.isInstalling = false }
-        })
+        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
         if let pop = alert.popoverPresentationController {
             pop.sourceView = top.view
             if let anchor = chooserAnchorInWindow, anchor.width > 0, anchor.height > 0 {
@@ -567,81 +573,116 @@ final class AppUpdateService: ObservableObject {
         top.present(alert, animated: true)
     }
 
-    /// SideStore 全自动安装：先确认公网可达 Apple ID 服务，再确认自签回环链路；
-    /// 回环不通时尝试调用 LocalDevVPN 开启并等待就绪；全部满足才发起安装。
+    // MARK: - 安装中遮罩与错误提示
+
+    @MainActor
+    private func beginInstall(_ status: String) {
+        installStatusText = status
+        isInstalling = true
+        UpdateInstallingOverlay.shared.show(text: status)
+    }
+
+    @MainActor
+    private func updateInstallStatus(_ status: String) {
+        installStatusText = status
+        UpdateInstallingOverlay.shared.update(text: status)
+    }
+
+    @MainActor
+    private func endInstall() {
+        isInstalling = false
+        installStatusText = "正在更新中…"
+        UpdateInstallingOverlay.shared.hide()
+    }
+
+    @MainActor
+    private func failInstall(title: String, message: String,
+                             extraTitle: String? = nil, extraAction: (() -> Void)? = nil,
+                             downloadURL: String, retry: @escaping () -> Void) {
+        endInstall()
+        Task { @MainActor in
+            while UIApplication.shared.applicationState != .active {
+                try? await Task.sleep(nanoseconds: 300_000_000)
+            }
+            self.presentGuide(title: title, message: message,
+                              extraTitle: extraTitle, extraAction: extraAction,
+                              downloadURL: downloadURL, retry: retry)
+        }
+    }
+
+    /// SideStore 全自动安装：先确认 Wi-Fi 与公网可达 Apple ID 服务，再确认自签回环链路；
+    /// 回环不通时尝试调用 LocalDevVPN 开启并等待就绪；失败或超时立即结束遮罩并提示原因。
     @MainActor
     private func runSideStoreUpdate(ipaURLString: String, installURL: URL) async {
-        isInstalling = true
-        // 1. 互联网 → Apple ID 服务
+        beginInstall("正在检查网络…")
+        let retry: () -> Void = { [weak self] in
+            Task { @MainActor in
+                guard let self,
+                      let ss = URL(string: "sidestore://install?url=" + (ipaURLString.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ipaURLString)),
+                      UIApplication.shared.canOpenURL(ss) else { return }
+                await self.runSideStoreUpdate(ipaURLString: ipaURLString, installURL: ss)
+            }
+        }
+        // 1. Wi-Fi 与公网 → Apple ID 服务
+        guard NetworkStatus.hasWiFiAddress else {
+            failInstall(title: "Wi-Fi 未连接", message: "请连接 Wi-Fi 后重试。",
+                        downloadURL: ipaURLString, retry: retry)
+            return
+        }
         guard await Self.appleReachable() else {
-            isInstalling = false
-            presentGuide(
-                title: "网络不可用",
-                message: "无法连接 Apple ID 服务，请检查网络。",
-                downloadURL: ipaURLString,
-                retry: { [weak self] in
-                    Task { @MainActor in
-                        guard let self, let ss = URL(string: "sidestore://install?url=" + (ipaURLString.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ipaURLString)), UIApplication.shared.canOpenURL(ss) else { return }
-                        await self.runSideStoreUpdate(ipaURLString: ipaURLString, installURL: ss)
-                    }
-                }
-            )
+            failInstall(title: "网络不可用", message: "无法连接 Apple ID 服务，请检查网络。",
+                        downloadURL: ipaURLString, retry: retry)
             return
         }
         // 2. 回环链路（自签安装）
+        updateInstallStatus("正在检查 VPN…")
         var probe = await NetworkStatus.probe(timeout: 1.5)
         if !probe.reachable {
+            updateInstallStatus("正在启动 LocalDevVPN…")
             guard await LoopbackVPNLink.enable() else {
-                isInstalling = false
-                presentGuide(
-                    title: "回环链路不可用",
-                    message: "请先安装并打开 LocalDevVPN。",
-                    extraTitle: "安装 LocalDevVPN",
-                    extraAction: { Task { @MainActor in await LoopbackVPNLink.openAppStore() } },
-                    downloadURL: ipaURLString,
-                    retry: { [weak self] in
-                        Task { @MainActor in
-                            guard let self, let ss = URL(string: "sidestore://install?url=" + (ipaURLString.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ipaURLString)), UIApplication.shared.canOpenURL(ss) else { return }
-                            await self.runSideStoreUpdate(ipaURLString: ipaURLString, installURL: ss)
-                        }
-                    }
-                )
+                failInstall(title: "LocalDevVPN 未启动",
+                            message: "请确认已安装并允许 VPN 配置。",
+                            extraTitle: "安装 LocalDevVPN",
+                            extraAction: { Task { @MainActor in await LoopbackVPNLink.openAppStore() } },
+                            downloadURL: ipaURLString, retry: retry)
                 return
             }
+            updateInstallStatus("正在等待 VPN 连接…")
             // 必须等 LocalDevVPN 的回调把本 App 重新拉回前台、且回环可达后再继续；
-            // 否则会在后台提前写待收尾标记，回调回前台时被误判为「已从 SideStore 返回」而立刻关闭 VPN。
+            // 仅统计前台等待时长，最多 8 秒，避免 VPN 无法启动时无限等待。
             var ready = false
-            for _ in 0..<45 {
-                try? await Task.sleep(nanoseconds: 800_000_000)
+            var activeSeconds = 0.0
+            while activeSeconds < 8.0 {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                if !NetworkStatus.hasWiFiAddress {
+                    _ = await LoopbackVPNLink.disable()
+                    failInstall(title: "Wi-Fi 已断开", message: "请重新连接 Wi-Fi 后重试。",
+                                downloadURL: ipaURLString, retry: retry)
+                    return
+                }
                 guard UIApplication.shared.applicationState == .active else { continue }
-                probe = await NetworkStatus.probe(timeout: 1.5)
+                activeSeconds += 0.5
+                probe = await NetworkStatus.probe(timeout: 1.0)
                 if probe.reachable { ready = true; break }
             }
             if !ready {
                 _ = await LoopbackVPNLink.disable()
-                isInstalling = false
-                presentGuide(
-                    title: "回环链路未就绪",
-                    message: "回环连接失败，请检查 VPN 配置。",
-                    extraTitle: "安装 LocalDevVPN",
-                    extraAction: { Task { @MainActor in await LoopbackVPNLink.openAppStore() } },
-                    downloadURL: ipaURLString,
-                    retry: { [weak self] in
-                        Task { @MainActor in
-                            guard let self, let ss = URL(string: "sidestore://install?url=" + (ipaURLString.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ipaURLString)), UIApplication.shared.canOpenURL(ss) else { return }
-                            await self.runSideStoreUpdate(ipaURLString: ipaURLString, installURL: ss)
-                        }
-                    }
-                )
+                failInstall(title: "LocalDevVPN 启动失败",
+                            message: "请确认已允许 VPN 配置后重试。",
+                            extraTitle: "安装 LocalDevVPN",
+                            extraAction: { Task { @MainActor in await LoopbackVPNLink.openAppStore() } },
+                            downloadURL: ipaURLString, retry: retry)
                 return
             }
         }
         // 3. 条件全部满足 → 发起 SideStore 安装，并记录待收尾标记
+        updateInstallStatus("正在启动 SideStore…")
         UserDefaults.standard.set(true, forKey: Self.sideStorePendingKey)
         let opened = await UIApplication.shared.open(installURL)
         if !opened {
             UserDefaults.standard.set(false, forKey: Self.sideStorePendingKey)
-            isInstalling = false
+            failInstall(title: "SideStore 未启动", message: "请确认已安装 SideStore 后重试。",
+                        downloadURL: ipaURLString, retry: retry)
         }
     }
 
@@ -650,7 +691,7 @@ final class AppUpdateService: ObservableObject {
         for string in ["https://gsa.apple.com/", "https://appleid.apple.com/"] {
             guard let url = URL(string: string) else { continue }
             var request = URLRequest(url: url)
-            request.timeoutInterval = 6
+            request.timeoutInterval = 4
             request.cachePolicy = .reloadIgnoringLocalCacheData
             request.httpMethod = "HEAD"
             if let (_, response) = try? await URLSession.shared.data(for: request),
@@ -667,7 +708,7 @@ final class AppUpdateService: ObservableObject {
         guard UIApplication.shared.applicationState == .active else { return }
         guard UserDefaults.standard.bool(forKey: Self.sideStorePendingKey) else { return }
         UserDefaults.standard.set(false, forKey: Self.sideStorePendingKey)
-        isInstalling = false
+        endInstall()
         Task { @MainActor in
             _ = await LoopbackVPNLink.disable()
             try? await Task.sleep(nanoseconds: 1_200_000_000)

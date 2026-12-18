@@ -136,7 +136,7 @@ struct UpdateSheetView: View {
                     if updater.isInstalling {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)
-                            Text("正在更新中…")
+                            Text(updater.installStatusText)
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
                         }
@@ -149,7 +149,7 @@ struct UpdateSheetView: View {
                                 if updater.isInstalling {
                                     ProgressView().controlSize(.small).tint(.white)
                                 }
-                                Text(updater.isInstalling ? "正在更新中…" : "立即安装")
+                                Text(updater.isInstalling ? updater.installStatusText : "立即安装")
                                     .font(.subheadline.weight(.semibold))
                             }
                             .frame(maxWidth: .infinity)
