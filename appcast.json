@@ -1,7 +1,7 @@
 {
-  "version": "4.8.2-beta.134",
-  "build": 134,
-  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.8.2-beta.134/com.ddh.GTGo.ipa",
-  "sidestoreUrl": "https://github.com/DavidDengHui/GTGo/releases/download/v4.8.2-beta.134/com.ddh.GTGo.ipa",
-  "note": "打包体积优化：Release 关闭代码覆盖率并裁剪符号，移除调试演示资源与重复平铺副本，压缩打包，安装包体积明显减小"
+  "version": "4.8.3-beta.135",
+  "build": 135,
+  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.8.3-beta.135/com.ddh.GTGo.ipa",
+  "sidestoreUrl": "https://github.com/DavidDengHui/GTGo/releases/download/v4.8.3-beta.135/com.ddh.GTGo.ipa",
+  "note": "应用图标新增浅色 / 深色 / 着色三种包内专用变体（AppIcon light / dark / tinted），形状位置一致仅颜色变化，随系统外观切换；纯正方形无预裁圆角，并经无损压缩减小体积"
 }
