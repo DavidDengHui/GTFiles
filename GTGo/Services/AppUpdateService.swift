@@ -277,7 +277,7 @@ final class AppUpdateService: ObservableObject {
         state = .checking
         let base = Self.sourceURL
         guard !base.isEmpty else {
-            state = manual ? .failed("更新源地址无效，请在设置中修改更新源。") : .idle
+            state = manual ? .failed("更新源无效，请检查地址。") : .idle
             return
         }
         // 第一梯队：直连 + 反代（快、实时）；第二梯队：镜像（稳，可能被缓存）
@@ -565,7 +565,7 @@ final class AppUpdateService: ObservableObject {
         guard await Self.appleReachable() else {
             presentGuide(
                 title: "网络不可用",
-                message: "无法连接 Apple ID 服务（gsa.apple.com / appleid.apple.com）。\nSideStore 签名安装需要公网到 Apple ID 服务通畅，请检查网络后重试。",
+                message: "无法连接 Apple ID 服务，请检查网络。",
                 downloadURL: ipaURLString,
                 retry: { [weak self] in
                     Task { @MainActor in
@@ -582,7 +582,7 @@ final class AppUpdateService: ObservableObject {
             guard await LoopbackVPNLink.enable() else {
                 presentGuide(
                     title: "回环链路不可用",
-                    message: "SideStore 自签安装需要回环链路（10.7.0.1:49152），当前不通，且未检测到 LocalDevVPN。\n请先安装并打开 LocalDevVPN，然后点「重试」。",
+                    message: "请先安装并打开 LocalDevVPN。",
                     extraTitle: "安装 LocalDevVPN",
                     extraAction: { Task { @MainActor in await LoopbackVPNLink.openAppStore() } },
                     downloadURL: ipaURLString,
@@ -608,7 +608,7 @@ final class AppUpdateService: ObservableObject {
                 _ = await LoopbackVPNLink.disable()
                 presentGuide(
                     title: "回环链路未就绪",
-                    message: "已尝试通过 LocalDevVPN 开启回环连接，但 10.7.0.1:49152 仍不可达（\(probe.detail)）。\n请确认 LocalDevVPN 已获许可以及系统 VPN 配置正常后重试。",
+                    message: "回环连接失败，请检查 VPN 配置。",
                     extraTitle: "安装 LocalDevVPN",
                     extraAction: { Task { @MainActor in await LoopbackVPNLink.openAppStore() } },
                     downloadURL: ipaURLString,

@@ -1,7 +1,7 @@
 {
-  "version": "4.7.6-beta.124",
-  "build": 124,
-  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.6-beta.124/com.ddh.GTGo.ipa",
-  "sidestoreUrl": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.6-beta.124/com.ddh.GTGo.ipa",
-  "note": "文件列表/相册选择改用原生 UIKit 多选（系统勾选、原生拖选与滚动）；全项目控件统一为原生 iOS 27 液态玻璃样式（系统玻璃按钮/底部操作栏/原生弹窗）；人资页全屏显示并重做顶部状态栏与底部双层导航适配，页内底栏固定到 App 标签栏上方、背景透出，全量页面与应用巡检通过"
+  "version": "4.7.7-beta.125",
+  "build": 125,
+  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.7-beta.125/com.ddh.GTGo.ipa",
+  "sidestoreUrl": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.7-beta.125/com.ddh.GTGo.ipa",
+  "note": "修复人资页下滑时顶部留白持续增加；设置功能行合并二级设置入口并支持拖拽排序与点击进入；修复快捷菜单拖拽排序；收藏卡片支持长按空白进入抖动编辑并拖拽排序；重启确认居中、关于名称修正、登录按钮图标修复、文案精简"
 }

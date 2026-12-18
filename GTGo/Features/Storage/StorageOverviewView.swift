@@ -41,13 +41,13 @@ struct StorageOverviewView: View {
                     let result = await model.cleanDownloadCache()
                     await load()
                     if let result {
-                        cleanResult = "已删除 \(result.removedFolders) 个账户下载缓存目录，释放 \(Format.bytes(result.removedBytes))。"
+                        cleanResult = "已清理 \(result.removedFolders) 个下载缓存目录。"
                     }
                 }
             }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("将删除 \(Format.bytes(downloadCacheBytes))：Resource 下全部 <IP>_<orgId> 下载缓存目录（各账户的文档下载副本、重复副本与 documentFiles 索引库）。不删除聊天缓存与流程/邮件原件。")
+            Text("删除下载缓存 \(Format.bytes(downloadCacheBytes))，不动原件。")
         }
         .alert("清理临时缓存？", isPresented: $showTempConfirm) {
             Button("清理", role: .destructive) {
@@ -55,13 +55,13 @@ struct StorageOverviewView: View {
                     let result = await model.cleanTempCaches()
                     await load()
                     if let result {
-                        cleanResult = "已清理 \(result.removedItems) 个缓存项目，释放 \(Format.bytes(result.removedBytes))。"
+                        cleanResult = "已清理 \(result.removedItems) 项缓存，释放 \(Format.bytes(result.removedBytes))。"
                     }
                 }
             }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("将清空 \(Format.bytes(appCacheBytes))：广铁通 Library/Caches 与 tmp 中的网页、图片等运行缓存和临时文件。应用会按需重建，不影响聊天与附件原件。")
+            Text("清空运行缓存 \(Format.bytes(appCacheBytes))，不影响原件。")
         }
         .alert("清理完成", isPresented: Binding(
             get: { cleanResult != nil },

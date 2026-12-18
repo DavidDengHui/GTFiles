@@ -87,9 +87,9 @@ enum RoutePlannerError: String, LocalizedError, Sendable {
         case .notEnoughPoints:
             return "请至少选择起点和终点。"
         case .directionsUnavailable:
-            return "无法规划该路线。请确认起终点在可导航区域内，或换一种交通方式重试。"
+            return "无法规划路线，请调整起终点或方式。"
         case .noRoute:
-            return "规划结果无效，请调整起终点后重试。"
+            return "路线无效，请调整起终点。"
         }
     }
 }

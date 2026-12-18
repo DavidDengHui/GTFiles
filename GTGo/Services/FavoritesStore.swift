@@ -38,6 +38,15 @@ final class FavoritesStore: ObservableObject {
         save()
     }
 
+    func move(relativePath: String, to index: Int) {
+        guard let from = items.firstIndex(where: { $0.relativePath == relativePath }) else { return }
+        let dest = max(0, min(index, items.count - 1))
+        guard dest != from else { return }
+        let item = items.remove(at: from)
+        items.insert(item, at: dest)
+        save()
+    }
+
     func clear() {
         items = []
         save()

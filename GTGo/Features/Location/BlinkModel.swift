@@ -196,12 +196,12 @@ final class BlinkModel: ObservableObject {
         let trimmedPlace = placeName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let hasPlace = !trimmedPlace.isEmpty
         if coordSet && hasPlace {
-            errorMessage = "经纬度与地点名称一次只能设置一组，请只保留其中一组。"
+            errorMessage = "经纬度与地点名称只能二选一。"
             return nil
         }
         if coordSet {
             guard let lat = latitude, let lng = longitude else {
-                errorMessage = "经纬度需要同时填写纬度和经度。"
+                errorMessage = "请同时填写纬度和经度。"
                 return nil
             }
             let coordinate = Coordinate(latitude: lat, longitude: lng)
@@ -214,7 +214,7 @@ final class BlinkModel: ObservableObject {
         }
         if hasPlace {
             guard let found = await Self.searchFirstPlace(trimmedPlace) else {
-                errorMessage = "未找到地点：\(trimmedPlace)。请换个关键词，或改用经纬度。"
+                errorMessage = "未找到地点：\(trimmedPlace)"
                 return nil
             }
             return found
@@ -256,12 +256,12 @@ final class BlinkModel: ObservableObject {
         } else if let place = fieldworkPlace {
             target = (place.coordinate, place.name)
         } else {
-            errorMessage = "尚未预选「自助外勤」地址：请到 设置 → 位置设置 → 自助外勤 选择一个收藏地址，或在快捷指令里填写经纬度/地点名称。"
+            errorMessage = "请先在位置设置选择自助外勤地址。"
             return false
         }
         guard let target else { return false }
         guard !isBusy, !pairing.isBusy else {
-            errorMessage = "位置模拟正在进行中，请稍后再试。"
+            errorMessage = "正在模拟中，请稍后再试。"
             return false
         }
         UserDefaults.standard.set(true, forKey: Self.fieldworkPendingKey)
@@ -277,7 +277,7 @@ final class BlinkModel: ObservableObject {
             return false
         }
         guard !isBusy, !pairing.isBusy else {
-            errorMessage = "位置模拟正在进行中，请稍后再试。"
+            errorMessage = "正在模拟中，请稍后再试。"
             return false
         }
         select(target.coordinate, name: target.name)
@@ -349,7 +349,7 @@ final class BlinkModel: ObservableObject {
                 }
                 handle(error)
                 if cellular {
-                    errorMessage = (errorMessage ?? "") + "\n异常中断：已恢复为数据开、VPN 关，可重试恢复。"
+                    errorMessage = "操作中断，已恢复数据与 VPN。"
                 }
             }
         }
@@ -373,7 +373,7 @@ final class BlinkModel: ObservableObject {
         isLinkingVPN = true
         activityText = "正在启用调试组件…"
         tunnelState = .checking
-        lastProbeDetail = "正在唤起 LocalDevVPN 启动调试组件…"
+        lastProbeDetail = "正在启动 LocalDevVPN…"
         defer {
             isLinkingVPN = false
             if !isBusy { activityText = nil }
@@ -395,8 +395,7 @@ final class BlinkModel: ObservableObject {
             try? await Task.sleep(for: .milliseconds(700))
         }
         tunnelState = .offline
-        errorMessage = FakeLocationError.tunnelUnavailable.localizedDescription
-            + "\n请确认已在 LocalDevVPN 中允许 VPN 配置后重新尝试。"
+        errorMessage = "连接失败，请检查 LocalDevVPN 与 VPN 配置。"
         return false
     }
 
@@ -415,19 +414,19 @@ final class BlinkModel: ObservableObject {
         cellularPromptOff = off
         if CellularDataSwitch.automationEnabled {
             cellularPrompt = off
-                ? "快捷指令未生效：请在设置添加指令；本轮请手动关闭蜂窝数据"
-                : "快捷指令未生效：请手动开回蜂窝数据"
+                ? "请手动关闭蜂窝数据"
+                : "请手动开回蜂窝数据"
         } else {
             cellularPrompt = off
-                ? "请手动关闭蜂窝数据，关闭后自动下发"
-                : "请开回蜂窝数据，检测到后自动继续"
+                ? "请关闭蜂窝数据"
+                : "请开回蜂窝数据"
         }
         let ok = await NetworkStatus.waitForCondition(timeout: 90, satisfied)
         cellularPrompt = nil
         if !ok {
             errorMessage = off
-                ? "未检测到蜂窝数据关闭，已暂停本轮传送。请关闭蜂窝数据后重试。"
-                : "位置已下发，但未检测到蜂窝数据开启；请手动开回蜂窝数据。"
+                ? "未关闭蜂窝数据，传送已暂停。"
+                : "位置已下发，请开回蜂窝数据。"
             return false
         }
         if off {
@@ -435,7 +434,7 @@ final class BlinkModel: ObservableObject {
             // cellular). Never enable the VPN here: it needs a live network.
             let probe = await NetworkStatus.probe(timeout: 2)
             if !probe.reachable {
-                errorMessage = "关闭数据后隧道仍不可达：请确认 LocalDevVPN 已连接后重试。"
+                errorMessage = "隧道不可达，请检查 LocalDevVPN。"
                 return false
             }
         }
@@ -460,7 +459,7 @@ final class BlinkModel: ObservableObject {
             NetworkStatus.hasTunnelInterface
         }
         if !ready {
-            errorMessage = "未检测到调试组件：请确认 LocalDevVPN 已连接后重试。"
+            errorMessage = "未检测到调试组件，请检查 LocalDevVPN。"
         }
         return ready
     }
@@ -490,7 +489,7 @@ final class BlinkModel: ObservableObject {
     private func verifyCellularLink() async -> Bool {
         let probe = await NetworkStatus.probe(timeout: 3)
         if probe.reachable { return true }
-        errorMessage = "隧道不可达：请确认 LocalDevVPN 已连接后重试。"
+        errorMessage = "隧道不可达，请检查 LocalDevVPN。"
         return false
     }
 
@@ -504,7 +503,7 @@ final class BlinkModel: ObservableObject {
             _ = await CellularDataSwitch.run(turnOn: true)
         } else {
             cellularPromptOff = false
-            cellularPrompt = "请开启蜂窝数据，恢复正常网络"
+            cellularPrompt = "请开回蜂窝数据"
         }
         let on = await NetworkStatus.waitForCondition(timeout: 60) {
             NetworkStatus.cellularDataOn
@@ -513,7 +512,7 @@ final class BlinkModel: ObservableObject {
         disconnectLocalDevVPN()
         if !on {
             cellularPromptOff = false
-            cellularPrompt = "请开启蜂窝数据，恢复正常网络"
+            cellularPrompt = "请开回蜂窝数据"
             Task { [weak self] in
                 _ = await NetworkStatus.waitForCondition(timeout: 120) {
                     NetworkStatus.cellularDataOn
@@ -563,7 +562,7 @@ final class BlinkModel: ObservableObject {
                         if cellular { await self.recoverCellularState() }
                         self.errorMessage = "路线模拟中断：\(error.localizedDescription)"
                         if cellular {
-                            self.errorMessage = (self.errorMessage ?? "") + "\n异常中断：已恢复为数据开、VPN 关。"
+                            self.errorMessage = "已恢复数据与 VPN。"
                         }
                         return
                     }
@@ -690,11 +689,11 @@ final class BlinkModel: ObservableObject {
             // 检测到数据恢复后再跳转广铁通（否则跳转后无网络）。
             let defaults = UserDefaults.standard
             if defaults.bool(forKey: Self.fieldworkPendingKey), cellularFlow, cellularManual {
-                activityText = "请开回蜂窝数据，开启后自动跳转广铁通…"
+                activityText = "请开回蜂窝数据，开启后自动跳转…"
                 let restored = await switchCellularData(off: false)
                 activityText = nil
                 if !restored {
-                    errorMessage = "位置已下发，但未检测到蜂窝数据开启；开启蜂窝数据后将自动跳转广铁通。"
+                    errorMessage = "位置已下发，请开回蜂窝数据。"
                     return true
                 }
             }
@@ -707,7 +706,7 @@ final class BlinkModel: ObservableObject {
             if cellular { await recoverCellularState() }
             handle(error)
             if cellular {
-                errorMessage = (errorMessage ?? "") + "\n异常中断：已恢复为数据开、VPN 关。"
+                errorMessage = "已恢复数据与 VPN。"
             }
             return false
         }
@@ -779,7 +778,7 @@ final class BlinkModel: ObservableObject {
             if cellular { await recoverCellularState() }
             handle(error)
             if cellular {
-                errorMessage = (errorMessage ?? "") + "\n异常中断：已恢复为数据开、VPN 关。"
+                errorMessage = "已恢复数据与 VPN。"
             }
         }
     }
@@ -828,9 +827,9 @@ final class BlinkModel: ObservableObject {
                             self.cancelNavigation()
                             await self.failSession()
                             if cellular { await self.recoverCellularState() }
-                            self.errorMessage = "路线模拟中断：\(error.localizedDescription)\n请确认回环 VPN 仍在运行，然后重新开始。"
+                            self.errorMessage = "路线中断，请确认 VPN 后重试。"
                             if cellular {
-                                self.errorMessage = (self.errorMessage ?? "") + "\n异常中断：已恢复为数据开、VPN 关。"
+                                self.errorMessage = "已恢复数据与 VPN。"
                             }
                             return
                         }
@@ -902,7 +901,7 @@ final class BlinkModel: ObservableObject {
                             self.lastDiagnostic = await LocationEngine.lastFailureDetails()
                             await self.failSession()
                             await self.recoverCellularState()
-                            self.errorMessage = "定位会话已中断：\(error.localizedDescription)\n异常中断：已恢复为数据开、VPN 关。"
+                            self.errorMessage = "定位中断，已恢复数据与 VPN。"
                             return
                         }
                     }
@@ -925,9 +924,9 @@ final class BlinkModel: ObservableObject {
                             let cellular = self.cellularFlow
                             await self.failSession()
                             if cellular { await self.recoverCellularState() }
-                            self.errorMessage = "定位会话已中断：隧道不可达，请确认 LocalDevVPN 已连接后重新传送。"
+                            self.errorMessage = "定位中断，请检查 LocalDevVPN 后重传。"
                             if cellular {
-                                self.errorMessage = (self.errorMessage ?? "") + "\n异常中断：已恢复为数据开、VPN 关。"
+                                self.errorMessage = "已恢复数据与 VPN。"
                             }
                             return
                         }
@@ -944,9 +943,9 @@ final class BlinkModel: ObservableObject {
                             let cellular = self.cellularFlow
                             await self.failSession()
                             if cellular { await self.recoverCellularState() }
-                            self.errorMessage = "定位会话已中断：\(error.localizedDescription)\n请关闭蜂窝数据后重新传送。"
+                            self.errorMessage = "定位中断，请关蜂窝数据后重传。"
                             if cellular {
-                                self.errorMessage = (self.errorMessage ?? "") + "\n异常中断：已恢复为数据开、VPN 关。"
+                                self.errorMessage = "已恢复数据与 VPN。"
                             }
                             return
                         }
@@ -974,7 +973,7 @@ final class BlinkModel: ObservableObject {
                     if failures >= 3 {
                         self.lastDiagnostic = await LocationEngine.lastFailureDetails()
                         await self.failSession()
-                        self.errorMessage = "定位会话已中断：\(error.localizedDescription)\n请确认回环 VPN 仍在运行，然后重新传送。"
+                        self.errorMessage = "定位中断，请确认 VPN 后重传。"
                         return
                     }
                 }

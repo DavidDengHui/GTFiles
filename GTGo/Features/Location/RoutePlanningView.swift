@@ -172,15 +172,15 @@ struct RoutePlanningView: View {
             .pickerStyle(.segmented)
 
             if mode == .cycling {
-                Text("骑行按步行路网规划，再以骑行速度模拟（苹果未开放骑行路径接口）。")
+                Text("骑行按步行路网规划并模拟。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else if mode == .driving {
-                Text("驾车按苹果地图机动车路线模拟，平均速度约 \(Self.kmhText(mode.baseSpeed))。")
+                Text("驾车路线模拟，均速约 \(Self.kmhText(mode.baseSpeed))。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
-                Text("步行按苹果地图步行路线模拟，平均速度约 \(Self.kmhText(mode.baseSpeed))。")
+                Text("步行路线模拟，均速约 \(Self.kmhText(mode.baseSpeed))。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -195,7 +195,7 @@ struct RoutePlanningView: View {
                         .foregroundStyle(.secondary)
                 }
                 Slider(value: $model.navigationBaseSpeed, in: mode.baseSpeed * 0.3...mode.baseSpeed * 3)
-                Text("模拟时以基准速度加随机漂移运行；开始后仍可在地图面板实时调节。")
+                Text("速度含小幅随机漂移，可实时调节。")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -302,7 +302,7 @@ struct RoutePlanningView: View {
                 Spacer(minLength: 0)
             }
 
-            Text("会沿规划路径实时移动，速度像真人一样小幅漂移，不会恒定不变。")
+            Text("沿路线移动，速度随机小幅漂移。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
@@ -397,7 +397,7 @@ struct RoutePlanningView: View {
                 let response = try await MKLocalSearch(request: request).start()
                 guard !Task.isCancelled else { return }
                 results = Array(response.mapItems.prefix(6))
-                if results.isEmpty { searchMessage = "没有找到匹配地点，试试城市名或坐标。" }
+                if results.isEmpty { searchMessage = "未找到地点，试试城市或坐标。" }
             } catch is CancellationError {
                 return
             } catch {

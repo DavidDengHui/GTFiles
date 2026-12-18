@@ -27,7 +27,7 @@ struct AttendanceSettingsView: View {
             } header: {
                 Text("人资网页")
             } footer: {
-                Text("默认微信内置：页面本为微信环境设计、接口对微信 UA 放行，更稳定；兼容浏览器走系统定位与图片上传。切换后重新打开人资页生效。")
+                Text("默认微信内置；切换后重开人资页生效。")
             }
 
             Section {
@@ -57,7 +57,7 @@ struct AttendanceSettingsView: View {
             } header: {
                 Text("右上角按钮跳转")
             } footer: {
-                Text("深链直达：按广铁通小组件同款形态 <scheme>://WidgetExtension?<web路径> 直达对应页面（默认广铁通工作台 /mobile/uk/application），目标可选预设页面或自定义路径。快捷指令：运行指定名称的快捷指令（广铁通官方 App Intent WVAttendanceIntent）。不可用时自动回退为仅打开广铁通。")
+                Text("深链直达小组件页面；快捷指令运行指定指令。")
             }
 
             Section {
@@ -68,8 +68,8 @@ struct AttendanceSettingsView: View {
                 Text("网站数据")
             } footer: {
                 Text(clearDone
-                     ? "已清除，重新打开人资页需重新登录。"
-                     : "清除 Cookie 与缓存后，人资网页需要重新登录。")
+                     ? "已清除，重开人资页需重新登录。"
+                     : "清除 Cookie 与缓存后需重新登录。")
             }
         }
         .contentMargins(.bottom, 64, for: .scrollContent)
@@ -85,7 +85,7 @@ struct AttendanceSettingsView: View {
             }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("将删除人资网页的全部 Cookie 与缓存，需要重新登录。")
+            Text("将清除 Cookie 与缓存。")
         }
     }
 }
@@ -118,7 +118,7 @@ private struct DeepLinkTargetPicker: View {
             } header: {
                 Text("自定义")
             } footer: {
-                Text("可输入任意广铁通 Web 路径（如 /mobile/uk/application 工作台）；下方列表为预设页面。")
+                Text("可输入广铁通 Web 路径，下方为预设页面。")
             }
 
             Section {
@@ -147,7 +147,7 @@ private struct DeepLinkTargetPicker: View {
             } header: {
                 Text("预设页面")
             } footer: {
-                Text("路径来自广铁通安装包内的 Web 路由常量（部分路径含 id 占位，需在自定义场景中补全）。")
+                Text("路径来自广铁通内置路由，含 id 需补全。")
             }
         }
         .contentMargins(.bottom, 64, for: .scrollContent)

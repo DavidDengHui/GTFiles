@@ -13,6 +13,9 @@ struct SettingsDashboardView: View {
     @State private var showUpdateSheet = false
     @State private var confirmRestart = false
     @State private var draggingTab: AppTab?
+    @State private var dragSnapshot: [String: CGRect] = [:]
+    @State private var tabRowFrames: [String: CGRect] = [:]
+    @State private var settingsTab: AppTab?
     @AppStorage("gt.pendingRestart") private var pendingRestart = false
     #if DEBUG
     @State private var debugShowShortcutMenu = false
@@ -30,43 +33,9 @@ struct SettingsDashboardView: View {
             }
             featureSection
 
-            Section {
-                if tabFlags[.files] ?? AppTab.files.isEnabled() {
-                    NavigationLink {
-                        FileSettingsView()
-                    } label: {
-                        settingsRow("文件设置", symbol: "folder", tint: Theme.accent)
-                    }
-                }
-                if tabFlags[.attendance] ?? AppTab.attendance.isEnabled() {
-                    NavigationLink {
-                        AttendanceSettingsView()
-                    } label: {
-                        settingsRow("人资设置", symbol: "calendar", tint: Theme.indigo)
-                    }
-                }
-                if tabFlags[.location] ?? AppTab.location.isEnabled() {
-                    NavigationLink {
-                        BlinkSettingsView(model: blinkModel, pairing: blinkModel.pairing, embedded: true)
-                            .navigationTitle("位置设置")
-                    } label: {
-                        settingsRow("位置设置", symbol: "location", tint: Theme.teal)
-                    }
-                }
-                NavigationLink {
-                    ShortcutMenuSettingsView()
-                } label: {
-                    settingsRow("应用快捷菜单", symbol: "contextualmenu.and.cursorarrow", tint: Theme.purple)
-                }
-            } header: {
-                Text("功能设置")
-            } footer: {
-                Text("仅显示已启用功能的设置入口。")
-            }
-
             Section("关于") {
-                LabeledContent("应用", value: "通广铁")
-                LabeledContent("名称", value: "GT Go")
+                LabeledContent("应用", value: "GT Go")
+                LabeledContent("名称", value: "通广铁")
                 LabeledContent("包名", value: Bundle.main.bundleIdentifier ?? "com.ddh.GTGo")
                 Button {
                     showUpdateSheet = true
@@ -103,6 +72,10 @@ struct SettingsDashboardView: View {
         }
         .listStyle(.insetGrouped)
         .contentMargins(.bottom, 64, for: .scrollContent)
+        .coordinateSpace(name: "settingsReorder")
+        .onPreferenceChange(TabRowFramePreferenceKey.self) { frames in
+            tabRowFrames = frames
+        }
         .navigationTitle("设置")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
@@ -137,25 +110,36 @@ struct SettingsDashboardView: View {
             FileSettingsView()
         }
         #endif
+        .navigationDestination(item: $settingsTab) { tab in
+            switch tab {
+            case .files:
+                FileSettingsView()
+            case .attendance:
+                AttendanceSettingsView()
+            case .location:
+                BlinkSettingsView(model: blinkModel, pairing: blinkModel.pairing, embedded: true)
+                    .navigationTitle("位置设置")
+            }
+        }
         .sheet(isPresented: $showPermissionSheet) {
             PermissionSheetView()
         }
         .sheet(isPresented: $showUpdateSheet) {
             UpdateSheetView()
         }
-        .confirmationDialog("重启应用？", isPresented: $confirmRestart, titleVisibility: .visible) {
+        .alert("重启应用？", isPresented: $confirmRestart) {
             Button("立即重启", role: .destructive) {
                 pendingRestart = false
                 router.relaunch()
             }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("标签栏会按新的功能开关与顺序重建，界面会短暂刷新。")
+            Text("按新开关与顺序重建标签栏。")
         }
         .alert("至少保留一个功能", isPresented: $showMinTabAlert) {
             Button("好", role: .cancel) {}
         } message: {
-            Text("需要至少启用一个功能标签，才能正常使用 App。")
+            Text("至少保留一个功能标签。")
         }
     }
 
@@ -176,10 +160,27 @@ struct SettingsDashboardView: View {
     private var featureSection: some View {
         Section {
             ForEach(orderedTabs) { tab in
+                let enabled = tabFlags[tab] ?? tab.isEnabled()
                 HStack(spacing: 12) {
+                    Image(systemName: "line.3.horizontal")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 30, height: 28)
+                        .contentShape(Rectangle())
+                        .accessibilityLabel("拖拽调整\(tab.title)顺序")
+                        .accessibilityIdentifier("tabDrag-\(tab.rawValue)")
+                        .highPriorityGesture(
+                            DragGesture(minimumDistance: 1, coordinateSpace: .named("settingsReorder"))
+                                .onChanged { value in handleTabDrag(tab, value: value) }
+                                .onEnded { _ in endTabDrag() }
+                        )
+                        .onTapGesture {}
                     Image(systemName: tab.symbol)
                         .frame(width: 26)
-                        .foregroundStyle(tabFlags[tab] == true ? Theme.accent : .secondary)
+                        .foregroundStyle(enabled ? Theme.accent : .secondary)
+                    Text(tab.title)
+                        .foregroundStyle(.primary)
+                    Spacer(minLength: 8)
                     Toggle(tab.title, isOn: Binding(
                         get: { tabFlags[tab] ?? tab.isEnabled() },
                         set: { newValue in
@@ -196,55 +197,77 @@ struct SettingsDashboardView: View {
                             pendingRestart = true
                         }
                     ))
-                    Image(systemName: "line.3.horizontal")
-                        .font(.system(size: 14))
-                        .foregroundStyle(.secondary)
+                    .labelsHidden()
+                    rowChevron
+                        .opacity(enabled ? 1 : 0.25)
                 }
                 .contentShape(Rectangle())
-                .onDrag {
-                    draggingTab = tab
-                    return NSItemProvider(object: tab.rawValue as NSString)
+                .onTapGesture {
+                    guard enabled, draggingTab == nil else { return }
+                    settingsTab = tab
                 }
-                .onDrop(of: [.text], delegate: TabOrderDropDelegate(
-                    target: tab,
-                    source: $draggingTab,
-                    onMove: moveTab
-                ))
+                .opacity(draggingTab == tab ? 0.6 : 1)
+                .background(
+                    GeometryReader { geo in
+                        Color.clear.preference(
+                            key: TabRowFramePreferenceKey.self,
+                            value: [tab.rawValue: geo.frame(in: .named("settingsReorder"))]
+                        )
+                    }
+                )
+            }
+            NavigationLink {
+                ShortcutMenuSettingsView()
+            } label: {
+                HStack(spacing: 12) {
+                    Color.clear
+                        .frame(width: 30, height: 28)
+                    Image(systemName: "contextualmenu.and.cursorarrow")
+                        .frame(width: 26)
+                        .foregroundStyle(Theme.accent)
+                    Text("应用快捷菜单")
+                        .foregroundStyle(.primary)
+                    Spacer(minLength: 8)
+                }
+                .contentShape(Rectangle())
             }
         } header: {
             Text("功能")
         } footer: {
-            Text("拖拽可调整底部导航栏从左到右的顺序；关闭的功能将从导航栏隐藏。修改后需重启应用生效。")
+            Text("拖拽排序，点击已启用行进入设置，修改后需重启。")
         }
     }
 
-    private func moveTab(_ source: AppTab, before target: AppTab) {
-        guard source != target,
-              let from = orderedTabs.firstIndex(of: source),
-              let toRow = orderedTabs.firstIndex(of: target) else { return }
+    private func handleTabDrag(_ tab: AppTab, value: DragGesture.Value) {
+        if draggingTab != tab {
+            draggingTab = tab
+            dragSnapshot = tabRowFrames
+        }
+        guard let from = orderedTabs.firstIndex(of: tab) else { return }
+        let others = orderedTabs.filter { $0 != tab }
+        let above = others.filter { item in
+            guard let frame = dragSnapshot[item.rawValue] else { return false }
+            return frame.midY < value.location.y
+        }.count
+        let dest = max(0, min(above, orderedTabs.count - 1))
+        guard dest != from else { return }
         withAnimation(.snappy(duration: 0.2)) {
             var updated = orderedTabs
             updated.remove(at: from)
-            let dest = from < toRow ? toRow - 1 : toRow
-            updated.insert(source, at: dest)
+            updated.insert(tab, at: min(dest, updated.count))
             orderedTabs = updated
         }
         TabFeatureFlags.setOrder(orderedTabs)
         pendingRestart = true
     }
 
-    private func settingsRow(_ title: String, symbol: String, tint: Color) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: symbol)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 28, height: 28)
-                .background(tint.gradient, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-            Text(title)
-                .foregroundStyle(.primary)
-            Spacer(minLength: 0)
+    private func endTabDrag() {
+        if draggingTab != nil {
+            TabFeatureFlags.setOrder(orderedTabs)
+            pendingRestart = true
         }
-        .contentShape(Rectangle())
+        draggingTab = nil
+        dragSnapshot = [:]
     }
 
     /// 完整版本号本身已含构建号（如 4.7.0-beta.118），不再重复追加 (build)。
@@ -258,23 +281,9 @@ struct SettingsDashboardView: View {
     }
 }
 
-/// 功能排序的行级拖放代理（与快捷菜单一致，不依赖编辑模式）。
-private struct TabOrderDropDelegate: DropDelegate {
-    let target: AppTab
-    @Binding var source: AppTab?
-    let onMove: (AppTab, AppTab) -> Void
-
-    func dropUpdated(info: DropInfo) -> DropProposal? {
-        DropProposal(operation: .move)
-    }
-
-    func dropEntered(info: DropInfo) {
-        guard let source, source != target else { return }
-        onMove(source, target)
-    }
-
-    func performDrop(info: DropInfo) -> Bool {
-        source = nil
-        return true
+private struct TabRowFramePreferenceKey: PreferenceKey {
+    static var defaultValue: [String: CGRect] = [:]
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
     }
 }

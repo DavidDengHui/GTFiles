@@ -28,7 +28,7 @@ struct BlinkSettingsView: View {
                     }
                     tunnelRow
                     if NetworkStatus.isCellularOnlyWithData && model.tunnelState != .online {
-                        Label("蜂窝数据挡住了隧道路由：关闭蜂窝数据（保持 LocalDevVPN 连接）后重试，传送成功后可再开回蜂窝数据。",
+                        Label("请先关闭蜂窝数据（保持 VPN）后重试。",
                               systemImage: "antenna.radiowaves.left.and.right.slash")
                             .font(.caption)
                             .foregroundStyle(BlinkTheme.danger)
@@ -44,12 +44,12 @@ struct BlinkSettingsView: View {
                 } header: {
                     Text("连接状态")
                 } footer: {
-                    Text("开发者服务配对只接受经回环 VPN 隧道（10.7.0.1:49152）的连接。")
+                    Text("配对仅支持回环 VPN 隧道。")
                 }
 
                 Section {
                     if model.favorites.isEmpty {
-                        Text("暂无收藏地址：请先在位置页收藏一个地址")
+                        Text("暂无收藏，请先在位置页收藏。")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     } else {
@@ -64,7 +64,7 @@ struct BlinkSettingsView: View {
                 } header: {
                     Text("自助外勤")
                 } footer: {
-                    Text("「自助外勤」快捷操作（快捷指令 / 桌面快捷 / gtgo://selffieldwork）会用这里的地址直接开始模拟位置，成功后深链跳转广铁通控制台。")
+                    Text("快捷操作会用此地址开始模拟并跳转广铁通。")
                 }
 
                 Section {
@@ -110,7 +110,7 @@ struct BlinkSettingsView: View {
                 } header: {
                     Text("蜂窝数据模拟")
                 } footer: {
-                    Text("自动运行用内置签名快捷指令开关数据；手动操作提示手动开关、一次性下发。")
+                    Text("自动模式用快捷指令开关数据。")
                 }
 
                 Section {
@@ -119,17 +119,17 @@ struct BlinkSettingsView: View {
                     Text("设备配对")
                 } footer: {
                     Text(pairing.hasPairing && model.isSimulating
-                         ? "模拟中不能删除配对。请先恢复真实定位。"
+                         ? "模拟中不能删除配对，请先恢复定位。"
                          : pairing.status)
                 }
 
                 Section {
                     VStack(alignment: .leading, spacing: 9) {
-                        step(1, "从 App Store 安装 LocalDevVPN（免费），并允许其添加 VPN 配置。")
-                        step(2, "完成设备配对，或导入 RPPairing 配对文件。")
-                        step(3, "在地图上选点，点“传送到此处”，App 会自动启用调试组件。")
-                        step(4, "首次使用若提示 DDI：用 StikDebug 挂载开发者镜像，或用 Xcode 连接设备一次。")
-                        step(5, "点“恢复”还原真实定位后会自动断开 VPN；切换 App 继续模拟需“始终”定位权限。")
+                        step(1, "安装 LocalDevVPN 并允许 VPN。")
+                        step(2, "完成配对或导入文件。")
+                        step(3, "地图选点后传送到此处。")
+                        step(4, "DDI 提示用 StikDebug/Xcode。")
+                        step(5, "恢复后断 VPN，后台需始终。")
                     }
                     .padding(.vertical, 2)
                 } header: {
@@ -147,7 +147,7 @@ struct BlinkSettingsView: View {
                 Section {
                     LabeledContent("地图", value: "Apple MapKit")
                     LabeledContent("定位协议", value: "Aurora Location / idevice (MIT)")
-                    Text("不收集数据，不包含授权、订阅或广告。")
+                    Text("不收集数据，无订阅与广告。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } header: {
@@ -229,7 +229,7 @@ struct BlinkSettingsView: View {
                     .frame(width: 20)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("后台保持")
-                    Text("切换 App 后继续模拟需要“始终”定位权限")
+                    Text("后台模拟需「始终」定位权限")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
@@ -253,7 +253,7 @@ struct BlinkSettingsView: View {
                     Text(pin)
                         .font(.system(size: 38, weight: .bold, design: .monospaced))
                         .tracking(10)
-                    Text("在系统验证码提示中输入上面的 6 位数字")
+                    Text("在系统提示中输入上面的 6 位数字")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -279,7 +279,7 @@ struct BlinkSettingsView: View {
             Button { importing = true } label: {
                 Label("导入 RPPairing 文件…", systemImage: "doc.badge.plus")
             }
-            Text("本机配对：保持 Wi-Fi 与回环 VPN 连接，然后打开 设置 > 隐私与安全性 > 开发者模式 > 与主机配对，选择通广铁。iOS 26 请导入由电脑生成的 RPPairing 文件。")
+            Text("保持 Wi-Fi 与 VPN 去系统配对。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

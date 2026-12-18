@@ -29,7 +29,7 @@ struct CoordinateEntryView: View {
                 } header: {
                     Text("坐标")
                 } footer: {
-                    Text("地图点选与搜索结果为 GCJ-02（苹果/高德/腾讯地图）。从 GPS 设备或 Google 地球复制的坐标请选择 WGS-84。")
+                    Text("国内地图用 GCJ-02，GPS 坐标用 WGS-84。")
                 }
                 Section("名称（可选）") {
                     TextField("例如：公司、家", text: $name)
@@ -61,7 +61,7 @@ struct CoordinateEntryView: View {
         }
         let entered = Coordinate(latitude: lat, longitude: lon)
         guard entered.isValid else {
-            error = "纬度须在 -90...90，经度须在 -180...180。"
+            error = "纬度 ±90，经度 ±180。"
             return
         }
         let coordinate = useWgs84 ? CoordinateTransform.wgs84ToGcj02(entered) : entered

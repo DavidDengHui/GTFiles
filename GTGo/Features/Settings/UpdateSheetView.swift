@@ -69,7 +69,7 @@ struct UpdateSheetView: View {
                         }
                     Toggle("自动检查更新", isOn: $autoCheck)
                 } footer: {
-                    Text("关闭测试版本时只检查正式发布版本；自动检查开启后，启动应用时在后台静默检测（受测试版本开关影响，出错不提示），发现新版本才弹窗提醒升级。")
+                    Text("关闭测试版只查正式版；自动检查静默进行。")
                 }
 
                 updateResultSection
@@ -96,7 +96,7 @@ struct UpdateSheetView: View {
             }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("默认：\(AppUpdateService.defaultSource)\n支持简易 appcast（version/build/url/note）或 AltStore 源；访问时自动并发直连与多条加速反代/镜像。留空或恢复默认即清除自定义源。")
+            Text("支持 appcast 与 AltStore 源。")
         }
     }
 
@@ -129,7 +129,7 @@ struct UpdateSheetView: View {
                         UpdateNoteView(note: note)
                     }
                     if updater.mutedVersion == version {
-                        Text("已对该版本设置「不再提醒」，不会再主动弹窗或显示红点。")
+                        Text("已设置不再提醒。")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

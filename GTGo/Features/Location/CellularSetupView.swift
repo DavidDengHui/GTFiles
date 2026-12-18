@@ -7,8 +7,8 @@ struct CellularSetupView: View {
         NavigationStack {
             List {
                 Section {
-                    Text("蜂窝数据开启会覆盖隧道路由，App 以“关数据-下发-开数据”循环保持模拟。")
-                    Text("开关数据需两个内置已签名快捷指令（关/开），安装后全自动；不装则手动模式。")
+                    Text("蜂窝数据会覆盖隧道，App 按需循环开关。")
+                    Text("自动模式需安装关/开数据快捷指令。")
                 } header: {
                     Text("蜂窝数据模拟")
                 }
@@ -28,7 +28,7 @@ struct CellularSetupView: View {
                         dismiss()
                     }
                 } footer: {
-                    Text("每个指令导入时点一次“添加”；Wi-Fi 下不需要。")
+                    Text("导入时点「添加」，Wi-Fi 下无需操作。")
                 }
             }
             .navigationTitle("蜂窝数据模拟")

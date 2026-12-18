@@ -404,7 +404,7 @@ final class AppModel: ObservableObject {
             dataVersion += 1
             alert = AlertPayload(
                 title: "清理完成",
-                message: "已删除 \(result.removedFolders) 个下载缓存文件夹，释放 \(Format.bytes(result.removedBytes))。"
+                message: "已清理下载缓存，释放 \(Format.bytes(result.removedBytes))。"
             )
             return result
         } catch {
@@ -424,7 +424,7 @@ final class AppModel: ObservableObject {
             dataVersion += 1
             alert = AlertPayload(
                 title: "清理完成",
-                message: "已清空运行缓存与临时文件，释放 \(Format.bytes(result.removedBytes))。"
+                message: "已清空运行缓存，释放 \(Format.bytes(result.removedBytes))。"
             )
             return result
         } catch {
@@ -675,7 +675,7 @@ final class AppModel: ObservableObject {
     func rename(_ entry: FileEntry, to newName: String) async -> Bool {
         let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed != ".", trimmed != "..", !trimmed.contains("/"), !trimmed.contains(":") else {
-            alert = AlertPayload(title: "名称无效", message: "名称不能为空，且不能包含「/」或「:」。")
+            alert = AlertPayload(title: "名称无效", message: "名称不能为空或含 / :。")
             return false
         }
         guard trimmed != entry.name else { return true }

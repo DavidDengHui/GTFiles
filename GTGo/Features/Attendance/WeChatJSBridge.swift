@@ -270,6 +270,25 @@ enum WeChatJSBridge {
           var inset = Number(window.__gtgoTopInset) || 0;
           if (inset <= 0) { return; }
           var route = location.href;
+          // 页面已经被用户滚动时冻结顶部留白计算：此前按视口 top 估算会把
+          // 滚动后的内容误判为「更靠上」，每秒继续加 padding-top，导致越滚越空。
+          var pageScrolled = (function () {
+            try {
+              if ((window.pageYOffset || 0) > 1) { return true; }
+              var se = document.scrollingElement || document.documentElement;
+              if (se && (se.scrollTop || 0) > 1) { return true; }
+              if (document.body && (document.body.scrollTop || 0) > 1) { return true; }
+              var sc = document.querySelectorAll('.plugin-scroll-content, .el-main, .flow-plugin, .home-widget-box, .hc-list-container, .hc-workflow-info-body-form, .model-view-container, main, section, article, div');
+              for (var si = 0; si < sc.length; si++) {
+                var scel = sc[si];
+                if (!scel || (scel.scrollTop || 0) <= 1) { continue; }
+                var scr = scel.getBoundingClientRect();
+                if (scr.width > innerWidth * 0.4 && scr.height > 60 && scr.bottom > 0 && scr.top < innerHeight) { return true; }
+              }
+            } catch (e) {}
+            return false;
+          })();
+          if (!pageScrolled) {
           // SPA 会保留多个页面容器，必须对每个可见滚动根分别适配，不能只取第一个；
           // 若 el-main 内已有可见的 plugin-scroll-content，只在最内层根补顶部留白，
           // 避免外层把顶部背景图一起推离屏幕顶端。
@@ -406,6 +425,7 @@ enum WeChatJSBridge {
               ce.style.setProperty('padding-top', Math.round(auiHeaderH + inset) + 'px', 'important');
             }
           }
+          }
           // 全屏表单弹窗（.el-dialog / 抽屉等）顶部贴屏幕：给内容加顶部内边距，
           // 标题与关闭按钮离开状态栏；底部保持由 bottomFix 收紧到标签栏上方。
           var fullDialogs = document.querySelectorAll('.el-dialog, .el-drawer, .el-message-box, .van-dialog');
@@ -496,8 +516,9 @@ enum WeChatJSBridge {
             }
           }
 
-          // 顶部固定/吸顶栏（搜索框、日历头）同样需要避开状态栏
-          var bars = document.querySelectorAll('div,header,nav,section');
+          // 顶部固定/吸顶栏（搜索框、日历头）同样需要避开状态栏；
+          // 滚动后不再改写页面内的顶部元素位置。
+          var bars = pageScrolled ? [] : document.querySelectorAll('div,header,nav,section');
           for (var k = 0; k < bars.length && k < 1500; k++) {
             var bar = bars[k];
             var cs2 = getComputedStyle(bar);

@@ -21,7 +21,7 @@
 - `bottomFix`：`.el-footer` 设为 `display:contents`；通用抬升 fixed/sticky/absolute 贴底元素（含 `.bottom-menu` 首页/我的、底部按钮栏、分页栏、回顶悬浮按钮、页内 absolute 操作栏）到 `window.__gtgoTabInset` 上方；sticky/absolute 元素按「自然位置超出标签栏的差值」只抬升重叠部分，避免底栏悬空过多留白；全屏弹窗/表单弹窗底部收缩到标签栏上方；滚动留白按「刚好越过页内底栏 + App 标签栏」的可见遮挡高度计算（嵌套滚动区只在底部延伸进遮挡区时补足，避免重复留白）；工作流操作栏滚动容器留白与页内底栏高度联动；每 1s 与 hashchange 后多时间点（覆盖异步数据加载）重新应用。
 - `pullDetectJS`：仅在触摸链处于顶端时检测下拉（scrollTop 容差 6px），touchmove 上报 `gtPull {pull: 距离}`、touchend 上报 `{pullEnd: 松手距离}`，由原生按阈值判定刷新或钉住「快捷人资」。
 - `watermarkRemovalJS`：水印清除——隐藏 `watermark`/`shuiyin`/`mask_div` 命名元素与「fixed/absolute + pointer-events:none + data:image 平铺背景 / 低透明度旋转覆盖层 / canvas」判据命中的覆盖层，MutationObserver + 2s 巡检防重建。
-- `topFixJS`：每次应用动态比较搜索框/输入框与普通文字的可见 top（并纳入顶部标签上的小型绝对定位数字徽标/角标，避免角标探入状态栏），按「顶部内容刚好落到状态栏下方」补 `padding-top`（不缓存易受骨架/异步布局影响的基准）；`.top-background` 强制 `top:0` 保持贴屏幕最顶端；若 `el-main` 内已有可见 `.plugin-scroll-content` 只作用于最内层根并清理外层残留留白；旧版 Angular 全屏 fixed/absolute 壳（`.ui-view`）、全屏 `.el-dialog`/`.el-drawer` 等加顶部内边距避开状态栏；`hc-dialog-notify` 网络错误/提示浮层通过 `.content` 的顶部 margin 下移到状态栏下方（保持水平居中）；固定/吸顶顶栏下移；每 1s 与 hashchange 后多时间点（覆盖异步数据加载）应用。
+- `topFixJS`：每次应用动态比较搜索框/输入框与普通文字的可见 top（并纳入顶部标签上的小型绝对定位数字徽标/角标，避免角标探入状态栏），按「顶部内容刚好落到状态栏下方」补 `padding-top`（不缓存易受骨架/异步布局影响的基准）；`.top-background` 强制 `top:0` 保持贴屏幕最顶端；若 `el-main` 内已有可见 `.plugin-scroll-content` 只作用于最内层根并清理外层残留留白；旧版 Angular 全屏 fixed/absolute 壳（`.ui-view`）、全屏 `.el-dialog`/`.el-drawer` 等加顶部内边距避开状态栏；`hc-dialog-notify` 网络错误/提示浮层通过 `.content` 的顶部 margin 下移到状态栏下方（保持水平居中）；固定/吸顶顶栏下移；检测到窗口或任一可见滚动容器 `scrollTop>1` 时冻结顶部内容/顶栏/兜底留白计算（避免滚动过程中反复累加 `padding-top`），仅在页面位于顶部或加载阶段下移顶部元素；每 1s 与 hashchange 后多时间点（覆盖异步数据加载）应用。
 - 下拉刷新：touchstart 记录控件链均在顶，touchmove 下拉开合后发 `refresh`，原生 2s 去抖后 reload（复用加载浮层）。
 - 回顶：`window.__gtgoScrollTop`（窗口 + 页面内滚动容器平滑回顶）。
 

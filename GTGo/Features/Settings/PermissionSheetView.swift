@@ -29,7 +29,7 @@ struct PermissionSheetView: View {
                 } header: {
                     Text("必需权限")
                 } footer: {
-                    Text("位置模拟与考勤打卡网页定位都依赖定位权限；后台保持模拟需要「始终」。")
+                    Text("位置模拟与打卡需定位权限，后台需「始终」。")
                 }
 
                 Section {
@@ -48,7 +48,7 @@ struct PermissionSheetView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("本地网络")
                                     .foregroundStyle(.primary)
-                                Text("连接 LocalDevVPN 与设备配对时由系统询问")
+                                Text("用于 LocalDevVPN 与设备配对")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -75,10 +75,10 @@ struct PermissionSheetView: View {
                 } footer: {
                     if AppEnvironment.isLiveContainer {
                         Text(copiedHint
-                             ? "已打开设置并把「LiveContainer」复制到剪贴板，粘贴到设置搜索框即可进入权限页。"
-                             : "当前在 LiveContainer 内运行，权限记在 LiveContainer 名下；点按后会打开设置并复制「LiveContainer」，粘贴到搜索框一步到达。")
+                             ? "已复制并打开设置，粘贴即可进权限页。"
+                             : "点按复制「LiveContainer」并打开设置。")
                     } else {
-                        Text("点按后跳到本 App 的系统设置页，可直接修改定位等权限。")
+                        Text("打开系统设置修改定位等权限。")
                     }
                 }
             }

@@ -6,6 +6,10 @@ struct HomeView: View {
     @EnvironmentObject private var router: AppRouter
 
     @State private var accounts: [String] = []
+    @State private var favoritesEditing = false
+    @State private var favoriteFrames: [String: CGRect] = [:]
+    @State private var favoriteDragSnapshot: [String: CGRect] = [:]
+    @State private var draggingFavorite: String?
 
     var body: some View {
         List {
@@ -207,28 +211,100 @@ struct HomeView: View {
                 }
                 .foregroundStyle(.primary)
             } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
-                        ForEach(model.favorites.items) { item in
-                            FavoriteChip(item: item)
+                ZStack(alignment: .leading) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(Array(model.favorites.items.enumerated()), id: \.element.id) { index, item in
+                                favoriteChipView(item, index: index)
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                    .scrollDisabled(favoritesEditing)
+                    .coordinateSpace(name: "favoritesCard")
+                    .onPreferenceChange(FavoriteChipFramePreferenceKey.self) { frames in
+                        favoriteFrames = frames
+                    }
+                }
+                .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                .contentShape(Rectangle())
+                .simultaneousGesture(
+                    LongPressGesture(minimumDuration: 0.35).onEnded { _ in
+                        if !favoritesEditing {
+                            withAnimation(.snappy(duration: 0.2)) { favoritesEditing = true }
                         }
                     }
-                    .padding(.vertical, 2)
-                }
+                )
             }
         } header: {
             HStack {
                 Text("收藏")
                 Spacer()
                 if !model.favorites.items.isEmpty {
-                    Button("管理") {
-                        router.path.append(.favorites)
+                    if favoritesEditing {
+                        Button("完成") {
+                            withAnimation(.snappy(duration: 0.2)) { favoritesEditing = false }
+                        }
+                        .font(.footnote)
+                        .textCase(nil)
+                    } else {
+                        Button("管理") {
+                            router.path.append(.favorites)
+                        }
+                        .font(.footnote)
+                        .textCase(nil)
                     }
-                    .font(.footnote)
-                    .textCase(nil)
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private func favoriteChipView(_ item: FavoriteItem, index: Int) -> some View {
+        let core = TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !favoritesEditing)) { context in
+            let t = context.date.timeIntervalSinceReferenceDate
+            let angle = favoritesEditing ? sin(t * 16 + Double(index) * 0.9) * 2.4 : 0
+            FavoriteChip(item: item, isEditing: favoritesEditing)
+                .rotationEffect(.degrees(angle))
+        }
+        .background(
+            GeometryReader { geo in
+                Color.clear.preference(
+                    key: FavoriteChipFramePreferenceKey.self,
+                    value: [item.id: geo.frame(in: .named("favoritesCard"))]
+                )
+            }
+        )
+        if favoritesEditing {
+            core.highPriorityGesture(
+                DragGesture(minimumDistance: 2, coordinateSpace: .named("favoritesCard"))
+                    .onChanged { value in handleFavoriteDrag(item, value: value) }
+                    .onEnded { _ in endFavoriteDrag() }
+            )
+        } else {
+            core
+        }
+    }
+
+    private func handleFavoriteDrag(_ item: FavoriteItem, value: DragGesture.Value) {
+        if draggingFavorite != item.id {
+            draggingFavorite = item.id
+            favoriteDragSnapshot = favoriteFrames
+        }
+        let others = model.favorites.items.filter { $0.id != item.id }
+        let before = others.filter { other in
+            guard let frame = favoriteDragSnapshot[other.id] else { return false }
+            return frame.midX < value.location.x
+        }.count
+        let dest = max(0, min(before, model.favorites.items.count - 1))
+        if let current = model.favorites.items.firstIndex(where: { $0.id == item.id }), current != dest {
+            model.favorites.move(relativePath: item.relativePath, to: dest)
+        }
+    }
+
+    private func endFavoriteDrag() {
+        draggingFavorite = nil
+        favoriteDragSnapshot = [:]
     }
 
     private var statusColor: Color {
@@ -283,36 +359,19 @@ struct FavoriteChip: View {
     @EnvironmentObject private var router: AppRouter
 
     let item: FavoriteItem
+    var isEditing: Bool = false
 
     var body: some View {
         let entry = model.favoriteEntry(item)
 
         Button {
+            guard !isEditing else { return }
             open(entry)
         } label: {
             chipLabel(entry: entry)
         }
         .nativeGlassButtonStyle()
         .buttonBorderShape(.capsule)
-        .contextMenu {
-            if let entry {
-                Button {
-                    model.share([entry])
-                } label: {
-                    Label("分享", systemImage: "square.and.arrow.up")
-                }
-                Button {
-                    model.showInfo(entry)
-                } label: {
-                    Label("简介", systemImage: "info.circle")
-                }
-            }
-            Button(role: .destructive) {
-                model.favorites.remove(relativePath: item.relativePath)
-            } label: {
-                Label("取消收藏", systemImage: "star.slash")
-            }
-        }
     }
 
     private func chipLabel(entry: FileEntry?) -> some View {
@@ -345,6 +404,13 @@ struct FavoriteChip: View {
         } else {
             model.alert = AlertPayload(title: "收藏已失效", message: item.name)
         }
+    }
+}
+
+private struct FavoriteChipFramePreferenceKey: PreferenceKey {
+    static var defaultValue: [String: CGRect] = [:]
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
     }
 }
 

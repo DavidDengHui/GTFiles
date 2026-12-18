@@ -132,7 +132,7 @@ struct HCMWebViewPage: View {
                 guard quickPill else { return }
                 dismissQuickPill()
                 if !EmobileDeepLinks.openSaved() {
-                    loadError = "未检测到广铁通或快捷指令：请安装「广铁通2.0」并在人资设置中配置跳转方式"
+                    loadError = "未检测到广铁通，请在设置中配置跳转。"
                 }
             } label: {
                 HStack(spacing: 6) {
@@ -164,8 +164,9 @@ struct HCMWebViewPage: View {
                     chooserShownForGuest = true
                     showLoginChooser = true
                 } label: {
-                    Image(systemName: "person.crop.circle.badge.key")
-                        .font(.system(size: 17, weight: .semibold))
+                    Image(systemName: "person.badge.key")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(.primary)
                         .frame(width: 44, height: 44)
                 }
                 .nativeGlassButtonStyle()

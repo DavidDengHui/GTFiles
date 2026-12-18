@@ -66,7 +66,7 @@ struct MapScreen: View {
             Button("去 App Store 安装") { model.openLocalDevVPNStore() }
             Button("稍后", role: .cancel) {}
         } message: {
-            Text("无法唤起 LocalDevVPN。若尚未安装，请在 App Store 免费安装并允许其添加 VPN 配置；若已安装，请确认它能正常打开。在 LiveContainer 中运行本 App 时，启用与断开都会自动跳回。")
+            Text("无法唤起 LocalDevVPN，请确认已安装。")
         }
         .onAppear {
             guard !didAppear else { return }
@@ -316,7 +316,7 @@ struct MapScreen: View {
         HStack(spacing: 9) {
             Image(systemName: "wifi")
                 .foregroundStyle(BlinkTheme.warning)
-            Text("使用Wi-Fi无线网络时会更加稳定")
+            Text("使用 Wi-Fi 更稳定")
                 .font(.footnote.weight(.medium))
             Spacer(minLength: 0)
         }
@@ -329,10 +329,10 @@ struct MapScreen: View {
     private var manualCellularBanner: some View {
         if NetworkStatus.cellularDataOn {
             bannerLine(model.isNavigating
-                       ? "数据已开：下发暂停，线路继续移动，关数据后自动恢复"
-                       : "数据已开：下发暂停，关数据后自动恢复；恢复可退出", color: BlinkTheme.danger)
+                       ? "数据开：暂停下发，关数据后恢复"
+                       : "数据开：暂停下发，关数据后恢复", color: BlinkTheme.danger)
         } else if model.isSimulating {
-            bannerLine("数据已关：可连续改点；可开数据正常上网（下发暂停），点恢复退出", color: BlinkTheme.warning)
+            bannerLine("数据关：可连续改点，点恢复退出", color: BlinkTheme.warning)
         }
     }
 
@@ -364,7 +364,7 @@ struct MapScreen: View {
                 .foregroundStyle(BlinkTheme.danger)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("从屏幕右上角下滑打开控制中心，点按蜂窝数据图标；不操作无法继续")
+            Text("下拉控制中心点按蜂窝数据图标")
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(.primary)
                 .multilineTextAlignment(.center)
@@ -434,11 +434,11 @@ struct MapScreen: View {
     }
 
     private var bannerSubtitle: String {
-        guard model.pairing.hasPairing else { return "点按这里完成配对或导入配对文件" }
+        guard model.pairing.hasPairing else { return "点按配对或导入文件" }
         if NetworkStatus.isCellularOnlyWithData {
-            return "关闭蜂窝数据（保持 LocalDevVPN 连接）后重试，传送成功后可再开回"
+            return "关闭蜂窝数据后重试"
         }
-        return "点按自动唤起 LocalDevVPN 连接并跳回"
+        return "点按连接 LocalDevVPN"
     }
 
     private var mapControls: some View {
@@ -589,7 +589,7 @@ struct MapScreen: View {
 
             if model.isSimulating && !model.monitor.canRunInBackground {
                 Button { openSystemSettings() } label: {
-                    Label("后台保持未开启：把定位权限改为“始终”", systemImage: "exclamationmark.triangle.fill")
+                    Label("后台模拟需「始终」定位权限", systemImage: "exclamationmark.triangle.fill")
                         .font(.caption.weight(.medium))
                         .foregroundStyle(BlinkTheme.warning)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -686,7 +686,7 @@ struct MapScreen: View {
                 let response = try await MKLocalSearch(request: request).start()
                 guard !Task.isCancelled else { return }
                 results = Array(response.mapItems.prefix(8))
-                if results.isEmpty { searchMessage = "没有找到匹配地点，试试城市名或坐标。" }
+                if results.isEmpty { searchMessage = "未找到地点，试试城市或坐标。" }
             } catch is CancellationError {
                 return
             } catch {
@@ -758,7 +758,7 @@ struct MapScreen: View {
         Task { @MainActor in
             let coordinate = await LocationRequester().locate()
             guard let coordinate else {
-                model.errorMessage = "无法读取当前位置。请在系统设置中允许通广铁使用定位。"
+                model.errorMessage = "无法定位，请允许通广铁使用定位。"
                 return
             }
             select(coordinate, name: nil, focus: true)

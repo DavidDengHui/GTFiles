@@ -57,11 +57,11 @@ struct AccessStatusSections: View {
             }
 
             Section("说明") {
-                Label("经由 hotd0g 沙箱通道获取容器访问权限。", systemImage: "checkmark.shield")
+                Label("通过 hotd0g 获取容器访问权限。", systemImage: "checkmark.shield")
                     .font(.footnote)
-                Label("需选择我的 iPhone 中一个文件夹作为载体。", systemImage: "folder.badge.plus")
+                Label("选择「我的 iPhone」中的文件夹作载体。", systemImage: "folder.badge.plus")
                     .font(.footnote)
-                Label("无法连接时，请确认已安装并登录广铁通 2.0。", systemImage: "exclamationmark.triangle")
+                Label("连接失败请确认已登录广铁通 2.0。", systemImage: "exclamationmark.triangle")
                     .font(.footnote)
             }
 
@@ -76,7 +76,7 @@ struct AccessStatusSections: View {
                 Button {
                     showCarrierPicker = true
                 } label: {
-                    Label("选择载体文件夹…（我的 iPhone 任意文件夹，仅取书签不读内容）", systemImage: "folder.badge.plus")
+                    Label("选择载体文件夹…", systemImage: "folder.badge.plus")
                         .font(.footnote)
                 }
                 Button {
@@ -151,7 +151,7 @@ struct AccessStatusSections: View {
                 showCarrierPicker = false
                 hotdogMessage = HotdogSupport.setCarrier(url)
                     ? "载体已保存"
-                    : "载体保存失败（所选文件夹需位于\u{201C}我的 iPhone\u{201D}）"
+                    : "请选择「我的 iPhone」中的文件夹"
                 retry()
             } onCancel: {
                 showCarrierPicker = false

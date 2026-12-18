@@ -24,7 +24,7 @@ final class PairingService: ObservableObject {
     func start() {
         guard !isBusy else { return }
         guard #available(iOS 27.0, *) else {
-            status = "本机配对需要 iOS 27 或更高版本。iOS 26 请从电脑生成 RPPairing 文件后导入。"
+            status = "本机配对需 iOS 27，旧版请导入文件。"
             return
         }
         guard NetworkStatus.hasWiFiAddress else {
@@ -107,9 +107,9 @@ final class PairingService: ObservableObject {
             authTag: authTag, version: version, minimumVersion: minimumVersion) { [weak self] in
                 guard let self else { return }
                 self.cancel()
-                self.status = "本地网络广播失败。请允许本地网络访问后重新配对。"
+                self.status = "广播失败，请允许本地网络权限。"
             }
-        status = "请在 设置 > 隐私与安全性 > 开发者模式 > 与主机配对 中选择通广铁"
+        status = "请在系统配对页选择通广铁"
     }
 
     fileprivate func connected() {
@@ -120,7 +120,7 @@ final class PairingService: ObservableObject {
     fileprivate func showPIN(_ value: String) {
         guard isBusy, !cancelled, value.count == 6, value.allSatisfy(\.isNumber) else { return }
         pin = value
-        status = "请在系统验证码提示中输入此 6 位代码"
+        status = "请输入 6 位配对验证码"
         let content = UNMutableNotificationContent()
         content.title = "通广铁配对验证码"
         content.body = value
@@ -140,7 +140,7 @@ final class PairingService: ObservableObject {
             do {
                 try PairingStore.save(data)
                 hasPairing = true
-                status = "配对已完成并安全保存。请保持回环 VPN 连接，然后检测隧道。"
+                status = "配对已完成，请检测隧道。"
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
             } catch {
                 status = FakeLocationError.pairingSaveFailed.localizedDescription

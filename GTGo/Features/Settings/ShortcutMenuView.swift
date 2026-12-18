@@ -123,6 +123,9 @@ struct ShortcutMenuSettingsView: View {
     @State private var selectedCount: Int = ShortcutMenuStore.enabledActions.count
     @State private var showMaxHint = false
     @State private var dragging: ShortcutAction?
+    @State private var dragSnapshot: [String: CGRect] = [:]
+    @State private var dropTarget: ShortcutAction?
+    @State private var rowFrames: [String: CGRect] = [:]
 
     private let maxCount = 4
 
@@ -139,25 +142,12 @@ struct ShortcutMenuSettingsView: View {
             Section {
                 ForEach(selectedActions) { action in
                     row(action, isSelected: true)
-                        .onDrag {
-                            dragging = action
-                            return NSItemProvider(object: action.rawValue as NSString)
-                        }
-                        .onDrop(of: [.text], delegate: ShortcutDropDelegate(
-                            target: action,
-                            source: $dragging,
-                            moveWithinSelected: { source, target in
-                                moveWithinSelected(source, before: target)
-                            },
-                            dropAcross: { source, target in
-                                dropAcrossRegions(source: source, onto: target)
-                            }
-                        ))
+                        .opacity(dragging == action ? 0.6 : 1)
                 }
             } header: {
-                Text("已添加（拖拽排序，最多 \(maxCount) 个）")
+                Text("已添加（最多 \(maxCount) 个，拖拽排序）")
             } footer: {
-                Text("点按 − 移除；拖动可调整顺序，也可拖到下方「可选操作」移出菜单。")
+                Text("拖动排序；点 − 移除。")
             }
 
             Section {
@@ -176,32 +166,25 @@ struct ShortcutMenuSettingsView: View {
                 }
                 ForEach(availableActions) { action in
                     row(action, isSelected: false)
-                        .onDrag {
-                            dragging = action
-                            return NSItemProvider(object: action.rawValue as NSString)
-                        }
-                        .onDrop(of: [.text], delegate: ShortcutDropDelegate(
-                            target: action,
-                            source: $dragging,
-                            moveWithinSelected: { _, _ in },
-                            dropAcross: { source, target in
-                                dropAcrossRegions(source: source, onto: target)
-                            }
-                        ))
+                        .opacity(dragging == action ? 0.6 : 1)
                 }
             } header: {
                 Text("可选操作")
             } footer: {
-                Text("点按 + 添加到菜单，也可拖到上方「已添加」任一位置。未启用的功能无法加入。")
+                Text("拖动或点 + 添加；禁用功能不可加。")
             }
         }
         .listStyle(.insetGrouped)
+        .coordinateSpace(name: "shortcutReorder")
+        .onPreferenceChange(ShortcutRowFramePreferenceKey.self) { frames in
+            rowFrames = frames
+        }
         .navigationTitle("应用快捷菜单")
         .navigationBarTitleDisplayMode(.inline)
         .alert("最多添加 \(maxCount) 个", isPresented: $showMaxHint) {
             Button("好", role: .cancel) {}
         } message: {
-            Text("主屏幕快捷菜单最多显示 \(maxCount) 项，请先移除其他项。")
+            Text("最多显示 \(maxCount) 项，请先移除。")
         }
     }
 
@@ -242,8 +225,25 @@ struct ShortcutMenuSettingsView: View {
             Image(systemName: "line.3.horizontal")
                 .font(.system(size: 14))
                 .foregroundStyle(.secondary)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+                .accessibilityLabel("拖拽调整\(action.title)顺序")
+                .accessibilityIdentifier("shortcutDrag-\(action.rawValue)")
+                .highPriorityGesture(
+                    DragGesture(minimumDistance: 1, coordinateSpace: .named("shortcutReorder"))
+                        .onChanged { value in handleShortcutDrag(action, isSelected: isSelected, value: value) }
+                        .onEnded { _ in endShortcutDrag(action, isSelected: isSelected) }
+                )
         }
         .contentShape(Rectangle())
+        .background(
+            GeometryReader { geo in
+                Color.clear.preference(
+                    key: ShortcutRowFramePreferenceKey.self,
+                    value: [action.rawValue: geo.frame(in: .named("shortcutReorder"))]
+                )
+            }
+        )
         .opacity(disabled ? 0.55 : 1)
     }
 
@@ -276,18 +276,63 @@ struct ShortcutMenuSettingsView: View {
 
     // MARK: - 拖拽
 
-    /// 已添加区内实时重排。
-    private func moveWithinSelected(_ source: ShortcutAction, before target: ShortcutAction) {
-        guard source != target,
-              let from = rows.firstIndex(of: source),
-              let toRow = rows.firstIndex(of: target),
-              from < selectedCount, toRow < selectedCount else { return }
+    private func handleShortcutDrag(_ action: ShortcutAction, isSelected: Bool, value: DragGesture.Value) {
+        if !isSelected && action.isDisabledByFeatureFlag() { return }
+        if dragging != action {
+            dragging = action
+            dragSnapshot = rowFrames
+            dropTarget = nil
+        }
+        let selectedSet = Set(rows.prefix(selectedCount))
+        guard let targetId = nearestRowId(to: value.location.y, excluding: action.rawValue),
+              let target = ShortcutAction(rawValue: targetId) else { return }
+        let targetSelected = selectedSet.contains(target)
+        if isSelected && targetSelected {
+            dropTarget = nil
+            let others = selectedSet.filter { $0 != action }
+            let above = others.filter { id in
+                guard let frame = dragSnapshot[id.rawValue] else { return false }
+                return frame.midY < value.location.y
+            }.count
+            moveSelected(action, to: above)
+        } else if !isSelected && !targetSelected {
+            dropTarget = nil
+        } else {
+            dropTarget = target
+        }
+    }
+
+    private func endShortcutDrag(_ action: ShortcutAction, isSelected: Bool) {
+        if let target = dropTarget {
+            dropAcrossRegions(source: action, onto: target)
+        } else if dragging != nil {
+            persist()
+        }
+        dragging = nil
+        dropTarget = nil
+        dragSnapshot = [:]
+    }
+
+    private func nearestRowId(to y: CGFloat, excluding sourceId: String) -> String? {
+        var bestId: String?
+        var bestDist = CGFloat.greatestFiniteMagnitude
+        for (id, frame) in dragSnapshot where id != sourceId {
+            if frame.minY <= y && y <= frame.maxY { return id }
+            let dist = abs(frame.midY - y)
+            if dist < bestDist { bestDist = dist; bestId = id }
+        }
+        return bestId
+    }
+
+    /// 已添加区内按目标位置实时重排。
+    private func moveSelected(_ source: ShortcutAction, to index: Int) {
+        guard let from = rows.firstIndex(of: source), from < selectedCount else { return }
+        let dest = max(0, min(index, selectedCount - 1))
+        guard dest != from else { return }
         withAnimation(.snappy(duration: 0.2)) {
             let item = rows.remove(at: from)
-            let dest = from < toRow ? toRow - 1 : toRow
             rows.insert(item, at: dest)
         }
-        persist()
     }
 
     /// 跨区拖放：可选 → 已添加（插入到目标位置），已添加 → 可选（移出菜单）。
@@ -329,26 +374,9 @@ struct ShortcutMenuSettingsView: View {
     }
 }
 
-/// 行级拖放代理：同区实时重排，跨区在松手时移动。
-private struct ShortcutDropDelegate: DropDelegate {
-    let target: ShortcutAction
-    @Binding var source: ShortcutAction?
-    let moveWithinSelected: (ShortcutAction, ShortcutAction) -> Void
-    let dropAcross: (ShortcutAction, ShortcutAction) -> Void
-
-    func dropUpdated(info: DropInfo) -> DropProposal? {
-        DropProposal(operation: .move)
-    }
-
-    func dropEntered(info: DropInfo) {
-        guard let source, source != target else { return }
-        moveWithinSelected(source, target)
-    }
-
-    func performDrop(info: DropInfo) -> Bool {
-        defer { source = nil }
-        guard let source, source != target else { return true }
-        dropAcross(source, target)
-        return true
+private struct ShortcutRowFramePreferenceKey: PreferenceKey {
+    static var defaultValue: [String: CGRect] = [:]
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
     }
 }

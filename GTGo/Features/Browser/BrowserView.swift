@@ -106,7 +106,7 @@ struct BrowserView: View {
                 }
             }
         } message: { entry in
-            Text("为“\(entry.name)”输入新的名称")
+            Text("输入新名称")
         }
         .confirmationDialog(
             "删除“\(deleteTarget?.name ?? "")”？",
