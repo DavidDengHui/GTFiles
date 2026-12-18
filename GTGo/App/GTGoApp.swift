@@ -7,6 +7,7 @@ struct GTGoApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var model = AppModel()
     @StateObject private var router = AppRouter.shared
+    @StateObject private var appearance = AppearanceStore.shared
 
     init() {
         // iOS 26 悬浮 TabBar 会在底部安全区绘制一层背景/材质，覆盖网页内容。
@@ -27,7 +28,9 @@ struct GTGoApp: App {
             RootView()
                 .environmentObject(model)
                 .environmentObject(router)
+                .environmentObject(appearance)
                 .tint(Theme.accent)
+                .preferredColorScheme(appearance.mode.colorScheme)
         }
     }
 }
@@ -35,6 +38,7 @@ struct GTGoApp: App {
 struct RootView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var router: AppRouter
+    @EnvironmentObject private var appearance: AppearanceStore
     @Environment(\.scenePhase) private var scenePhase
 
     @StateObject private var blinkModel = BlinkModel()
@@ -129,6 +133,7 @@ struct RootView: View {
             Text(UpdateNoteView.alertText(updater.updatePrompt?.note ?? ""))
         }
         .onAppear {
+            appearance.apply()
             ShortcutMenuStore.apply()
             promptAccessIfNeeded()
             consumePending()
@@ -136,6 +141,9 @@ struct RootView: View {
             #if DEBUG
             applyDebugRouteIfNeeded()
             #endif
+        }
+        .onChange(of: appearance.mode) { _, _ in
+            appearance.apply()
         }
         .onChange(of: router.pending) { _ in
             consumePending()
@@ -155,6 +163,7 @@ struct RootView: View {
         }
         .onChange(of: scenePhase) { phase in
             if phase == .active {
+                appearance.apply()
                 ShortcutMenuStore.apply()
                 AppUpdateService.shared.handleForegroundAfterInstallIfNeeded()
                 blinkModel.consumeDeferredFieldworkJumpIfNeeded()

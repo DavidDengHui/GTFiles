@@ -280,26 +280,8 @@ private struct HCMWebViewHost: UIViewRepresentable {
             forMainFrameOnly: true
         ))
         controller.addUserScript(WKUserScript(
-            source: """
-            (function () {
-              try {
-                var meta = document.createElement('meta');
-                meta.name = 'color-scheme';
-                meta.content = 'light dark';
-                (document.head || document.documentElement).appendChild(meta);
-                var style = document.createElement('style');
-                style.textContent =
-                  'html.gtgo-dark { filter: invert(1) hue-rotate(180deg); background: #f7f7f7; }' +
-                  'html.gtgo-dark img, html.gtgo-dark video, html.gtgo-dark canvas, html.gtgo-dark iframe {' +
-                  ' filter: invert(1) hue-rotate(180deg); }';
-                document.documentElement.appendChild(style);
-                window.__gtgoSetDark = function (on) {
-                  document.documentElement.classList.toggle('gtgo-dark', !!on);
-                };
-              } catch (e) {}
-            })();
-            """,
-            injectionTime: .atDocumentEnd,
+            source: WeChatJSBridge.darkModeJS,
+            injectionTime: .atDocumentStart,
             forMainFrameOnly: true
         ))
         controller.add(context.coordinator, name: WeChatJSBridge.handlerName)
@@ -320,6 +302,7 @@ private struct HCMWebViewHost: UIViewRepresentable {
         webView.isOpaque = false
         webView.backgroundColor = .clear
         webView.scrollView.backgroundColor = .clear
+        webView.overrideUserInterfaceStyle = context.environment.colorScheme == .dark ? .dark : .light
         context.coordinator.attach(webView, uaMode: uaMode)
         let probeDelays: [Double] = [3, 8, 15, 25]
         for delay in probeDelays {
@@ -359,7 +342,9 @@ private struct HCMWebViewHost: UIViewRepresentable {
 
     func updateUIView(_ uiView: WKWebView, context: Context) {
         context.coordinator.host = self
-        context.coordinator.applyColorScheme(dark: context.environment.colorScheme == .dark)
+        let dark = context.environment.colorScheme == .dark
+        uiView.overrideUserInterfaceStyle = dark ? .dark : .light
+        context.coordinator.applyColorScheme(dark: dark)
         if context.coordinator.lastUA != uaMode {
             context.coordinator.lastUA = uaMode
             uiView.customUserAgent = userAgent
@@ -437,7 +422,7 @@ private struct HCMWebViewHost: UIViewRepresentable {
         func applyColorScheme(dark: Bool, force: Bool = false) {
             guard force || lastDark != dark else { return }
             lastDark = dark
-            webView?.evaluateJavaScript("window.__gtgoSetDark && window.__gtgoSetDark(\(dark))")
+            webView?.evaluateJavaScript("window.__gtgoSetDark && window.__gtgoSetDark(\(dark ? "true" : "false"))")
         }
 
         func attach(_ webView: WKWebView, uaMode: String) {

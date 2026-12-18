@@ -183,20 +183,17 @@ struct ShortcutMenuSettingsView: View {
         let currentIndex = rows.firstIndex(of: action) ?? 0
         let canPin = isSelected ? currentIndex > 0 : currentIndex > selectedCount
         return HStack(spacing: 12) {
-            Button {
-                if isSelected {
-                    remove(action)
-                } else {
-                    add(action, disabled: disabled)
-                }
-            } label: {
-                Image(systemName: isSelected ? "minus.circle.fill" : "plus.circle.fill")
-                    .font(.system(size: 22))
-                    .foregroundStyle(isSelected ? Color.red : (disabled ? Color.secondary : Theme.accent))
+            Button { pinToTop(action, isSelected: isSelected) } label: {
+                Image(systemName: "arrow.up.to.line")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(canPin ? Theme.accent : Color.secondary.opacity(0.35))
+                    .frame(width: 44, height: 28)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
-            .disabled(disabled)
-            .accessibilityLabel(isSelected ? "移除\(action.title)" : "添加\(action.title)")
+            .disabled(!canPin)
+            .accessibilityLabel("置顶\(action.title)")
+            .accessibilityIdentifier("shortcutPin-\(action.rawValue)")
 
             Image(systemName: action.symbol)
                 .frame(width: 24)
@@ -214,17 +211,22 @@ struct ShortcutMenuSettingsView: View {
 
             Spacer()
 
-            Button { pinToTop(action, isSelected: isSelected) } label: {
-                Image(systemName: "arrow.up.to.line")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(canPin ? Theme.accent : Color.secondary.opacity(0.35))
+            Button {
+                if isSelected {
+                    remove(action)
+                } else {
+                    add(action, disabled: disabled)
+                }
+            } label: {
+                Image(systemName: isSelected ? "minus.circle.fill" : "plus.circle.fill")
+                    .font(.system(size: 22))
+                    .foregroundStyle(isSelected ? Color.red : (disabled ? Color.secondary : Theme.accent))
                     .frame(width: 44, height: 28)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
-            .disabled(!canPin)
-            .accessibilityLabel("置顶\(action.title)")
-            .accessibilityIdentifier("shortcutPin-\(action.rawValue)")
+            .disabled(disabled)
+            .accessibilityLabel(isSelected ? "移除\(action.title)" : "添加\(action.title)")
         }
         .contentShape(Rectangle())
         .opacity(disabled ? 0.55 : 1)

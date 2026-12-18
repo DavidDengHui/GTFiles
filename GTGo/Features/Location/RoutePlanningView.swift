@@ -216,7 +216,8 @@ struct RoutePlanningView: View {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.secondary)
-                TextField("搜索地点，填入当前选中的栏位", text: $query)
+                TextField("", text: $query,
+                          prompt: Text("搜索地点，填入当前选中的栏位").foregroundStyle(.secondary))
                     .focused($searchFocused)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -316,7 +317,7 @@ struct RoutePlanningView: View {
                     .contentShape(Capsule())
             }
             .nativeGlassButtonStyle(prominent: true)
-            .tint(BlinkTheme.accent)
+            .tint(BlinkTheme.accentFill)
         }
         .padding(16)
         .blinkGlassPanel(cornerRadius: 24)

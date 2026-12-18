@@ -5,6 +5,7 @@ import UIKit
 
 struct MapScreen: View {
     @EnvironmentObject private var model: BlinkModel
+    @Environment(\.colorScheme) private var colorScheme
     @State private var camera: MapCameraPosition = .region(Self.region(around: .beijing))
     @State private var didAppear = false
     @State private var query = ""
@@ -213,7 +214,8 @@ struct MapScreen: View {
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
                 TextField("搜索地点或输入坐标", text: $query,
-                          prompt: Text("搜索地点或输入坐标").foregroundStyle(.secondary))
+                          prompt: Text("搜索地点或输入坐标")
+                            .foregroundStyle(colorScheme == .dark ? Color.white.opacity(0.75) : Color.secondary))
                     .focused($searchFocused)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -230,7 +232,7 @@ struct MapScreen: View {
             }
             .padding(.horizontal, 14)
             .frame(height: 50)
-            .blinkGlassCapsule(tint: .white.opacity(0.10), interactive: true)
+            .blinkGlassCapsule(tint: colorScheme == .dark ? Color.black.opacity(0.16) : Color.white.opacity(0.10), interactive: true)
 
             if searchActive {
                 MapCircleButton(icon: "xmark", label: "取消搜索") {
@@ -559,7 +561,7 @@ struct MapScreen: View {
                         .contentShape(Rectangle())
                     }
                     .nativeGlassButtonStyle(prominent: true)
-                    .tint(BlinkTheme.danger)
+                    .tint(BlinkTheme.dangerFill)
                     .accessibilityLabel("停止路线模拟")
                 } else {
                     Button {
@@ -578,7 +580,7 @@ struct MapScreen: View {
                         .contentShape(Rectangle())
                     }
                     .nativeGlassButtonStyle(prominent: true)
-                    .tint(BlinkTheme.accent)
+                    .tint(BlinkTheme.accentFill)
                     .disabled(model.isBusy || model.pairing.isBusy)
                 }
 

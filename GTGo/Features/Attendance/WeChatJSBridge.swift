@@ -625,6 +625,61 @@ enum WeChatJSBridge {
     })();
     """
 
+    /// 深色模式：随软件色彩模式对 HCM 页面整体做明暗反转，并保持图片/视频/画布原色。
+    static let darkModeJS = """
+    (function () {
+      try {
+        if (window.__gtgoDarkPatched) { return; }
+        window.__gtgoDarkPatched = true;
+        var ensure = function () {
+          var root = document.documentElement;
+          if (!root) { return null; }
+          var style = document.getElementById('gtgo-dark-style');
+          if (!style) {
+            style = document.createElement('style');
+            style.id = 'gtgo-dark-style';
+            style.textContent =
+              'html.gtgo-dark { filter: invert(1) hue-rotate(180deg); background: #f7f7f7; }' +
+              'html.gtgo-dark img, html.gtgo-dark video, html.gtgo-dark canvas, html.gtgo-dark iframe, html.gtgo-dark picture {' +
+              ' filter: invert(1) hue-rotate(180deg); }' +
+              'html.gtgo-dark input, html.gtgo-dark textarea, html.gtgo-dark select {' +
+              ' color-scheme: light; }' +
+              'html.gtgo-dark input::placeholder, html.gtgo-dark textarea::placeholder {' +
+              ' color: #666 !important; opacity: 1 !important; }';
+            (document.head || root).appendChild(style);
+          }
+          var meta = document.querySelector('meta[name="color-scheme"]');
+          if (!meta) {
+            meta = document.createElement('meta');
+            meta.name = 'color-scheme';
+            meta.content = 'light';
+            (document.head || root).appendChild(meta);
+          } else {
+            meta.content = 'light';
+          }
+          root.style.colorScheme = 'light';
+          return root;
+        };
+        var apply = function (on) {
+          var root = ensure();
+          if (!root) { return; }
+          root.classList.toggle('gtgo-dark', !!on);
+        };
+        window.__gtgoSetDark = apply;
+        var mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+        if (mq) {
+          apply(mq.matches);
+          var listener = function (event) { apply(event.matches); };
+          if (mq.addEventListener) {
+            mq.addEventListener('change', listener);
+          } else if (mq.addListener) {
+            mq.addListener(listener);
+          }
+        }
+      } catch (e) {}
+    })();
+    """
+
     /// 水印清除：隐藏页面上的平铺水印层（常见的 data:image 平铺背景、
     /// canvas 覆盖层、watermark/shuiyin 命名元素），并持续巡检防止页面重建。
     /// 判据收紧为「fixed/absolute + pointer-events:none + 大面积」，避免误伤。

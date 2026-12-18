@@ -81,16 +81,16 @@ enum FileKind {
     static func tint(for entry: FileEntry) -> Color {
         if entry.isDirectory { return Theme.accent }
         guard let type = UTType(filenameExtension: entry.pathExtension) else { return .gray }
-        if type.conforms(to: .image) { return Color(hex: 0x9B51E0) }
-        if type.conforms(to: .movie) || type.conforms(to: .video) { return Color(hex: 0xD6336C) }
+        if type.conforms(to: .image) { return Theme.adaptive(light: 0x9B51E0, dark: 0xC48CFF) }
+        if type.conforms(to: .movie) || type.conforms(to: .video) { return Theme.adaptive(light: 0xD6336C, dark: 0xFF7AA8) }
         if type.conforms(to: .audio) { return Theme.indigo }
-        if type.conforms(to: .pdf) { return Color(hex: 0xD63A3A) }
+        if type.conforms(to: .pdf) { return Theme.adaptive(light: 0xD63A3A, dark: 0xFF7A7A) }
         if type.conforms(to: .spreadsheet) { return Theme.green }
-        if type.conforms(to: .presentation) { return Color(hex: 0xE07A1F) }
+        if type.conforms(to: .presentation) { return Theme.adaptive(light: 0xE07A1F, dark: 0xFFB066) }
         if type.conforms(to: .archive) { return Theme.brown }
-        if type.conforms(to: .plainText) || type.conforms(to: .text) { return Color(hex: 0x5B6B7F) }
+        if type.conforms(to: .plainText) || type.conforms(to: .text) { return Theme.adaptive(light: 0x5B6B7F, dark: 0xAAB7C7) }
         if type.conforms(to: .sourceCode) { return Theme.teal }
-        return Color(hex: 0x6B7684)
+        return Theme.adaptive(light: 0x6B7684, dark: 0xA3ADBA)
     }
 
     static func description(for entry: FileEntry) -> String {
@@ -236,13 +236,13 @@ extension View {
     func nativeGlassButtonStyle(prominent: Bool = false) -> some View {
         if #available(iOS 26.0, *) {
             if prominent {
-                buttonStyle(.glassProminent)
+                buttonStyle(.glassProminent).tint(Theme.accentFill)
             } else {
                 buttonStyle(.glass)
             }
         } else {
             if prominent {
-                buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+                buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(Theme.accentFill)
             } else {
                 buttonStyle(.bordered).buttonBorderShape(.capsule)
             }

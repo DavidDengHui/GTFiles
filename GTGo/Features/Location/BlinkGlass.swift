@@ -1,11 +1,13 @@
 import SwiftUI
 
 enum BlinkTheme {
-    static let accent = Color(red: 0.12, green: 0.52, blue: 0.98)
-    static let accentDeep = Color(red: 0.08, green: 0.30, blue: 0.86)
-    static let success = Color(red: 0.16, green: 0.76, blue: 0.44)
-    static let warning = Color(red: 0.98, green: 0.64, blue: 0.16)
-    static let danger = Color(red: 0.94, green: 0.28, blue: 0.30)
+    static let accent = Theme.adaptive(light: 0x1F85FA, dark: 0x58A6FF)
+    static let accentFill = Theme.adaptive(light: 0x1F85FA, dark: 0x2E7CE8)
+    static let accentDeep = Theme.adaptive(light: 0x144DDB, dark: 0x7FB2FF)
+    static let success = Theme.adaptive(light: 0x29C270, dark: 0x45D98C)
+    static let warning = Theme.adaptive(light: 0xFAA329, dark: 0xFFB84D)
+    static let danger = Theme.adaptive(light: 0xF0474D, dark: 0xFF6B6B)
+    static let dangerFill = Theme.adaptive(light: 0xF0474D, dark: 0xD94A4F)
 }
 
 /// Native Liquid Glass surface on iOS 26+ (system `glassEffect`); system

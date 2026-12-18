@@ -291,7 +291,7 @@ struct BlinkSettingsView: View {
                 .font(.caption2.weight(.bold))
                 .foregroundStyle(.white)
                 .frame(width: 18, height: 18)
-                .background(BlinkTheme.accent, in: Circle())
+                .background(BlinkTheme.accentFill, in: Circle())
             Text(text)
                 .font(.subheadline)
                 .fixedSize(horizontal: false, vertical: true)

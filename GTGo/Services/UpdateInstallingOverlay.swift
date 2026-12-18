@@ -51,6 +51,8 @@ final class UpdateInstallingOverlay {
         let overlay = UIWindow(windowScene: scene)
         overlay.windowLevel = .alert + 1
         overlay.backgroundColor = .clear
+        overlay.overrideUserInterfaceStyle = AppearanceStore.shared.mode.interfaceStyle
+        overlay.tintColor = Theme.accentUIColor
         overlay.rootViewController = host
         overlay.isHidden = false
         window = overlay

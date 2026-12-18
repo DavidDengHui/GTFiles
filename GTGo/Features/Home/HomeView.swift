@@ -272,7 +272,7 @@ struct HomeView: View {
     @ViewBuilder
     private func favoriteChipView(_ item: FavoriteItem, index: Int) -> some View {
         let entry = model.favoriteEntry(item)
-        let core = TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !favoritesEditing)) { context in
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !favoritesEditing)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
             let angle = favoritesEditing ? sin(t * 14 + Double(index) * 0.8) * 0.9 : 0
             FavoriteChip(item: item, isEditing: favoritesEditing)
@@ -299,21 +299,21 @@ struct HomeView: View {
                 )
             }
         }
-        if favoritesEditing {
-            core.highPriorityGesture(
-                DragGesture(minimumDistance: 2, coordinateSpace: .named("favoritesCard"))
-                    .onChanged { value in handleFavoriteDrag(item, value: value) }
-                    .onEnded { _ in endFavoriteDrag() }
-            )
-        } else {
-            core
-        }
     }
 
     private var favoritePressGesture: some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .named("favoritesCard"))
             .onChanged { value in
-                guard !favoritesEditing else { return }
+                if favoritesEditing {
+                    if draggingFavorite == nil {
+                        guard let item = favoriteItem(at: value.startLocation) else { return }
+                        draggingFavorite = item.id
+                        favoriteDragSnapshot = favoriteFrames
+                    }
+                    favoriteDragPoint = value.location
+                    updateFavoriteDragOrder(at: value.location)
+                    return
+                }
                 if favoritePressPoint == nil {
                     favoritePressPoint = value.startLocation
                     favoritePressFired = false
@@ -325,7 +325,17 @@ struct HomeView: View {
                     cancelFavoriteLongPress()
                 }
             }
-            .onEnded { _ in
+            .onEnded { value in
+                if favoritesEditing {
+                    guard draggingFavorite != nil else { return }
+                    updateFavoriteDragOrder(at: value.location)
+                    withAnimation(.snappy(duration: 0.18)) {
+                        draggingFavorite = nil
+                        favoriteDragPoint = nil
+                        favoriteDragSnapshot = [:]
+                    }
+                    return
+                }
                 cancelFavoriteLongPress()
                 favoritePressFired = false
             }
@@ -376,31 +386,17 @@ struct HomeView: View {
         }
     }
 
-    private func handleFavoriteDrag(_ item: FavoriteItem, value: DragGesture.Value) {
-        if draggingFavorite != item.id {
-            draggingFavorite = item.id
-            favoriteDragSnapshot = favoriteFrames
+    private func updateFavoriteDragOrder(at point: CGPoint) {
+        guard let id = draggingFavorite,
+              let current = model.favorites.items.firstIndex(where: { $0.id == id }) else { return }
+        let items = model.favorites.items
+        guard let hit = items.first(where: { other in
+            guard other.id != id, let frame = favoriteFrames[other.id] else { return false }
+            return frame.insetBy(dx: -4, dy: -4).contains(point)
+        }), let dest = items.firstIndex(where: { $0.id == hit.id }), dest != current else { return }
+        withAnimation(.spring(response: 0.36, dampingFraction: 0.62)) {
+            model.favorites.move(relativePath: items[current].relativePath, to: dest)
         }
-        favoriteDragPoint = value.location
-    }
-
-    private func endFavoriteDrag() {
-        if let id = draggingFavorite,
-           let point = favoriteDragPoint,
-           let hitId = model.favorites.items.first(where: { other in
-               guard other.id != id, let frame = favoriteDragSnapshot[other.id] else { return false }
-               return frame.insetBy(dx: -4, dy: -4).contains(point)
-           })?.id,
-           let current = model.favorites.items.firstIndex(where: { $0.id == id }),
-           let dest = model.favorites.items.firstIndex(where: { $0.id == hitId }),
-           current != dest {
-            withAnimation(.snappy(duration: 0.18)) {
-                model.favorites.move(relativePath: model.favorites.items[current].relativePath, to: dest)
-            }
-        }
-        draggingFavorite = nil
-        favoriteDragPoint = nil
-        favoriteDragSnapshot = [:]
     }
 
     private var statusColor: Color {

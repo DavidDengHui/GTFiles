@@ -4,6 +4,7 @@ import UIKit
 struct SettingsDashboardView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var router: AppRouter
+    @EnvironmentObject private var appearance: AppearanceStore
     @ObservedObject var blinkModel: BlinkModel
 
     @State private var orderedTabs: [AppTab] = TabFeatureFlags.orderedTabs
@@ -29,6 +30,7 @@ struct SettingsDashboardView: View {
                 restartSection
             }
             featureSection
+            appearanceSection
 
             Section("关于") {
                 LabeledContent("应用", value: "GT Go")
@@ -229,6 +231,24 @@ struct SettingsDashboardView: View {
             Text("功能")
         } footer: {
             Text("点箭头置顶，点击已启用行进入设置，修改后需重启。")
+        }
+    }
+
+    private var appearanceSection: some View {
+        Section {
+            Picker(selection: $appearance.mode) {
+                ForEach(AppAppearanceMode.allCases) { mode in
+                    Text(mode.title).tag(mode)
+                }
+            } label: {
+                Label("色彩模式", systemImage: "circle.lefthalf.filled")
+            }
+            .pickerStyle(.menu)
+            .accessibilityIdentifier("appearancePicker")
+        } header: {
+            Text("外观")
+        } footer: {
+            Text("修改后立即生效。")
         }
     }
 
