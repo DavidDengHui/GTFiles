@@ -51,7 +51,7 @@ GT Go 使用 **hotd0g** 沙箱逃逸技术（无需越狱）直接读取广铁�
 ./scripts/build_unsigned_ipa.sh
 ```
 
-产物位于 `build/GTGo-<标记>-<版本号>-<构建号>.ipa`（标记为 beta / release），版本号读取自工程构建设置。构建使用 `Release` / `iphoneos` 并显式关闭代码签名，打包后校验 zip 完整性并输出 SHA-256。
+产物位于 `build/GTGo-<标记>-<版本号>-<构建号>.ipa`（标记为 beta / release），版本号读取自工程构建设置。构建使用 `Release` / `iphoneos` 并显式关闭代码签名与代码覆盖率（`ENABLE_CODE_COVERAGE=NO`），打包前移除 DEBUG 演示容器及其平铺副本、执行 `strip -S -x` 裁剪本地与调试符号，再用 `zip -9` 压缩，打包后校验 zip 完整性并输出 SHA-256。
 
 ## 技术参考
 
@@ -60,4 +60,4 @@ GT Go 使用 **hotd0g** 沙箱逃逸技术（无需越狱）直接读取广铁�
 
 ## 版本
 
-当前：4.8.1-beta.133（Build 133）。版本规则：大范围重构或重磅新功能升第一位，新增小功能升第二位，纯界面完善与修复升第三位；构建号每次累加；未指定正式版时保留 beta 标记。详见 [DESIGN.md](DESIGN.md)。
+当前：4.8.2-beta.134（Build 134）。版本规则：大范围重构或重磅新功能升第一位，新增小功能升第二位，纯界面完善与修复升第三位；构建号每次累加；未指定正式版时保留 beta 标记。详见 [DESIGN.md](DESIGN.md)。

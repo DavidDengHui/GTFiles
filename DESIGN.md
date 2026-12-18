@@ -113,6 +113,7 @@
 - 构建号（`CURRENT_PROJECT_VERSION` / `CFBundleVersion`）只增不减，不随版本重置。
 - 发版时四处同步写入一致的值与构建号：`GTGo.xcodeproj` 的 `MARKETING_VERSION`、`CURRENT_PROJECT_VERSION`，`appcast.json` 的 `version`/`build`/`url`/`note`，README 的版本段落，以及 `ATTENDANCE_ANALYSIS.md` 的版本表。
 - IPA 命名统一为 `GTGo-标记-版本号-构建号.ipa`：标记取 `beta`（未指定正式版）或 `release`，版本号为不含标记的主.次.修订（如 `1.3.3`），构建号为 `CURRENT_PROJECT_VERSION`。例：`GTGo-beta-1.3.3-19.ipa`。
+- Release 发布包关闭代码覆盖率（`ENABLE_CODE_COVERAGE=NO`）、开启部署后处理并显式 `strip -S -x`，同时剔除仅 DEBUG 使用的 `DemoContainer` 及相关平铺副本；打包使用 `zip -9`。`Vendor/idevice` 静态库按上游默认 `opt-level="z"` / LTO / `panic="abort"` 构建，无额外体积优化空间。
 
 ## 9. 提交前检查清单
 

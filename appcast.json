@@ -1,7 +1,7 @@
 {
-  "version": "4.8.1-beta.133",
-  "build": 133,
-  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.8.1-beta.133/com.ddh.GTGo.ipa",
-  "sidestoreUrl": "https://github.com/DavidDengHui/GTGo/releases/download/v4.8.1-beta.133/com.ddh.GTGo.ipa",
-  "note": "清理未使用的旧路由入口与废弃函数，移除未启用的详细诊断日志代码，项目结构与构建更精简"
+  "version": "4.8.2-beta.134",
+  "build": 134,
+  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.8.2-beta.134/com.ddh.GTGo.ipa",
+  "sidestoreUrl": "https://github.com/DavidDengHui/GTGo/releases/download/v4.8.2-beta.134/com.ddh.GTGo.ipa",
+  "note": "打包体积优化：Release 关闭代码覆盖率并裁剪符号，移除调试演示资源与重复平铺副本，压缩打包，安装包体积明显减小"
 }

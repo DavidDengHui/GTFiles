@@ -32,7 +32,8 @@ DERIVED="build/DerivedData"
 rm -rf "$DERIVED"
 xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration "$CONFIG" \
   -destination 'generic/platform=iOS' -derivedDataPath "$DERIVED" \
-  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build >/dev/null
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+  ENABLE_CODE_COVERAGE=NO DEPLOYMENT_POSTPROCESSING=YES build >/dev/null
 
 APP="$DERIVED/Build/Products/${CONFIG}-iphoneos/GTGo.app"
 if [ ! -d "$APP" ]; then
@@ -43,18 +44,29 @@ fi
 STAGE="$(mktemp -d)"
 mkdir -p "$STAGE/Payload"
 cp -R "$APP" "$STAGE/Payload/"
+STAGE_APP="$STAGE/Payload/GTGo.app"
 # 新版 macOS 会给 DerivedData 里的可执行文件附着 com.apple.provenance 等
 # 来源追踪属性，codesign 直接拒绝；在暂存副本上清属性并签名可正常通过。
-xattr -cr "$STAGE/Payload/GTGo.app"
+xattr -cr "$STAGE_APP"
+# DEBUG 演示容器及其被同步组平铺到 App 根目录的副本不进入 Release 包。
+rm -rf "$STAGE_APP/DemoContainer"
+if [ -d "$ROOT/GTGo/DemoContainer" ]; then
+  while IFS= read -r -d '' demoFile; do
+    base="$(basename "$demoFile")"
+    rm -f "$STAGE_APP/$base"
+  done < <(find "$ROOT/GTGo/DemoContainer" -type f -print0)
+fi
+# Release 关闭代码覆盖率并裁掉本地/调试符号，避免未使用符号撑大 __LINKEDIT。
+xcrun strip -S -x "$STAGE_APP/GTGo" 2>/dev/null
 # Embed entitlements (App Groups) via ad-hoc signature so sideload signers
 # preserve/register them; without this the sandbox escape has no group.
-codesign -f -s - --entitlements "$ROOT/Config/GTGo.entitlements" "$STAGE/Payload/GTGo.app/GTGo"
+codesign -f -s - --entitlements "$ROOT/Config/GTGo.entitlements" "$STAGE_APP/GTGo"
 
 mkdir -p build
 rm -f "$OUT"
 (
   cd "$STAGE"
-  COPYFILE_DISABLE=1 /usr/bin/zip -qry -X "$ROOT/$OUT" Payload
+  COPYFILE_DISABLE=1 /usr/bin/zip -q -9 -r -y -X "$ROOT/$OUT" Payload
 )
 rm -rf "$STAGE"
 
