@@ -122,11 +122,6 @@ struct ShortcutMenuSettingsView: View {
     @State private var rows: [ShortcutAction] = Self.makeRows()
     @State private var selectedCount: Int = ShortcutMenuStore.enabledActions.count
     @State private var showMaxHint = false
-    @State private var dragging: ShortcutAction?
-    @State private var dragSnapshot: [String: CGRect] = [:]
-    @State private var dropTarget: ShortcutAction?
-    @State private var rowFrames: [String: CGRect] = [:]
-    @State private var dragPoint: CGPoint?
 
     private let maxCount = 4
 
@@ -143,12 +138,11 @@ struct ShortcutMenuSettingsView: View {
             Section {
                 ForEach(selectedActions) { action in
                     row(action, isSelected: true)
-                        .opacity(dragging == action ? 0.6 : 1)
                 }
             } header: {
-                Text("已添加（最多 \(maxCount) 个，拖拽排序）")
+                Text("已添加（最多 \(maxCount) 个）")
             } footer: {
-                Text("拖动排序；点 − 移除。")
+                Text("点箭头置顶，点 − 移除。")
             }
 
             Section {
@@ -167,30 +161,14 @@ struct ShortcutMenuSettingsView: View {
                 }
                 ForEach(availableActions) { action in
                     row(action, isSelected: false)
-                        .opacity(dragging == action ? 0.6 : 1)
                 }
             } header: {
                 Text("可选操作")
             } footer: {
-                Text("拖动或点 + 添加；禁用功能不可加。")
+                Text("点 + 添加，点箭头置顶。")
             }
         }
         .listStyle(.insetGrouped)
-        .coordinateSpace(name: "shortcutReorder")
-        .onPreferenceChange(ShortcutRowFramePreferenceKey.self) { frames in
-            rowFrames = frames
-        }
-        .overlay {
-            GeometryReader { geo in
-                if let action = dragging, let point = dragPoint {
-                    shortcutDragPreview(action)
-                        .frame(width: max(0, geo.size.width - 32))
-                        .position(x: geo.size.width / 2,
-                                  y: min(max(point.y, 34), max(34, geo.size.height - 34)))
-                }
-            }
-            .allowsHitTesting(false)
-        }
         .navigationTitle("应用快捷菜单")
         .navigationBarTitleDisplayMode(.inline)
         .alert("最多添加 \(maxCount) 个", isPresented: $showMaxHint) {
@@ -202,6 +180,8 @@ struct ShortcutMenuSettingsView: View {
 
     private func row(_ action: ShortcutAction, isSelected: Bool) -> some View {
         let disabled = !isSelected && action.isDisabledByFeatureFlag()
+        let currentIndex = rows.firstIndex(of: action) ?? 0
+        let canPin = isSelected ? currentIndex > 0 : currentIndex > selectedCount
         return HStack(spacing: 12) {
             Button {
                 if isSelected {
@@ -234,28 +214,19 @@ struct ShortcutMenuSettingsView: View {
 
             Spacer()
 
-            Image(systemName: "line.3.horizontal")
-                .font(.system(size: 13))
-                .foregroundStyle(.secondary)
-                .frame(width: 44, height: 28)
-                .contentShape(Rectangle())
-                .accessibilityLabel("拖拽调整\(action.title)顺序")
-                .accessibilityIdentifier("shortcutDrag-\(action.rawValue)")
-                .highPriorityGesture(
-                    DragGesture(minimumDistance: 1, coordinateSpace: .named("shortcutReorder"))
-                        .onChanged { value in handleShortcutDrag(action, isSelected: isSelected, value: value) }
-                        .onEnded { _ in endShortcutDrag(action, isSelected: isSelected) }
-                )
+            Button { pinToTop(action, isSelected: isSelected) } label: {
+                Image(systemName: "arrow.up.to.line")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(canPin ? Theme.accent : Color.secondary.opacity(0.35))
+                    .frame(width: 44, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .disabled(!canPin)
+            .accessibilityLabel("置顶\(action.title)")
+            .accessibilityIdentifier("shortcutPin-\(action.rawValue)")
         }
         .contentShape(Rectangle())
-        .background(
-            GeometryReader { geo in
-                Color.clear.preference(
-                    key: ShortcutRowFramePreferenceKey.self,
-                    value: [action.rawValue: geo.frame(in: .named("shortcutReorder"))]
-                )
-            }
-        )
         .opacity(disabled ? 0.55 : 1)
     }
 
@@ -286,129 +257,27 @@ struct ShortcutMenuSettingsView: View {
         persist()
     }
 
-    // MARK: - 拖拽
+    // MARK: - 置顶
 
-    private func handleShortcutDrag(_ action: ShortcutAction, isSelected: Bool, value: DragGesture.Value) {
-        if !isSelected && action.isDisabledByFeatureFlag() { return }
-        if dragging != action {
-            dragging = action
-            dragSnapshot = rowFrames
-            dropTarget = nil
-        }
-        dragPoint = value.location
-        let selectedSet = Set(rows.prefix(selectedCount))
-        guard let targetId = nearestRowId(to: value.location.y, excluding: action.rawValue),
-              let target = ShortcutAction(rawValue: targetId) else { return }
-        let targetSelected = selectedSet.contains(target)
-        if isSelected && targetSelected {
-            dropTarget = nil
-            let others = selectedSet.filter { $0 != action }
-            let above = others.filter { id in
-                guard let frame = dragSnapshot[id.rawValue] else { return false }
-                return frame.midY < value.location.y
-            }.count
-            moveSelected(action, to: above)
-        } else if !isSelected && !targetSelected {
-            dropTarget = nil
-        } else {
-            dropTarget = target
-        }
-    }
-
-    private func endShortcutDrag(_ action: ShortcutAction, isSelected: Bool) {
-        if let target = dropTarget {
-            dropAcrossRegions(source: action, onto: target)
-        } else if dragging != nil {
-            persist()
-        }
-        dragging = nil
-        dragPoint = nil
-        dropTarget = nil
-        dragSnapshot = [:]
-    }
-
-    private func nearestRowId(to y: CGFloat, excluding sourceId: String) -> String? {
-        var bestId: String?
-        var bestDist = CGFloat.greatestFiniteMagnitude
-        for (id, frame) in dragSnapshot where id != sourceId {
-            if frame.minY <= y && y <= frame.maxY { return id }
-            let dist = abs(frame.midY - y)
-            if dist < bestDist { bestDist = dist; bestId = id }
-        }
-        return bestId
-    }
-
-    /// 已添加区内按目标位置实时重排。
-    private func moveSelected(_ source: ShortcutAction, to index: Int) {
-        guard let from = rows.firstIndex(of: source), from < selectedCount else { return }
-        let dest = max(0, min(index, selectedCount - 1))
-        guard dest != from else { return }
-        withAnimation(.snappy(duration: 0.2)) {
-            let item = rows.remove(at: from)
-            rows.insert(item, at: dest)
-        }
-    }
-
-    /// 跨区拖放：可选 → 已添加（插入到目标位置），已添加 → 可选（移出菜单）。
-    private func dropAcrossRegions(source: ShortcutAction, onto target: ShortcutAction) {
-        guard source != target,
-              let from = rows.firstIndex(of: source),
-              let targetIdx = rows.firstIndex(of: target) else { return }
-        let sourceSelected = from < selectedCount
-        let targetSelected = targetIdx < selectedCount
-        guard sourceSelected != targetSelected else { return }
-
-        if !sourceSelected {
-            // 可选 → 已添加
-            if selectedCount >= maxCount {
-                showMaxHint = true
-                return
-            }
-            withAnimation(.snappy(duration: 0.25)) {
-                rows.remove(at: from)
-                let insertAt = min(targetIdx, selectedCount)
-                rows.insert(source, at: insertAt)
-                selectedCount += 1
+    private func pinToTop(_ action: ShortcutAction, isSelected: Bool) {
+        guard let index = rows.firstIndex(of: action) else { return }
+        if isSelected {
+            guard index > 0, index < selectedCount else { return }
+            withAnimation(.snappy(duration: 0.2)) {
+                rows.remove(at: index)
+                rows.insert(action, at: 0)
             }
         } else {
-            // 已添加 → 可选
-            withAnimation(.snappy(duration: 0.25)) {
-                rows.remove(at: from)
-                let adjustedTarget = from < targetIdx ? targetIdx - 1 : targetIdx
-                let insertAt = max(adjustedTarget, selectedCount - 1)
-                rows.insert(source, at: min(insertAt, rows.count))
-                selectedCount -= 1
+            guard index > selectedCount else { return }
+            withAnimation(.snappy(duration: 0.2)) {
+                rows.remove(at: index)
+                rows.insert(action, at: selectedCount)
             }
         }
         persist()
     }
 
-    private func shortcutDragPreview(_ action: ShortcutAction) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: action.symbol)
-                .frame(width: 24)
-                .foregroundStyle(Theme.accent)
-            Text(action.title)
-                .foregroundStyle(.primary)
-            Spacer(minLength: 0)
-            Image(systemName: "line.3.horizontal")
-                .font(.system(size: 13))
-                .foregroundStyle(.secondary)
-        }
-        .padding(.horizontal, 16)
-        .frame(height: 54)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .opacity(0.96)
-    }
-
     private func persist() {
         ShortcutMenuStore.enabledActions = selectedActions
-    }
-}
-
-private struct ShortcutRowFramePreferenceKey: PreferenceKey {
-    static var defaultValue: [String: CGRect] = [:]
-    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
-        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
     }
 }

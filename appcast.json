@@ -1,7 +1,7 @@
 {
-  "version": "4.7.8-beta.126",
-  "build": 126,
-  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.8-beta.126/com.ddh.GTGo.ipa",
-  "sidestoreUrl": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.8-beta.126/com.ddh.GTGo.ipa",
-  "note": "收藏长按按钮恢复操作菜单，仅空白长按进入轻度抖动编辑并拖拽排序；收藏图标与文字比例协调；设置拖拽排序增加跟随手指的浮动预览；修正位置设置标题；立即更新显示菊花与正在更新中反馈；模拟成功后新增工作台按钮"
+  "version": "4.7.9-beta.127",
+  "build": 127,
+  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.9-beta.127/com.ddh.GTGo.ipa",
+  "sidestoreUrl": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.9-beta.127/com.ddh.GTGo.ipa",
+  "note": "收藏长按按钮在按钮附近弹出操作菜单，编辑拖拽时图标跟随手指；设置页取消所有拖拽排序，改为逐个置顶按钮排序，快捷菜单同步改为置顶；界面文案精简"
 }

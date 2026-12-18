@@ -12,10 +12,6 @@ struct SettingsDashboardView: View {
     @State private var showPermissionSheet = false
     @State private var showUpdateSheet = false
     @State private var confirmRestart = false
-    @State private var draggingTab: AppTab?
-    @State private var dragSnapshot: [String: CGRect] = [:]
-    @State private var tabRowFrames: [String: CGRect] = [:]
-    @State private var tabDragPoint: CGPoint?
     @State private var settingsTab: AppTab?
     @AppStorage("gt.pendingRestart") private var pendingRestart = false
     #if DEBUG
@@ -73,21 +69,6 @@ struct SettingsDashboardView: View {
         }
         .listStyle(.insetGrouped)
         .contentMargins(.bottom, 64, for: .scrollContent)
-        .coordinateSpace(name: "settingsReorder")
-        .onPreferenceChange(TabRowFramePreferenceKey.self) { frames in
-            tabRowFrames = frames
-        }
-        .overlay {
-            GeometryReader { geo in
-                if let tab = draggingTab, let point = tabDragPoint {
-                    tabDragPreview(tab)
-                        .frame(width: max(0, geo.size.width - 32))
-                        .position(x: geo.size.width / 2,
-                                  y: min(max(point.y, 34), max(34, geo.size.height - 34)))
-                }
-            }
-            .allowsHitTesting(false)
-        }
         .navigationTitle("设置")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
@@ -173,20 +154,19 @@ struct SettingsDashboardView: View {
         Section {
             ForEach(orderedTabs) { tab in
                 let enabled = tabFlags[tab] ?? tab.isEnabled()
+                let isFirst = orderedTabs.first == tab
                 HStack(spacing: 12) {
-                    Image(systemName: "line.3.horizontal")
-                        .font(.system(size: 13))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 44, height: 28)
-                        .contentShape(Rectangle())
-                        .accessibilityLabel("拖拽调整\(tab.title)顺序")
-                        .accessibilityIdentifier("tabDrag-\(tab.rawValue)")
-                        .highPriorityGesture(
-                            DragGesture(minimumDistance: 1, coordinateSpace: .named("settingsReorder"))
-                                .onChanged { value in handleTabDrag(tab, value: value) }
-                                .onEnded { _ in endTabDrag() }
-                        )
-                        .onTapGesture {}
+                    Button { pinTabTop(tab) } label: {
+                        Image(systemName: "arrow.up.to.line")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(isFirst ? .secondary.opacity(0.35) : Theme.accent)
+                            .frame(width: 44, height: 28)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(isFirst)
+                    .accessibilityLabel("置顶\(tab.title)")
+                    .accessibilityIdentifier("tabPin-\(tab.rawValue)")
                     Image(systemName: tab.symbol)
                         .frame(width: 26)
                         .foregroundStyle(enabled ? Theme.accent : .secondary)
@@ -215,18 +195,9 @@ struct SettingsDashboardView: View {
                 }
                 .contentShape(Rectangle())
                 .onTapGesture {
-                    guard enabled, draggingTab == nil else { return }
+                    guard enabled else { return }
                     settingsTab = tab
                 }
-                .opacity(draggingTab == tab ? 0.6 : 1)
-                .background(
-                    GeometryReader { geo in
-                        Color.clear.preference(
-                            key: TabRowFramePreferenceKey.self,
-                            value: [tab.rawValue: geo.frame(in: .named("settingsReorder"))]
-                        )
-                    }
-                )
             }
             NavigationLink {
                 ShortcutMenuSettingsView()
@@ -246,63 +217,20 @@ struct SettingsDashboardView: View {
         } header: {
             Text("功能")
         } footer: {
-            Text("拖拽排序，点击已启用行进入设置，修改后需重启。")
+            Text("点箭头置顶，点击已启用行进入设置，修改后需重启。")
         }
     }
 
-    private func handleTabDrag(_ tab: AppTab, value: DragGesture.Value) {
-        if draggingTab != tab {
-            draggingTab = tab
-            dragSnapshot = tabRowFrames
-        }
-        tabDragPoint = value.location
-        guard let from = orderedTabs.firstIndex(of: tab) else { return }
-        let others = orderedTabs.filter { $0 != tab }
-        let above = others.filter { item in
-            guard let frame = dragSnapshot[item.rawValue] else { return false }
-            return frame.midY < value.location.y
-        }.count
-        let dest = max(0, min(above, orderedTabs.count - 1))
-        guard dest != from else { return }
+    private func pinTabTop(_ tab: AppTab) {
+        guard let index = orderedTabs.firstIndex(of: tab), index > 0 else { return }
         withAnimation(.snappy(duration: 0.2)) {
             var updated = orderedTabs
-            updated.remove(at: from)
-            updated.insert(tab, at: min(dest, updated.count))
+            updated.remove(at: index)
+            updated.insert(tab, at: 0)
             orderedTabs = updated
         }
         TabFeatureFlags.setOrder(orderedTabs)
         pendingRestart = true
-    }
-
-    private func endTabDrag() {
-        if draggingTab != nil {
-            TabFeatureFlags.setOrder(orderedTabs)
-            pendingRestart = true
-        }
-        draggingTab = nil
-        tabDragPoint = nil
-        dragSnapshot = [:]
-    }
-
-    private func tabDragPreview(_ tab: AppTab) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: "line.3.horizontal")
-                .font(.system(size: 13))
-                .foregroundStyle(.secondary)
-            Image(systemName: tab.symbol)
-                .frame(width: 26)
-                .foregroundStyle(Theme.accent)
-            Text(tab.title)
-                .foregroundStyle(.primary)
-            Spacer(minLength: 0)
-            Image(systemName: "chevron.right")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.tertiary)
-        }
-        .padding(.horizontal, 16)
-        .frame(height: 54)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .opacity(0.96)
     }
 
     /// 完整版本号本身已含构建号（如 4.7.0-beta.118），不再重复追加 (build)。
@@ -313,12 +241,5 @@ struct SettingsDashboardView: View {
         Image(systemName: "chevron.right")
             .font(.caption.weight(.semibold))
             .foregroundStyle(.tertiary)
-    }
-}
-
-private struct TabRowFramePreferenceKey: PreferenceKey {
-    static var defaultValue: [String: CGRect] = [:]
-    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
-        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
     }
 }
