@@ -14,7 +14,6 @@ struct HomeView: View {
     @State private var favoritePressTask: Task<Void, Never>?
     @State private var favoritePressPoint: CGPoint?
     @State private var favoritePressFired = false
-    @State private var favoriteMenuTarget: FavoriteItem?
 
     var body: some View {
         List {
@@ -218,16 +217,16 @@ struct HomeView: View {
                 .foregroundStyle(.primary)
             } else {
                 ZStack(alignment: .leading) {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 10) {
-                            ForEach(Array(model.favorites.items.enumerated()), id: \.element.id) { index, item in
-                                favoriteChipView(item, index: index)
-                            }
+                    LazyVGrid(columns: [
+                        GridItem(.flexible(), spacing: 10),
+                        GridItem(.flexible(), spacing: 10)
+                    ], alignment: .leading, spacing: 10) {
+                        ForEach(Array(model.favorites.items.enumerated()), id: \.element.id) { index, item in
+                            favoriteChipView(item, index: index)
                         }
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 6)
                     }
-                    .scrollDisabled(favoritesEditing)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 6)
                     .onPreferenceChange(FavoriteChipFramePreferenceKey.self) { frames in
                         favoriteFrames = frames
                     }
@@ -235,7 +234,8 @@ struct HomeView: View {
                        let item = model.favorites.items.first(where: { $0.id == id }),
                        let point = favoriteDragPoint {
                         FavoriteChip(item: item, isEditing: true)
-                            .scaleEffect(1.06)
+                            .frame(width: max(120, favoriteDragSnapshot[id]?.width ?? 150))
+                            .scaleEffect(1.04)
                             .position(x: point.x, y: point.y)
                             .allowsHitTesting(false)
                             .zIndex(10)
@@ -271,18 +271,14 @@ struct HomeView: View {
 
     @ViewBuilder
     private func favoriteChipView(_ item: FavoriteItem, index: Int) -> some View {
-        let menuBinding = Binding<Bool>(
-            get: { favoriteMenuTarget?.id == item.id },
-            set: { shown in
-                if !shown && favoriteMenuTarget?.id == item.id { favoriteMenuTarget = nil }
-            }
-        )
+        let entry = model.favoriteEntry(item)
         let core = TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !favoritesEditing)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
             let angle = favoritesEditing ? sin(t * 14 + Double(index) * 0.8) * 0.9 : 0
-            FavoriteChip(item: item, isEditing: favoritesEditing, onTap: { openFavorite(item) })
+            FavoriteChip(item: item, isEditing: favoritesEditing)
                 .rotationEffect(.degrees(angle))
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             GeometryReader { geo in
                 Color.clear.preference(
@@ -293,9 +289,15 @@ struct HomeView: View {
         )
         .contentShape(Rectangle())
         .opacity(favoritesEditing && draggingFavorite == item.id ? 0.2 : 1)
-        .popover(isPresented: menuBinding, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
-            favoriteMenu(for: item)
-                .presentationCompactAdaptation(.popover)
+        .overlay {
+            if !favoritesEditing {
+                FavoriteContextMenuView(
+                    onTap: { openFavorite(item) },
+                    onShare: entry.map { entry in { model.share([entry]) } },
+                    onInfo: entry.map { entry in { model.showInfo(entry) } },
+                    onRemove: { model.favorites.remove(relativePath: item.relativePath) }
+                )
+            }
         }
         if favoritesEditing {
             core.highPriorityGesture(
@@ -306,46 +308,6 @@ struct HomeView: View {
         } else {
             core
         }
-    }
-
-    @ViewBuilder
-    private func favoriteMenu(for item: FavoriteItem) -> some View {
-        let entry = model.favoriteEntry(item)
-        VStack(alignment: .leading, spacing: 0) {
-            if let entry {
-                favoriteMenuButton("分享", symbol: "square.and.arrow.up", destructive: false) {
-                    favoriteMenuTarget = nil
-                    model.share([entry])
-                }
-                favoriteMenuButton("简介", symbol: "info.circle", destructive: false) {
-                    favoriteMenuTarget = nil
-                    model.showInfo(entry)
-                }
-            }
-            favoriteMenuButton("取消收藏", symbol: "star.slash", destructive: true) {
-                favoriteMenuTarget = nil
-                model.favorites.remove(relativePath: item.relativePath)
-            }
-        }
-        .padding(.vertical, 6)
-        .frame(minWidth: 190)
-    }
-
-    private func favoriteMenuButton(_ title: String, symbol: String, destructive: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: symbol)
-                    .frame(width: 20)
-                Text(title)
-                Spacer(minLength: 12)
-            }
-            .font(.body)
-            .foregroundStyle(destructive ? Color.red : Color.primary)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
     }
 
     private var favoritePressGesture: some Gesture {
@@ -363,11 +325,8 @@ struct HomeView: View {
                     cancelFavoriteLongPress()
                 }
             }
-            .onEnded { value in
-                let tapPoint = favoritePressPoint
-                let shouldTap = favoritePressPoint != nil && !favoritePressFired && !favoritesEditing
+            .onEnded { _ in
                 cancelFavoriteLongPress()
-                if shouldTap { handleFavoriteTap(at: tapPoint ?? value.location) }
                 favoritePressFired = false
             }
     }
@@ -393,19 +352,9 @@ struct HomeView: View {
         favoritePressTask = nil
         favoritePressPoint = nil
         guard !favoritesEditing else { return }
-        let hit = favoriteItem(at: point)
-        if let hit {
-            favoriteMenuTarget = hit
-        } else {
-            withAnimation(.snappy(duration: 0.2)) { favoritesEditing = true }
-        }
-    }
-
-    private func handleFavoriteTap(at point: CGPoint) {
-        guard !favoritesEditing else { return }
-        if let item = favoriteItem(at: point) {
-            openFavorite(item)
-        }
+        // 收藏按钮上的长按交给原生 context menu；仅空白处进入编辑态。
+        guard favoriteItem(at: point) == nil else { return }
+        withAnimation(.snappy(duration: 0.2)) { favoritesEditing = true }
     }
 
     private func favoriteItem(at point: CGPoint) -> FavoriteItem? {
@@ -433,18 +382,22 @@ struct HomeView: View {
             favoriteDragSnapshot = favoriteFrames
         }
         favoriteDragPoint = value.location
-        let others = model.favorites.items.filter { $0.id != item.id }
-        let before = others.filter { other in
-            guard let frame = favoriteDragSnapshot[other.id] else { return false }
-            return frame.midX < value.location.x
-        }.count
-        let dest = max(0, min(before, model.favorites.items.count - 1))
-        if let current = model.favorites.items.firstIndex(where: { $0.id == item.id }), current != dest {
-            model.favorites.move(relativePath: item.relativePath, to: dest)
-        }
     }
 
     private func endFavoriteDrag() {
+        if let id = draggingFavorite,
+           let point = favoriteDragPoint,
+           let hitId = model.favorites.items.first(where: { other in
+               guard other.id != id, let frame = favoriteDragSnapshot[other.id] else { return false }
+               return frame.insetBy(dx: -4, dy: -4).contains(point)
+           })?.id,
+           let current = model.favorites.items.firstIndex(where: { $0.id == id }),
+           let dest = model.favorites.items.firstIndex(where: { $0.id == hitId }),
+           current != dest {
+            withAnimation(.snappy(duration: 0.18)) {
+                model.favorites.move(relativePath: model.favorites.items[current].relativePath, to: dest)
+            }
+        }
         draggingFavorite = nil
         favoriteDragPoint = nil
         favoriteDragSnapshot = [:]
@@ -502,14 +455,11 @@ struct FavoriteChip: View {
 
     let item: FavoriteItem
     var isEditing: Bool = false
-    var onTap: (() -> Void)? = nil
 
     var body: some View {
         let entry = model.favoriteEntry(item)
 
-        Button {
-            onTap?()
-        } label: {
+        Button {} label: {
             chipLabel(entry: entry)
         }
         .nativeGlassButtonStyle()
@@ -531,13 +481,73 @@ struct FavoriteChip: View {
                 .font(.subheadline)
                 .foregroundStyle(.primary)
                 .lineLimit(1)
-                .frame(maxWidth: 132, alignment: .leading)
+                .truncationMode(.middle)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 11)
         .padding(.vertical, 7)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Capsule())
     }
 
+}
+
+private struct FavoriteContextMenuView: UIViewRepresentable {
+    let onTap: () -> Void
+    let onShare: (() -> Void)?
+    let onInfo: (() -> Void)?
+    let onRemove: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.backgroundColor = .clear
+        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap))
+        tap.cancelsTouchesInView = false
+        view.addGestureRecognizer(tap)
+        view.addInteraction(UIContextMenuInteraction(delegate: context.coordinator))
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        context.coordinator.onTap = onTap
+        context.coordinator.onShare = onShare
+        context.coordinator.onInfo = onInfo
+        context.coordinator.onRemove = onRemove
+    }
+
+    final class Coordinator: NSObject, UIContextMenuInteractionDelegate {
+        var onTap: (() -> Void)?
+        var onShare: (() -> Void)?
+        var onInfo: (() -> Void)?
+        var onRemove: (() -> Void)?
+
+        @objc func handleTap() {
+            onTap?()
+        }
+
+        func contextMenuInteraction(
+            _ interaction: UIContextMenuInteraction,
+            configurationForMenuAtLocation location: CGPoint
+        ) -> UIContextMenuConfiguration? {
+            UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
+                var actions: [UIMenuElement] = []
+                if let share = self?.onShare {
+                    actions.append(UIAction(title: "分享", image: UIImage(systemName: "square.and.arrow.up")) { _ in share() })
+                }
+                if let info = self?.onInfo {
+                    actions.append(UIAction(title: "简介", image: UIImage(systemName: "info.circle")) { _ in info() })
+                }
+                if let remove = self?.onRemove {
+                    actions.append(UIAction(title: "取消收藏",
+                                            image: UIImage(systemName: "star.slash"),
+                                            attributes: .destructive) { _ in remove() })
+                }
+                return UIMenu(children: actions)
+            }
+        }
+    }
 }
 
 private struct FavoriteChipFramePreferenceKey: PreferenceKey {
