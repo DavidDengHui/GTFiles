@@ -92,6 +92,15 @@
           "track": "nightly",
           "releases": [
             {
+              "version": "4.9.2-beta.141",
+              "buildVersion": "141",
+              "date": "2026-12-19T13:18:08Z",
+              "size": 2216811,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.9.2-beta.141/com.ddh.GTGo.ipa",
+              "localizedDescription": "修复人资页移动签到/外勤定位不触发系统定位、定位按钮不可点击的问题：修正微信定位桥 getNetworkType/getLocation 响应格式与 gcj02 参数解析，放行 WKWebView 定位权限查询，并为打卡页 Wi-Fi 校验与幂等读接口增加失败兜底和重试；页面现可正常取得当前位置并继续位置校验。拍照/图片上传仍沿用微信组件，本次未包含。"
+            },
+            {
               "version": "4.9.0-beta.138",
               "buildVersion": "138",
               "date": "2026-12-19T03:04:36Z",

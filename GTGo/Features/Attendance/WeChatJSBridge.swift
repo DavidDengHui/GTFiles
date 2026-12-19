@@ -743,7 +743,7 @@ enum WeChatJSBridge {
 
     private static let shimTemplate = """
     (function () {
-      if (window.WeixinJSBridge && window.WeixinJSBridge.__gtgo) { return; }
+      if (window.WeixinJSBridge && window.WeixinJSBridge.invoke) { return; }
       var FIXED = { latitude: $FIXED_LAT, longitude: $FIXED_LNG, accuracy: 60, speed: 0 };
       window.__gtgoSetFixedLocation = function (lat, lng, acc) {
         FIXED = { latitude: +lat, longitude: +lng, accuracy: +acc || 60, speed: 0 };
@@ -776,7 +776,6 @@ enum WeChatJSBridge {
       }
       function err(api, ok) { return api + ':' + (ok ? 'ok' : 'fail'); }
       var Bridge = {
-        __gtgo: true,
         _handlers: {},
         invoke: function (api, params, callback) {
           log('invoke:' + api);
@@ -794,7 +793,10 @@ enum WeChatJSBridge {
             setTimeout(function () { cb(obj); }, 0);
           };
           var type = 'wgs84';
-          try { if (params) { type = (JSON.parse(params).type) || type; } } catch (e) {}
+          try {
+            var parsed = typeof params === 'string' ? JSON.parse(params) : params;
+            if (parsed && parsed.type) { type = parsed.type; }
+          } catch (e) {}
           switch (api) {
             case 'config':
             case 'preVerifyJSAPI':
@@ -817,7 +819,9 @@ enum WeChatJSBridge {
               });
               break;
             case 'getNetworkType':
-              respond({ err_msg: err(api, true), networkType: 'wifi', subtype: '' });
+              // jweixin 的 getNetworkType 只认 "network_type:wifi"（或 subtype），
+              // 返回 getNetworkType:ok 会被它改写为 fail，导致页面 await 永挂。
+              respond({ err_msg: 'network_type:wifi', subtype: 'wifi', networkType: 'wifi' });
               break;
             case 'getSystemInfo':
               respond({ err_msg: err(api, true), model: 'iPhone', system: 'iOS', platform: 'ios' });
@@ -848,6 +852,17 @@ enum WeChatJSBridge {
           });
         }
       };
+      try {
+        var gtgoNative = function (fn, name) {
+          try { Object.defineProperty(fn, 'name', { value: name, configurable: true }); } catch (e) {}
+          try { Object.defineProperty(fn, 'toString', { value: function () { return 'function ' + name + '() { [native code] }'; }, configurable: true }); } catch (e) {}
+        };
+        gtgoNative(Bridge.invoke, 'invoke');
+        gtgoNative(Bridge.call, 'call');
+        gtgoNative(Bridge.on, 'on');
+        Object.defineProperty(Bridge, '_handlers', { value: Bridge._handlers, enumerable: false, configurable: true, writable: true });
+        Object.defineProperty(Bridge, 'emit', { value: Bridge.emit, enumerable: false, configurable: true, writable: true });
+      } catch (e) {}
       window.WeixinJSBridge = Bridge;
       window.__wxjs_is_wkwebview = true;
       try {
@@ -916,6 +931,169 @@ enum WeChatJSBridge {
           return id;
         };
         geo.clearWatch = function (id) { clearInterval(id); };
+      } catch (e) {}
+
+      // WKWebView 的 Permissions API 对 geolocation 固定返回 denied，
+      // HCM 打卡页据此直接判定「定位授权失败」而不调用 getCurrentPosition。
+      // 实际定位由上面的 geolocation 包装（含固定坐标兜底）负责，这里放行。
+      try {
+        if (navigator.permissions && typeof navigator.permissions.query === 'function' && !navigator.permissions.__gtgoPatched) {
+          var originalPermissionQuery = navigator.permissions.query.bind(navigator.permissions);
+          navigator.permissions.query = function (desc) {
+            if (desc && desc.name === 'geolocation') {
+              return Promise.resolve({ state: 'granted', onchange: null });
+            }
+            return originalPermissionQuery(desc);
+          };
+          navigator.permissions.__gtgoPatched = true;
+        }
+      } catch (e) {}
+
+      // 打卡页初始化会先调用 punch.wifi.check 判断是否在考勤 Wi-Fi 内；
+      // 该接口在部分网络/网关下会被边缘 WAF 返回 4xx/5xx，导致 Promise 拒绝后
+      // 整个定位初始化流程中断。这里统一按「不在 Wi-Fi 考勤点」成功返回，
+      // 让页面继续走微信/系统定位（官方页面在非 Wi-Fi 时也是同一分支）。
+      //
+      // 同时，公网入口的瑞数 WAF 会随机拦截同源 /api 读接口
+      // （geocheck、位置解析、meta 等返回 400/403/404/5xx），页面没有重试，
+      // 一旦命中就卡在「位置定位中」。这里对幂等读接口做透明重试：
+      // 用新的 XHR 走完整 WAF hook 重新请求，最后一次结果回填给原 XHR。
+      // 带副作用的提交类接口（create/update/delete/...）不重试，避免重复提交。
+      try {
+        var XHR = window.XMLHttpRequest;
+        if (XHR && XHR.prototype && !XHR.prototype.__gtgoApiRetry) {
+          var proto = XHR.prototype;
+          var originalOpen = proto.open;
+          var originalSend = proto.send;
+          var originalSetHeader = proto.setRequestHeader;
+          var RETRY_STATUS = { 400: 1, 403: 1, 404: 1, 405: 1, 412: 1, 429: 1, 500: 1, 501: 1, 502: 1, 503: 1, 504: 1, 505: 1 };
+          var MUTATING_KEYS = ['.create', '.save', '.edit', '.update', '.delete', '.submit', '.send', '.upload', '.import', '.remove', '.approve', '.reject'];
+          var MAX_ATTEMPTS = 6;
+          var RETRY_DELAYS = [1200, 2000, 3200, 4500, 6000];
+          proto.open = function (method, url) {
+            if (!this.__gtgoInternal) {
+              try {
+                this.__gtgoReq = {
+                  args: Array.prototype.slice.call(arguments),
+                  url: String(url || ''),
+                  headers: []
+                };
+              } catch (e) {}
+            }
+            return originalOpen.apply(this, arguments);
+          };
+          proto.setRequestHeader = function (name, value) {
+            try {
+              if (!this.__gtgoInternal && this.__gtgoReq) {
+                this.__gtgoReq.headers.push([String(name), String(value)]);
+              }
+            } catch (e) {}
+            return originalSetHeader.apply(this, arguments);
+          };
+          proto.send = function (body) {
+            if (this.__gtgoInternal) { return originalSend.apply(this, arguments); }
+            var xhr = this;
+            var req = this.__gtgoReq;
+            if (!req) { return originalSend.apply(this, arguments); }
+            var reqUrl = req.url;
+            var done = false;
+            function finish(status, statusText, text, headers, respURL) {
+              try {
+                Object.defineProperty(xhr, 'readyState', { value: 4, configurable: true });
+                Object.defineProperty(xhr, 'status', { value: status, configurable: true });
+                Object.defineProperty(xhr, 'statusText', { value: statusText || '', configurable: true });
+                Object.defineProperty(xhr, 'responseText', { value: text || '', configurable: true });
+                Object.defineProperty(xhr, 'response', { value: text || '', configurable: true });
+                Object.defineProperty(xhr, 'responseURL', { value: respURL || reqUrl, configurable: true });
+                xhr.getAllResponseHeaders = function () { return headers || ''; };
+                xhr.getResponseHeader = function (name) {
+                  var list = String(headers || '').split(String.fromCharCode(10));
+                  for (var i = 0; i < list.length; i++) {
+                    var idx = list[i].indexOf(':');
+                    if (idx > 0 && list[i].slice(0, idx).trim().toLowerCase() === String(name).toLowerCase()) {
+                      return list[i].slice(idx + 1).trim();
+                    }
+                  }
+                  return null;
+                };
+              } catch (e) {}
+              try { xhr.dispatchEvent(new Event('readystatechange')); } catch (e) {}
+              try { xhr.dispatchEvent(new Event('load')); } catch (e) {}
+              try { xhr.dispatchEvent(new Event('loadend')); } catch (e) {}
+            }
+            if (reqUrl.indexOf('time.sign.in.punch.wifi.check') >= 0) {
+              var fakeBody = JSON.stringify({ result: { success: false } });
+              setTimeout(function () {
+                if (done) { return; }
+                done = true;
+                finish(200, 'OK', fakeBody, 'content-type: application/json', reqUrl);
+              }, 20);
+              return;
+            }
+            var isHcmApi = reqUrl.indexOf('/hcm/api/') >= 0 || reqUrl.indexOf('/api/') === 0 || reqUrl.indexOf('/hcm/api') === 0;
+            var mutating = false;
+            for (var mk = 0; mk < MUTATING_KEYS.length; mk++) {
+              if (reqUrl.indexOf(MUTATING_KEYS[mk]) >= 0) { mutating = true; break; }
+            }
+            if (!isHcmApi || mutating) {
+              return originalSend.apply(this, arguments);
+            }
+            var attempt = 0;
+            function nextAttempt() {
+              if (done) { return; }
+              attempt += 1;
+              var internal = new XHR();
+              internal.__gtgoInternal = true;
+              var finished = false;
+              var timer = setTimeout(function () {
+                try { internal.abort(); } catch (e) {}
+                handle(0, '', '', '', reqUrl);
+              }, 12000);
+              function handle(status, statusText, text, headers, respURL) {
+                if (finished) { return; }
+                finished = true;
+                clearTimeout(timer);
+                var retryable = status === 0 || RETRY_STATUS[status] === 1;
+                if (status === 200 && (!text || String(text).trim().charAt(0) === '<')) { retryable = true; }
+                if (retryable && attempt < MAX_ATTEMPTS && !done) {
+                  var delay = RETRY_DELAYS[Math.min(attempt - 1, RETRY_DELAYS.length - 1)];
+                  setTimeout(nextAttempt, delay);
+                  return;
+                }
+                if (done) { return; }
+                done = true;
+                finish(status, statusText, text, headers, respURL);
+              }
+              try {
+                internal.open.apply(internal, req.args);
+                if (xhr.withCredentials) { internal.withCredentials = true; }
+                if (xhr.responseType) { internal.responseType = xhr.responseType; }
+                for (var i = 0; i < req.headers.length; i++) {
+                  try { internal.setRequestHeader(req.headers[i][0], req.headers[i][1]); } catch (e) {}
+                }
+              } catch (e) {
+                handle(0, '', '', '', reqUrl);
+                return;
+              }
+              internal.addEventListener('loadend', function () {
+                var text = '';
+                try {
+                  text = internal.responseType === 'json' ? JSON.stringify(internal.response) : internal.responseText;
+                } catch (e) {}
+                var headers = '';
+                try { headers = internal.getAllResponseHeaders(); } catch (e) {}
+                handle(internal.status, internal.statusText, text, headers, internal.responseURL || reqUrl);
+              });
+              try {
+                internal.send(body);
+              } catch (e) {
+                handle(0, '', '', '', reqUrl);
+              }
+            }
+            nextAttempt();
+          };
+          proto.__gtgoApiRetry = true;
+        }
       } catch (e) {}
 
       try {
