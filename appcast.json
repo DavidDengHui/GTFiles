@@ -28,6 +28,15 @@
       ],
       "versions": [
         {
+          "version": "4.9.1",
+          "buildVersion": "140",
+          "date": "2026-12-19T09:34:27Z",
+          "size": 2215004,
+          "minOSVersion": "18.0",
+          "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.9.1/com.ddh.GTGo.ipa",
+          "localizedDescription": "修复版本比较把 4.9.0-beta.138 误判为高于 4.9.0 正式版的问题：按语义版本比较，正式版高于同号测试版，同基础版本再比较构建号。"
+        },
+        {
           "version": "4.9.0",
           "buildVersion": "139",
           "date": "2026-12-19T05:32:17Z",
@@ -59,6 +68,15 @@
         {
           "track": "stable",
           "releases": [
+            {
+              "version": "4.9.1",
+              "buildVersion": "140",
+              "date": "2026-12-19T09:34:27Z",
+              "size": 2215004,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.9.1/com.ddh.GTGo.ipa",
+              "localizedDescription": "修复版本比较把 4.9.0-beta.138 误判为高于 4.9.0 正式版的问题：按语义版本比较，正式版高于同号测试版，同基础版本再比较构建号。"
+            },
             {
               "version": "4.9.0",
               "buildVersion": "139",

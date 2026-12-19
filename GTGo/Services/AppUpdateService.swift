@@ -382,17 +382,41 @@ final class AppUpdateService: ObservableObject {
         return "https://gh-proxy.org/" + raw
     }
 
-    /// 点分版本比较：数段逐位比较，缺位补 0；返回 1/0/-1。
+    /// 语义版本比较：先比较主.次.修订数字段，再比较预发布标识（正式版高于同号 beta）。
+    /// 返回 1（a 更新）/ 0（相同）/ -1（a 更旧）。
     static func compareVersion(_ a: String, _ b: String) -> Int {
-        let lhs = a.isEmpty ? [] : a.components(separatedBy: ".")
-        let rhs = b.isEmpty ? [] : b.components(separatedBy: ".")
-        let count = max(lhs.count, rhs.count)
+        func split(_ value: String) -> (core: [Int], prerelease: [String]) {
+            let parts = value.split(separator: "-", maxSplits: 1, omittingEmptySubsequences: true).map(String.init)
+            let numeric = (parts.first ?? value)
+                .split(separator: ".")
+                .map { Int($0.prefix { $0.isNumber }) ?? 0 }
+            let pre = parts.count > 1
+                ? parts[1].split(separator: ".").map(String.init)
+                : []
+            return (numeric, pre)
+        }
+        let lhs = split(a)
+        let rhs = split(b)
+        let count = max(lhs.core.count, rhs.core.count)
         for i in 0..<count {
-            let p = i < lhs.count ? lhs[i] : "0"
-            let q = i < rhs.count ? rhs[i] : "0"
-            let x = Int(p.prefix { $0.isNumber }) ?? 0
-            let y = Int(q.prefix { $0.isNumber }) ?? 0
+            let x = i < lhs.core.count ? lhs.core[i] : 0
+            let y = i < rhs.core.count ? rhs.core[i] : 0
             if x != y { return x > y ? 1 : -1 }
+        }
+        if lhs.prerelease.isEmpty && rhs.prerelease.isEmpty { return 0 }
+        if lhs.prerelease.isEmpty { return 1 }
+        if rhs.prerelease.isEmpty { return -1 }
+        let preCount = max(lhs.prerelease.count, rhs.prerelease.count)
+        for i in 0..<preCount {
+            if i >= lhs.prerelease.count { return -1 }
+            if i >= rhs.prerelease.count { return 1 }
+            let left = lhs.prerelease[i].lowercased()
+            let right = rhs.prerelease[i].lowercased()
+            if let leftNumber = Int(left), let rightNumber = Int(right) {
+                if leftNumber != rightNumber { return leftNumber > rightNumber ? 1 : -1 }
+            } else if left != right {
+                return left > right ? 1 : -1
+            }
         }
         return 0
     }
