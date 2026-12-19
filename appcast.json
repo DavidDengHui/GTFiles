@@ -1,7 +1,7 @@
 {
-  "version": "4.8.4-beta.136",
-  "build": 136,
-  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.8.4-beta.136/com.ddh.GTGo.ipa",
-  "sidestoreUrl": "https://github.com/DavidDengHui/GTGo/releases/download/v4.8.4-beta.136/com.ddh.GTGo.ipa",
-  "note": "修正三款应用图标背景：去除外层圆角边框设计，改为纯正方形满版背景，圆角完全交给系统桌面裁切；浅色/深色/着色图形形状位置保持一致，并进一步无损压缩"
+  "version": "4.8.5-beta.137",
+  "build": 137,
+  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.8.5-beta.137/com.ddh.GTGo.ipa",
+  "sidestoreUrl": "https://github.com/DavidDengHui/GTGo/releases/download/v4.8.5-beta.137/com.ddh.GTGo.ipa",
+  "note": "应用图标改用方案 1 纯扁平设计：纯色背景、双色文件夹块面与纯色铁路标志，去除光斑和边缘色晕；三款图标纯正方形满版、形状位置一致仅颜色不同，体积进一步减小"
 }
