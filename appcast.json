@@ -1,7 +1,900 @@
 {
-  "version": "4.9.0-beta.138",
-  "build": 138,
-  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.9.0-beta.138/com.ddh.GTGo.ipa",
-  "sidestoreUrl": "https://github.com/DavidDengHui/GTGo/releases/download/v4.9.0-beta.138/com.ddh.GTGo.ipa",
-  "note": "文件功能改进：搜索支持上限选择（1千/1万/10万/无限制）、结果排序与长按在文件夹中显示\n搜索/文件夹选择态支持批量复制、移动、删除与分享名称/路径\n文件夹搜索支持当前目录或包含子文件夹，新增前往路径输入建议\n列表/网格支持图片视频缩略图与文件类型，排序方向独立选择\n存储统计与简介显示磁盘实际占用，删除操作支持父目录授权重试"
+  "name": "通广铁（GT Go）",
+  "identifier": "com.ddh.gtgo.source",
+  "subtitle": "广铁通 2.0 文件与考勤助手：最新附件一键分享",
+  "description": "通广铁（GT Go）官方更新源：IPA 直链指向 GitHub Release，SideStore / AltStore 可直接解析安装。2.0.0 起由 GT Files 改名，Bundle ID 变更为 com.ddh.GTGo，需卸载旧包后安装。",
+  "iconURL": "https://raw.githubusercontent.com/DavidDengHui/GTGo/main/icon.png",
+  "headerURL": "https://raw.githubusercontent.com/DavidDengHui/GTGo/main/icon.png",
+  "website": "https://github.com/DavidDengHui/GTGo",
+  "tintColor": "#1296DB",
+  "featuredApps": [
+    "com.ddh.GTGo"
+  ],
+  "apps": [
+    {
+      "name": "通广铁",
+      "bundleIdentifier": "com.ddh.GTGo",
+      "developerName": "DavidDengHui",
+      "subtitle": "最新附件一键分享 · 考勤 · 搜索 · 收藏",
+      "localizedDescription": "广铁通 2.0 的文件与考勤助手：最新聊天/流程附件一键分享、递归搜索、浏览与收藏；原生考勤（日历、签到/外勤、补签/确认/活动/出差、我的申请、消息、修改密码、密码登录），并展示允许打卡地点与排班打卡时间段。快捷指令链接 gtgo://。普通设备一次授权文件夹即可长期使用，TrollStore / 越狱可直达完整容器。iOS 18+，未签名 IPA 需侧载签名。",
+      "iconURL": "https://raw.githubusercontent.com/DavidDengHui/GTGo/main/icon.png",
+      "tintColor": "#1296DB",
+      "category": "utilities",
+      "permissions": [
+        "需要 iOS 18.0 及以上（定位模拟依赖 iOS 18 API），iPhone / iPad 通用",
+        "通过 SideStore / AltStore 等工具侧载签名安装（保留 App Group group.com.ddh.GTGo）；TrollStore 可直接安装",
+        "普通设备首次启动需在系统「文件」中授权广铁通 2.0 文件夹；TrollStore / 越狱环境可直达应用容器",
+        "定位仅用于打卡范围校验（使用时授权）"
+      ],
+      "versions": [
+        {
+          "version": "4.7.12",
+          "buildVersion": "130",
+          "date": "2026-12-18T08:28:08Z",
+          "size": 4701668,
+          "minOSVersion": "18.0",
+          "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.12/com.ddh.GTGo.ipa",
+          "localizedDescription": "相较 3.10.0 正式版新增：人资页全屏适配与下拉刷新/快捷人资胶囊/回顶/水印清除/深链配置；hotd0g 访问；附件/搜索/相册原生多选与液态玻璃；收藏两列布局、原生长按菜单与拖拽跟手编辑；设置与快捷菜单置顶排序；自助外勤及快捷指令位置参数；模拟成功工作台入口；更新抽屉与 SideStore 自动更新，立即安装屏幕中央菊花遮罩及 Wi-Fi/VPN 错误提示。"
+        },
+        {
+          "version": "3.10.0",
+          "buildVersion": "99",
+          "date": "2026-12-16T06:36:12Z",
+          "size": 4776490,
+          "minOSVersion": "18.0",
+          "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v3.10.0/GTGo-release-3.10.0-99.ipa",
+          "localizedDescription": "GT Go 3.10.0 正式版：清理实验界面；人资页右上角直接打开广铁通；默认 Tab 文件/位置/人资（人资默认不启用）；默认快捷菜单为最新聊天文件、最新流程附件、最新图片媒体、位置模拟。"
+        }
+      ],
+      "releaseTracks": [
+        {
+          "track": "stable",
+          "releases": [
+            {
+              "version": "4.7.12",
+              "buildVersion": "130",
+              "date": "2026-12-18T08:28:08Z",
+              "size": 4701668,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.12/com.ddh.GTGo.ipa",
+              "localizedDescription": "相较 3.10.0 正式版新增：人资页全屏适配与下拉刷新/快捷人资胶囊/回顶/水印清除/深链配置；hotd0g 访问；附件/搜索/相册原生多选与液态玻璃；收藏两列布局、原生长按菜单与拖拽跟手编辑；设置与快捷菜单置顶排序；自助外勤及快捷指令位置参数；模拟成功工作台入口；更新抽屉与 SideStore 自动更新，立即安装屏幕中央菊花遮罩及 Wi-Fi/VPN 错误提示。"
+            },
+            {
+              "version": "3.10.0",
+              "buildVersion": "99",
+              "date": "2026-12-16T06:36:12Z",
+              "size": 4776490,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v3.10.0/GTGo-release-3.10.0-99.ipa",
+              "localizedDescription": "GT Go 3.10.0 正式版：清理实验界面；人资页右上角直接打开广铁通；默认 Tab 文件/位置/人资（人资默认不启用）；默认快捷菜单为最新聊天文件、最新流程附件、最新图片媒体、位置模拟。"
+            }
+          ]
+        },
+        {
+          "track": "nightly",
+          "releases": [
+            {
+              "version": "4.9.0-beta.138",
+              "buildVersion": "138",
+              "date": "2026-12-19T03:04:36Z",
+              "size": 2207566,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.9.0-beta.138/com.ddh.GTGo.ipa",
+              "localizedDescription": "文件功能改进：搜索上限与结果排序、在文件夹中显示；搜索/文件夹批量复制、移动、删除与分享名称/路径；子文件夹搜索、前往路径建议、图片视频缩略图与文件类型；磁盘占用显示与操作授权重试。"
+            },
+            {
+              "version": "4.8.5-beta.137",
+              "buildVersion": "137",
+              "date": "2026-12-19T02:28:05Z",
+              "size": 2126006,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.8.5-beta.137/com.ddh.GTGo.ipa",
+              "localizedDescription": "应用图标改用纯扁平设计：纯色背景、双色文件夹块面与纯色铁路标志，无光斑、边缘更干净；三款纯正方形图标体积显著缩小。"
+            },
+            {
+              "version": "4.8.4-beta.136",
+              "buildVersion": "136",
+              "date": "2026-12-19T02:08:26Z",
+              "size": 4045187,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.8.4-beta.136/com.ddh.GTGo.ipa",
+              "localizedDescription": "应用图标去除外层圆角边框改为纯正方形满版背景，圆角由系统裁切；浅/深/着色形状一致仅颜色变化，并经 oxipng+Zopfli 无损压缩。"
+            },
+            {
+              "version": "4.8.3-beta.135",
+              "buildVersion": "135",
+              "date": "2026-12-18T19:03:24Z",
+              "size": 4437638,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.8.3-beta.135/com.ddh.GTGo.ipa",
+              "localizedDescription": "应用图标新增浅色 / 深色 / 着色包内显式变体，随系统外观切换；深色图标与浅色形状位置一致仅颜色不同，纯正方形无预裁圆角，源 PNG 无损压缩。"
+            },
+            {
+              "version": "4.8.2-beta.134",
+              "buildVersion": "134",
+              "date": "2026-12-18T18:25:20Z",
+              "size": 3167384,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.8.2-beta.134/com.ddh.GTGo.ipa",
+              "localizedDescription": "打包体积优化：关闭代码覆盖率、裁剪符号、移除调试演示资源并用 zip -9 压缩，安装包由约 4.72 MB 减至 3.17 MB。"
+            },
+            {
+              "version": "4.8.1-beta.133",
+              "buildVersion": "133",
+              "date": "2026-12-18T17:55:56Z",
+              "size": 4718704,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.8.1-beta.133/com.ddh.GTGo.ipa",
+              "localizedDescription": "清理项目未使用的旧路由、废弃函数与未启用诊断日志，结构与构建更精简。"
+            },
+            {
+              "version": "4.8.0-beta.132",
+              "buildVersion": "132",
+              "date": "2026-12-18T17:39:10Z",
+              "size": 4727432,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.8.0-beta.132/com.ddh.GTGo.ipa",
+              "localizedDescription": "深色模式全量适配；设置新增色彩模式（跟随系统/浅色/深色）；人资 WebView 深色注入增强；快捷菜单左侧置顶右侧加减；收藏拖拽实时弹性让位排序。"
+            },
+            {
+              "version": "4.7.13-beta.131",
+              "buildVersion": "131",
+              "date": "2026-12-18T16:22:44Z",
+              "size": 4704954,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.13-beta.131/com.ddh.GTGo.ipa",
+              "localizedDescription": "修复文件首页收藏按钮在深色模式下文字与玻璃对比度不足的问题"
+            },
+            {
+              "version": "4.7.11-beta.129",
+              "buildVersion": "129",
+              "date": "2026-12-18T07:41:18Z",
+              "size": 4688065,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.11-beta.129/com.ddh.GTGo.ipa",
+              "localizedDescription": "相较 3.10.0 正式版新增：人资页全屏适配与下拉刷新/快捷人资胶囊/回顶/水印清除/深链配置；hotd0g 访问；附件/搜索/相册原生多选与液态玻璃；收藏两列布局、原生长按菜单与拖拽跟手编辑；设置与快捷菜单置顶排序；自助外勤及快捷指令位置参数；模拟成功工作台入口；更新抽屉与 SideStore 自动更新。"
+            },
+            {
+              "version": "4.7.10-beta.128",
+              "buildVersion": "128",
+              "date": "2026-12-18T07:18:01Z",
+              "size": 4685330,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.10-beta.128/com.ddh.GTGo.ipa",
+              "localizedDescription": "收藏改为每排最多 2 个按钮纵向排列；长按按钮使用原生 context menu 并可直接滑到菜单项；编辑拖拽跟随手指；设置保持逐个置顶排序。"
+            },
+            {
+              "version": "4.7.9-beta.127",
+              "buildVersion": "127",
+              "date": "2026-12-18T06:48:05Z",
+              "size": 4698145,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.9-beta.127/com.ddh.GTGo.ipa",
+              "localizedDescription": "收藏长按按钮就近弹出操作菜单，编辑拖拽时按钮跟随手指；设置页取消所有拖拽排序，改为逐个置顶按钮，快捷菜单同步改为置顶排序。"
+            },
+            {
+              "version": "4.7.8-beta.126",
+              "buildVersion": "126",
+              "date": "2026-12-18T06:08:46Z",
+              "size": 4717147,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.8-beta.126/com.ddh.GTGo.ipa",
+              "localizedDescription": "收藏按钮长按恢复操作菜单，空白长按进入轻度抖动编辑；设置拖拽增加跟手预览；位置设置标题修正；立即更新显示菊花反馈；模拟成功新增工作台按钮。"
+            },
+            {
+              "version": "4.7.7-beta.125",
+              "buildVersion": "125",
+              "date": "2026-12-18T05:20:52Z",
+              "size": 4676274,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.7-beta.125/com.ddh.GTGo.ipa",
+              "localizedDescription": "修复人资页下滑顶部留白漂移；设置功能行合并二级设置入口并修复拖拽排序；收藏卡片支持长按空白抖动编辑拖拽排序；重启确认居中、关于名称修正、文案精简。"
+            },
+            {
+              "version": "4.7.6-beta.124",
+              "buildVersion": "124",
+              "date": "2026-12-18T04:09:16Z",
+              "size": 4632514,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.6-beta.124/com.ddh.GTGo.ipa",
+              "localizedDescription": "文件与搜索、相册、聊天选择改用原生多选；全项目控件统一为系统液态玻璃样式；人资页全屏适配并修复页内底栏、状态栏与提示浮层避让。"
+            },
+            {
+              "version": "4.7.5-beta.123",
+              "buildVersion": "123",
+              "date": "2026-12-17T20:48:43Z",
+              "size": 4721820,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.5-beta.123/com.ddh.GTGo.ipa",
+              "localizedDescription": "人资页巡检修复：\n• 首页应用列表补足页内底栏与标签栏留白，个人信息管理等分组可完整滚动显示\n• 底部弹窗（含工资条二次密码校验）、全屏弹窗与工作流表单（返回/提交/查看审批人）底部操作栏抬到标签栏上方\n• 旧版 Angular 页绝对定位顶栏下移避开状态栏，并同步增加内容区顶部留白\n• 顶部兜底扫描跳过横向移出屏幕的查询抽屉\n• 模拟器巡检：首页应用 28 个应用全部可进入，考勤异常去处理、待办待阅更多与待阅事项、工资条、排班更换申请等正常"
+            },
+            {
+              "version": "4.7.4-beta.122",
+              "buildVersion": "122",
+              "date": "2026-12-17T19:02:27Z",
+              "size": 4720357,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.4-beta.122/com.ddh.GTGo.ipa",
+              "localizedDescription": "v4.7.4-beta.122\n人资页全页面顶部适配增强：\n• 顶部基准按每个可见 SPA 页面容器分别测量（修复多页面缓存容器场景下其他页面仍被状态栏遮挡）。\n• teleport 面板 / 日历页头等根容器外内容增加顶层容器兜底留白；固定/吸顶顶栏下移避开状态栏。\n• 模拟器巡检首页/移动签到/考勤异常/补签申请/考勤日历/休假申请/外出申请/加值班台账/考勤确认/我的资料/工人轮候调剂/休假额度：顶部内容均在状态栏下方，无底边固定白条。\n| 项 | 值 |\n|---|---|\n| 版本 | 4.7.4-beta.122 |\n| 构建号 | 122 |\n| IPA | GTGo-beta-4.7.4-122.ipa / com.ddh.GTGo.ipa |\n| SHA-256 | 4735552452bcf61a7f0c3c24e37e45801f7b8e208cf39b81b305e1681c3bb6fa |"
+            },
+            {
+              "version": "4.7.3-beta.121",
+              "buildVersion": "121",
+              "date": "2026-12-17T18:40:29Z",
+              "size": 4720113,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.3-beta.121/com.ddh.GTGo.ipa",
+              "localizedDescription": "v4.7.3-beta.121\n人资页全页面布局适配：\n• 消除屏幕最底部固定白条：TabBar 背景透明化，页面内容一直透到屏幕底边。\n• 页内所有固定贴底元素（首页/我的底栏、各页面底部操作按钮）统一上抬到 App 标签栏上方，保持原样式。\n• 顶部固定/吸顶栏（搜索框、日历头等）自动避开状态栏；SPA 路由切换后重新测量顶部基准。\n• 已在模拟器将「我的资料」等页面滚动到文字贴屏幕底边验证不再被白条遮挡。\n| 项 | 值 |\n|---|---|\n| 版本 | 4.7.3-beta.121 |\n| 构建号 | 121 |\n| IPA | GTGo-beta-4.7.3-121.ipa / com.ddh.GTGo.ipa |\n| SHA-256 | 9ebdfaae53f9642c8d7878a3f4c74b2bd98b4dcf6edc43077b49503a3f9c658b |"
+            },
+            {
+              "version": "4.7.2-beta.120",
+              "buildVersion": "120",
+              "date": "2026-12-17T18:16:21Z",
+              "size": 4718478,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.2-beta.120/com.ddh.GTGo.ipa",
+              "localizedDescription": "v4.7.2-beta.120\n修复 SideStore URL 安装报错 The bundle ID \"com.ddh.GTGo\" does not match the one specified by the source (\"GTGo-beta-…\")：\n• 原因：SideStore 对远程 URL 安装会用链接文件名（去扩展名）作为期望的 bundleIdentifier 做校验，GTGo-beta-x.y.z.ipa 必然与 com.ddh.GTGo 不一致。\n• 修复：SideStore 安装改用文件名为 com.ddh.GTGo.ipa 的同内容安装包（反代地址），标准命名 IPA 仍保留并同时上传。\n• appcast 的 url / sidestoreUrl 均指向 …/v4.7.2-beta.120/com.ddh.GTGo.ipa，旧版本客户端也能直接成功安装。\n| 项 | 值 |\n|---|---|\n| 版本 | 4.7.2-beta.120 |\n| 构建号 | 120 |\n| IPA | GTGo-beta-4.7.2-120.ipa / com.ddh.GTGo.ipa |\n| SHA-256 | 20325e61588820cceb69341adc4dfaff86fd136ec731f165a7ad1e796d904dfd |"
+            },
+            {
+              "version": "4.7.1-beta.119",
+              "buildVersion": "119",
+              "date": "2026-12-17T18:00:40Z",
+              "size": 4715475,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.1-beta.119/GTGo-beta-4.7.1-119.ipa",
+              "localizedDescription": "v4.7.1-beta.119\n关于页调整：\n• 分组内依次显示：应用、名称、包名、版本、权限。\n• 新增包名显示（com.ddh.GTGo）。\n• 版本号直接显示完整版本（4.7.1-beta.119），不再重复追加构建号。\n• 版本与权限行统一右箭头，样式与功能设置入口一致。\n| 项 | 值 |\n|---|---|\n| 版本 | 4.7.1-beta.119 |\n| 构建号 | 119 |\n| IPA | GTGo-beta-4.7.1-119.ipa |\n| SHA-256 | 2c4fb2dca93bedd4b95995555c5686b0bccd9725250a44087f6e49d68754b06b |"
+            },
+            {
+              "version": "4.7.0-beta.118",
+              "buildVersion": "118",
+              "date": "2026-12-17T17:44:56Z",
+              "size": 4715912,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.7.0-beta.118/GTGo-beta-4.7.0-118.ipa",
+              "localizedDescription": "v4.7.0-beta.118\n设置页更新流程改版 + 侧载下载修复：\n• 删除设置「应用」分组；权限设置（无图标）移入「关于」。\n• 版本行右侧加箭头，有新版本显示红点；点击弹出更新抽屉：\n  检查更新、更新源设置、采用测试版本（默认关，只检查正式版）、自动检查更新（默认开，启动静默检查、出错不提示、有新版本才弹窗）。\n• 抽屉下方展示新版本号与分条排版的更新内容，附「立即安装」「不再提醒」；不再提醒后不再弹窗也不再显示红点。\n• 安装与「下载安装包」统一使用带反代的直链下载（竞速胜出的反代前缀，回退 gh-proxy.org），不再直连 GitHub release；\n  「选择安装方式」弹窗定位到检查更新行。\n• 修复 SideStore 更新时开启 LocalDevVPN 回调后立即被关闭 VPN 的竞态（先等回到前台且回环就绪，再写入待收尾并发起安装）。\n| 项 | 值 |\n|---|---|\n| 版本 | 4.7.0-beta.118 |\n| 构建号 | 118 |\n| IPA | GTGo-beta-4.7.0-118.ipa |\n| SHA-256 | d0ceb4ce8033677597abc99658205298288cbc962c1a2c340790c0257632adcd |"
+            },
+            {
+              "version": "4.6.1-beta.117",
+              "buildVersion": "117",
+              "date": "2026-12-17T17:23:03Z",
+              "size": 4660533,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.6.1-beta.117/GTGo-beta-4.6.1-117.ipa",
+              "localizedDescription": "v4.6.1-beta.117\n• 修复应用未启动（冷启动）时桌面快捷项无响应：场景连接选项中的快捷项与 URL 此前被忽略，现全部经统一入口处理，最新文件、快捷人资、自助外勤等均可冷启动直接执行（模拟器已验证）。\n• 修复自助外勤经 LocalDevVPN 回调后模拟成功不跳转：成功时若 App 非活跃则记录待跳标记，回到前台自动补跳广铁通控制台。\n• 蜂窝手动模式：模拟完成后先提示开回蜂窝数据，检测到恢复后再跳转广铁通。\n| 项 | 值 |\n|---|---|\n| 版本 | 4.6.1-beta.117 |\n| 构建号 | 117 |\n| IPA | GTGo-beta-4.6.1-117.ipa |\n| SHA-256 | 2f64f38087c26fa8c95162dfb0babaf2e408430e3a679313c5c7468ec300157b |"
+            },
+            {
+              "version": "4.6.0-beta.116",
+              "buildVersion": "116",
+              "date": "2026-12-17T16:53:50Z",
+              "size": 4659926,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.6.0-beta.116/GTGo-beta-4.6.0-116.ipa",
+              "localizedDescription": "v4.6.0-beta.116\n快捷指令位置参数增强：\n• 「自助外勤」与「位置模拟」快捷指令都支持填写经纬度或地点名称（地点名称取地图搜索第一个结果）。\n• 经纬度与地点名称一次只能设置一组（同时填写会提示冲突）；经纬度需成组填写。\n• 未填写时自助外勤仍使用设置中预选的收藏地址；普通位置模拟需提供参数。\n• 位置类快捷动作不依赖文件访问解析，不影响「最新文件」类快捷动作的响应速度。\n| 项 | 值 |\n|---|---|\n| 版本 | 4.6.0-beta.116 |\n| 构建号 | 116 |\n| IPA | GTGo-beta-4.6.0-116.ipa |\n| SHA-256 | bc248b12be008d64536311c3ef7ca8c3b03c869403a23f556ae23b6a4c365608 |"
+            },
+            {
+              "version": "4.5.1-beta.115",
+              "buildVersion": "115",
+              "date": "2026-12-17T16:46:12Z",
+              "size": 4647924,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.5.1-beta.115/GTGo-beta-4.5.1-115.ipa",
+              "localizedDescription": "v4.5.1-beta.115\n• 人资页下拉：任意下拉松手后「快捷人资」胶囊显现 4 秒；刷新阈值提高到屏幕高度 1/3，仍需最高点立即松手才刷新，回拉取消。\n• 修复「自助外勤」冷启动不生效，以及长耗时模拟成功后不跳转的问题（持久化标记，模拟成功统一跳转广铁通控制台）。\n• 检查更新：发现新版本弹窗新增「下载安装包」；检测到多个侧载工具时弹窗选择用哪个安装。\n| 项 | 值 |\n|---|---|\n| 版本 | 4.5.1-beta.115 |\n| 构建号 | 115 |\n| IPA | GTGo-beta-4.5.1-115.ipa |\n| SHA-256 | b191c8c9a8c2dde6244dfbeeb501beb29be89f8b8c6c80d8d6aae6bd8dcb45f1 |"
+            },
+            {
+              "version": "4.5.0-beta.114",
+              "buildVersion": "114",
+              "date": "2026-12-17T16:22:37Z",
+              "size": 4639867,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.5.0-beta.114/GTGo-beta-4.5.0-114.ipa",
+              "localizedDescription": "v4.5.0-beta.114\n• 新增「自助外勤」快捷操作：设置→位置设置预选收藏地址，支持快捷指令 / 桌面长按快捷项 / gtgo://selffieldwork；用该地址直接开始位置模拟，成功后深链跳转广铁通控制台。\n• 下拉刷新阈值提高到 170pt，且仅在到达最远点后立即松手才刷新，任何回拉都取消。\n• 修复人资页状态栏点击与点选中的 Tab 回顶。\n• 检查更新：SideStore 全自动安装流程（Apple ID 服务连通 → 回环链路 → 必要时拉起 LocalDevVPN 等待就绪 → 安装 → 返回后自动关 VPN 并软重启；缺条件弹窗含重试/下载安装包）。\n| 项 | 值 |\n|---|---|\n| 版本 | 4.5.0-beta.114 |\n| 构建号 | 114 |\n| IPA | GTGo-beta-4.5.0-114.ipa |\n| SHA-256 | 3c34ad3dc56ed975abe44b9f23c7b352d3962064aff365a673c962bbd4f8bd62 |"
+            },
+            {
+              "version": "4.4.3-beta.113",
+              "buildVersion": "113",
+              "date": "2026-12-17T15:18:02Z",
+              "size": 4609519,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.4.3-beta.113/GTGo-beta-4.4.3-113.ipa",
+              "localizedDescription": "v4.4.3-beta.113\n人资页体验修复与更新通道重做：\n• 下拉手势：滚动容差放宽到 6px，回拉不刷新，超过阈值松手才刷新；恢复状态栏/点选 Tab 回顶。\n• 顶部：全屏延伸到状态栏，按页面首个可见内容位置自动下移页头，蓝色背景图铺满状态栏。\n• 底部：页内「首页/我的」保持原样式全宽悬浮在 App 标签栏上方；内容可透到标签栏玻璃后；消除最底部灰色横条。\n• 水印清除：覆盖 mask_div 平铺水印层。\n• 检查更新：并发多反代/镜像竞速、支持自定义更新源（设置→更新源）、按运行环境自动调用 LiveContainer/SideStore/AltStore 安装；仓库已公开作为默认更新源。\n| 项 | 值 |\n|---|---|\n| 版本 | 4.4.3-beta.113 |\n| 构建号 | 113 |\n| IPA | GTGo-beta-4.4.3-113.ipa |\n| SHA-256 | 5a3520abbc31c294803605b4f03f33876bae2621a2b7996fb9465a68d69bd6b6 |"
+            },
+            {
+              "version": "4.4.2-beta.112",
+              "buildVersion": "112",
+              "date": "2026-12-17T13:09:57Z",
+              "size": 4592457,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.4.2-beta.112/GTGo-beta-4.4.2-112.ipa",
+              "localizedDescription": "v4.4.2-beta.112\n人资页交互改版与文件页精简：\n• 人资页移除左上刷新 / 右上快捷跳转悬浮按钮及随滚动显隐逻辑；改为页面顶部下拉：\n• 下拉跟随手指出现「快捷人资」胶囊，松手钉住 4 秒，点击经广铁通深链跳转；\n• 继续下拉显示「松手刷新」，拉过阈值松手才刷新；回拉到阈值内松手不触发。\n• 移除「最新聊天图片」全部入口（主页长按 / 快捷菜单 / App Intent / 深链）。\n• 文件页「最新」分组取消逐行小字，页脚统一「长按查看全部」。\n• 设置页「权限设置」「检查更新」整行可点。\n• 人资设置网页标识默认微信内置，去掉「兼容浏览器（推荐）」字样。\n环境要求：iOS 18+；文件访问需 hotd0g 载体文件夹或 TrollStore/越狱环境。\n| 项 | 值 |\n|---|---|\n| 版本 | 4.4.2-beta.112 |\n| 构建号 | 112 |\n| IPA | GTGo-beta-4.4.2-112.ipa |\n| SHA-256 | 9fa82b3eb0f223196482fbc3978aaabab0c3f022a4820ae3323c32f59f80708f |"
+            },
+            {
+              "version": "4.4.1-beta.111",
+              "buildVersion": "111",
+              "date": "2026-12-17T11:44:40Z",
+              "size": 4596370,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.4.1-beta.111/GTGo-beta-4.4.1-111.ipa",
+              "localizedDescription": "v4.4.1-beta.111\n人资页修复与优化：\n• 登录选择浮层恢复「重置密码」选项；点击空白不再关闭，关闭后可经右上角「登录」按钮重新唤起（游客态悬浮栏常驻）。\n• 底部留白改按页面自身底部导航高度计算，标签栏遮挡高度改为原生实测——底部标签栏恢复液态玻璃透视页面内容。\n• 新增页面水印清除注入：隐藏平铺水印覆盖层，持续巡检防止页面重建。\n环境要求：iOS 18+；文件访问需 hotd0g 载体文件夹或 TrollStore/越狱环境。\n| 项 | 值 |\n|---|---|\n| 版本 | 4.4.1-beta.111 |\n| 构建号 | 111 |\n| IPA | GTGo-beta-4.4.1-111.ipa |\n| SHA-256 | a600fb65dd6a7c0e8accb448a4777e7f6ee6083a63cfc8fe9814079749162f9e |"
+            },
+            {
+              "version": "4.4.0-beta.110",
+              "buildVersion": "110",
+              "date": "2026-12-17T11:19:57Z",
+              "size": 4587624,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.4.0-beta.110/GTGo-beta-4.4.0-110.ipa",
+              "localizedDescription": "v4.4.0-beta.110\n沙箱通道收敛为 hotd0g：\n• 完全移除 worse_query（App Group 缓存交换、containermanagerd 查询、LaunchServices .csstore 解析、fsgetpath inode 扫描）\n• 容器定位改为热狗列目录 + 容器标识匹配；授权句柄 192 条 LRU 复用并释放\n• 访问设置去掉通道路由选项\n人资跳转：\n• 右上角跳转默认广铁通工作台 /mobile/uk/application（空值回退工作台）\n• 跳转目标支持自定义路径；按钮改名「快捷跳转」\n文档：DESIGN.md 与 repo wiki 同步至当前模块结构。\n| 项 | 值 |\n|---|---|\n| 版本 | 4.4.0-beta.110 |\n| 构建号 | 110 |\n| IPA | GTGo-beta-4.4.0-110.ipa |\n| SHA-256 | ac63f54331b7f505fa66bfd48b321d6fac61cb0b0f33dd31f7b6cab93dc2f52b |"
+            },
+            {
+              "version": "4.3.0-beta.109",
+              "buildVersion": "109",
+              "date": "2026-12-16T09:53:32Z",
+              "size": 4606870,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.3.0-beta.109/GTGo-beta-4.3.0-109.ipa",
+              "localizedDescription": "4.3.0-beta.109 人资页回顶与下拉刷新\n• 回顶三通道：状态栏点击拦截 + 系统 Tab/状态栏手势（1pt 垫层命中后 KVO 转发）+ 页面内滚动容器平滑回顶\n• 顶部下拉刷新：触底快速重载，登录会话保留\n• 悬浮按钮停手隐藏 4s→3s\n• 含此前全部修复（底部留白、状态栏不闪黑、快捷人资静默启动、文件设置平铺）"
+            },
+            {
+              "version": "4.2.2-beta.108",
+              "buildVersion": "108",
+              "date": "2026-12-16T09:19:56Z",
+              "size": 4598660,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.2.2-beta.108/GTGo-beta-4.2.2-108.ipa",
+              "localizedDescription": "4.2.2-beta.108 短页面避让与回顶修复\n• 悬浮按钮停手 4 秒自动隐藏，轻点页面或上滚唤出；不可滚动的短页面不再被按钮压住\n• WebView 开启 scrollsToTop：点选中的 Tab / 状态栏可回到页面顶部（与原生列表一致）\n• 含上一版全部修复：底部留白 v2、状态栏闪黑、快捷人资静默启动、文件设置平铺"
+            },
+            {
+              "version": "4.2.1-beta.107",
+              "buildVersion": "107",
+              "date": "2026-12-16T09:07:03Z",
+              "size": 4597099,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.2.1-beta.107/GTGo-beta-4.2.1-107.ipa",
+              "localizedDescription": "4.2.1-beta.107 人资页遮挡与启动体验修复\n• 页面内容底部留白加大（OFFSET+导航高度+间隙写入滚动容器），底部内容不再被遮挡\n• 悬浮按钮滚动自动隐藏，上滚或停手 1.6 秒恢复\n• 人资页不再延伸至状态栏：站内翻页动画期间状态栏区域不再闪黑\n• 「快捷人资」长按启动即静默直达广铁通（启动瞬间置空界面，不再闪现 GTGo）\n• 文件设置：访问状态明细平铺进二级页，取消「访问详情」三级页"
+            },
+            {
+              "version": "4.2.0-beta.106",
+              "buildVersion": "106",
+              "date": "2026-12-16T08:35:50Z",
+              "size": 4597481,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.2.0-beta.106/GTGo-beta-4.2.0-106.ipa",
+              "localizedDescription": "4.2.0-beta.106 大清理：移除隧道与打卡抽屉\n• 删除 aTrust/Sangfor SDK 隧道整套与 HCM 原生服务层（约 -4300 行）\n• 人资页 = WebView + 刷新 + 右上角「考勤打卡」深链直达按钮\n• 深链全量路由目录（60+ 页面），设置中可选右上角按钮跳转目标\n• 快捷菜单：人资主页（改名）、新增「快捷人资」长按后台静默深链\n• 底部导航注入上移 86pt，不再被浮动 TabBar 遮挡\n• IPA 回落至 4.4MB（无 SDK 嵌入）"
+            },
+            {
+              "version": "4.1.0-beta.105",
+              "buildVersion": "105",
+              "date": "2026-12-16T08:10:34Z",
+              "size": 17097878,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.1.0-beta.105/GTGo-beta-4.1.0-105.ipa",
+              "localizedDescription": "4.1.0-beta.105（私用版·版本号规则校正）\n按既有版本规则校正：4.0.0（自建隧道为大版本）之后，101 为修复（严格应为 4.0.1，已发布不追溯）；102–104 连续新增「打卡跳转」小功能，按「新增小功能升第二位」计入次版本位——当前代码重发为 4.1.0-beta.105（构建号照常 +1），功能与 beta.104 一致。\n功能（同 beta.104）\n• 人资页右上角：默认深链直达广铁通考勤打卡 <scheme>://WidgetExtension?/mobile/attend\n• 设置「右上角按钮跳转」：方式（深链/快捷指令/仅打开广铁通）+ 目标（考勤打卡/工作台/我的/通讯录/自定义路径）\n• 自建隧道（Sangfor SDK 集成、认证/短信/隧道状态）与内网 SSO 打卡页保留\nSHA-256: 9348d57ef62f949ec29ef955afe0a487305261a10c4e93a793c8013ab5f03a2a"
+            },
+            {
+              "version": "4.0.0-beta.104",
+              "buildVersion": "104",
+              "date": "2026-12-16T08:04:41Z",
+              "size": 17097897,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.0.0-beta.104/GTGo-beta-4.0.0-104.ipa",
+              "localizedDescription": "4.0.0-beta.104（私用实验版）\n深链直达（默认）为考勤打卡\n• 从广铁通二进制枚举出全部 63 条 /mobile/ Web 路由，并确认其小组件深链形态：<scheme>://WidgetExtension?<web路径>\n• 人资页右上角按钮默认：com.weaver.emobile10://WidgetExtension?/mobile/attend → 直接打开广铁通考勤打卡页（scheme 回退 emobile10，再回退唤醒 App）\n设置 → 人资设置 →「右上角按钮跳转」\n• 方式：深链直达（默认）/ 快捷指令（WVAttendanceIntent）/ 仅打开广铁通\n• 目标：考勤打卡（默认）/ 工作台 / 我的 / 通讯录 / 自定义路径（任意 /mobile/… 路由）\n已知可用路由（节选，全部内置可选）\n考勤打卡 /mobile/attend、考勤范围 /mobile/attend/kqScope、工作台 /mobile/uk/application、我的 /mobile/uk/me、通讯录 /mobile/hrm/addressBook/main、名片扫描 /mobile/hrm/nameCardScan/、门户视图 /mobile/ebdpage/view/… 等。\nSHA-256: a40e0b2c2db8ccaf6a33deb7be46b5588a45e1542b99936b9c8b11f7c4f831a9"
+            },
+            {
+              "version": "4.0.0-beta.101",
+              "buildVersion": "101",
+              "date": "2026-12-16T07:45:52Z",
+              "size": 17087500,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.0.0-beta.101/GTGo-beta-4.0.0-101.ipa",
+              "localizedDescription": "4.0.0-beta.101（私用实验版）\n修复\n• 认证闪退：所有 SDK 调用（初始化/认证/短信/隧道启停/状态/注销/日志）全部加异常护栏，任何 ObjC 异常都会转成界面上的错误文案（「认证状态」与日志尾部），不再崩溃\n• 内网抽屉弹不出来：同层双 sheet 冲突 → 改为「打卡挂根视图 + 内网挂子节点」\n• 内网抽屉主线程卡死：Cookie 读取改为复用 AppModel 已解析的容器路径（移除重复容器扫描），并加超时兜底\n模拟器已全量验证\n• 人资设置「自建隧道」区：正常打开、凭据预填、认证失败文案正确透出\n• 内网抽屉：正常弹出、失败提示秒级出现、主线程零阻塞\n使用\n1. 侧载本 IPA（签名保留 App Group group.com.ddh.GTGo）\n2. 设置 → 人资设置 → 自建隧道（4.0·实验）→「认证并启动隧道」\n3. 短信二次认证按提示提交；成功后隧道状态应为「已连接」\n4. 人资页右上「内网」→ 免密进入内网打卡页\nSHA-256: 05d4264a717355cd20a5c92b415aeb1bc9f0347b96a9627452f7f0d38782a367"
+            },
+            {
+              "version": "4.0.0-beta.100",
+              "buildVersion": "100",
+              "date": "2026-12-16T06:45:23Z",
+              "size": 17085656,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.0.0-beta.100/GTGo-beta-4.0.0-100.ipa",
+              "localizedDescription": "4.0.0-beta.100 自建隧道（私用实验版）\n> 仅限本人设备侧载使用（私有仓库，含企业授权 SDK 组件，请勿外传）。\n内容\n• 自建 aTrust 隧道：集成 Sangfor 安全 SDK（宿主应用 VPN 模式），GTGo 进程内独立建立到网关的隧道，不依赖广铁通/移动安全防护进程\n• 设置 → 人资设置 → 自建隧道（4.0·实验）：服务器（默认 gtapp.gzrailway.com.cn:7443）、账号、密码、短信二次认证、隧道状态与日志尾部；认证成功后隧道自动启动\n• 人资页「内网」按钮：读取广铁通 eteams 会话 → 官方 SSO 链（setToken → login_by_sso）免密打开内网打卡页，配合微信定位桥可直接打卡\n• SDK 默认 hook WKWebView：启动隧道后 WebView 流量自动经隧道\n使用\n1. 侧载本 IPA（签名保留 App Group group.com.ddh.GTGo）\n2. 人资设置 → 自建隧道 → 「认证并启动隧道」（凭据已预填本机默认值）\n3. 如需短信验证码，提交后等待「认证成功」，状态变为「已连接」\n4. 人资页右上「内网」→ 进入内网打卡页\n5. 注意：与广铁通/移动安全防护同账号可能互踢，测试期只保留一个在线\nSHA-256: c94ad9a417893dcaee73eaec4906ac644cac91bef1791776cb8688ac62f3b0c7"
+            },
+            {
+              "version": "3.10.0-beta.98",
+              "buildVersion": "98",
+              "date": "2026-12-16T04:50:02Z",
+              "size": 4787739,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v3.10.0-beta.98/GTGo-beta-3.10.0-98.ipa",
+              "localizedDescription": "彻底移除隧道功能；人资设置新增广铁通深链（emobile10）实验探测，五种候选格式唤起广铁通打开目标页面。"
+            },
+            {
+              "version": "3.9.1-beta.97",
+              "buildVersion": "97",
+              "date": "2026-12-16T04:41:44Z",
+              "size": 4974216,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v3.9.1-beta.97/GTGo-beta-3.9.1-97.ipa",
+              "localizedDescription": "修复真实隧道识别误判（物理口一致即直连）；内网页面加前置可达性检查；构建链防幽灵重复文件。"
+            },
+            {
+              "version": "3.9.0-beta.96",
+              "buildVersion": "96",
+              "date": "2026-12-16T04:14:54Z",
+              "size": 4971549,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v3.9.0-beta.96/GTGo-beta-3.9.0-96.ipa",
+              "localizedDescription": "隧道 Tab 新增内网可达巡检（逐接口试连内网 HCM 找承载隧道）与本地代理探测（127.0.0.1 SOCKS5/HTTP CONNECT 握手，应对 aTrust 应用内 SDK 模式）。"
+            },
+            {
+              "version": "3.8.0-beta.95",
+              "buildVersion": "95",
+              "date": "2026-12-16T02:58:32Z",
+              "size": 4948748,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v3.8.0-beta.95/GTGo-beta-3.8.0-95.ipa",
+              "localizedDescription": "人资页新增「内网」模式：读广铁通 eteams 会话走官方 SSO 链免密打开内网打卡页（aTrust 隧道或办公内网直连时可用，绕开公网 WAF）。"
+            },
+            {
+              "version": "3.7.0-beta.94",
+              "buildVersion": "94",
+              "date": "2026-12-16T02:28:54Z",
+              "size": 4932117,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v3.7.0-beta.94/GTGo-beta-3.7.0-94.ipa",
+              "localizedDescription": "隧道 Tab 新增 aTrust/VPN 配置挖掘：扫描广铁通与 aTrust 容器找服务器地址等线索；默认检测新增 aTrust 网关 gtapp.gzrailway.com.cn:7443。"
+            },
+            {
+              "version": "3.6.0-beta.93",
+              "buildVersion": "93",
+              "date": "2026-12-16T01:59:31Z",
+              "size": 4903829,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v3.6.0-beta.93/GTGo-beta-3.6.0-93.ipa",
+              "localizedDescription": "隧道 Tab：每条隧道/接口显示本机 IP，接口去重合并全量，选中接口自动重测内网连通，真实出口隧道识别与路径指示。"
+            },
+            {
+              "version": "3.4.0-beta.91",
+              "buildVersion": "91",
+              "date": "2026-12-16T01:35:37Z",
+              "size": 4868039,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v3.4.0-beta.91/GTGo-beta-3.4.0-91.ipa",
+              "localizedDescription": "新增「隧道」Tab：扫描全部接口/隧道供选择，内置内网服务默认检测（10.160.11.239:8000 / 10.160.15.80 人资 / 10.160.16.190:6006），接口探测可钉住指定隧道；打卡接口 400 修复（会话密钥共存）与页面通道兜底。"
+            },
+            {
+              "version": "3.3.1-beta.89",
+              "buildVersion": "89",
+              "date": "2026-12-15T23:48:44Z",
+              "size": 4770815,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v3.3.1-beta.89/GTGo-beta-3.3.1-89.ipa",
+              "localizedDescription": "修复打卡页与后台通道互踢会话密钥导致的接口 400（自动清障恢复）；接口打卡全程进度、超时保护、页面通道兜底；打卡按钮直接打开抽屉。"
+            },
+            {
+              "version": "3.3.0-beta.88",
+              "buildVersion": "88",
+              "date": "2026-12-15T18:07:10Z",
+              "size": 4752512,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v3.3.0-beta.88/GTGo-beta-3.3.0-88.ipa",
+              "localizedDescription": "打卡抽屉新增接口打卡：经隐藏引擎直提外勤签到（坐标取位置页选中点），绕开网页 WAF 限制；meta 救援。"
+            },
+            {
+              "version": "3.2.3-beta.87",
+              "buildVersion": "87",
+              "date": "2026-12-15T17:42:53Z",
+              "size": 4718370,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v3.2.3-beta.87/GTGo-beta-3.2.3-87.ipa",
+              "localizedDescription": "打卡页 /hcm/api/ 请求经隐藏引擎代理（重试/清障/回退/fetch 适配），修复 meta 40x 导致表单与定位卡死；保留打卡接口诊断开关。"
+            },
+            {
+              "version": "3.2.1-beta.85",
+              "buildVersion": "85",
+              "date": "2026-12-15T17:07:38Z",
+              "size": 4644575,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v3.2.1-beta.85/GTGo-beta-3.2.1-85.ipa",
+              "localizedDescription": "打卡页默认微信内置 UA（修复页面接口 501）；兜底定位与位置页选中坐标联动；微信桥支持字符串回调。"
+            },
+            {
+              "version": "3.2.0-beta.84",
+              "buildVersion": "84",
+              "date": "2026-12-15T17:02:21Z",
+              "size": 4643605,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v3.2.0-beta.84/GTGo-beta-3.2.0-84.ipa",
+              "localizedDescription": "人资设置粘贴公众号文章链接解析 __biz 后，打卡按钮直接跳转「广小铁」服务号主页；未配置时复制链接+唤起微信兜底。"
+            },
+            {
+              "version": "3.1.1-beta.83",
+              "buildVersion": "83",
+              "date": "2026-12-15T16:55:28Z",
+              "size": 4631686,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v3.1.1-beta.83/GTGo-beta-3.1.1-83.ipa",
+              "localizedDescription": "修复微信跳转 invalid_source：复制打卡链接并唤起微信，提示粘贴打开；弹窗一键转应用内同款外勤页。"
+            },
+            {
+              "version": "3.1.0-beta.82",
+              "buildVersion": "82",
+              "date": "2026-12-15T16:46:28Z",
+              "size": 4631890,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v3.1.0-beta.82/GTGo-beta-3.1.0-82.ipa",
+              "localizedDescription": "打卡按钮唤起微信打开真实外勤打卡链接（复制兜底，长按应用内打开）；位置模拟默认地址改为广州铁路集团；版本号回归语义化规范。"
+            },
+            {
+              "version": "3.0.0-beta.81",
+              "buildVersion": "81",
+              "date": "2026-12-15T16:38:05Z",
+              "size": 4621943,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v3.0.0-beta.81/GTGo-beta-3.0.0-81.ipa",
+              "localizedDescription": "打卡抽屉直接打开 /hcm/v common_model_nav 真实外勤表单页（微信同款）；定位三层固定坐标兜底；自动进入移动签到兜底。"
+            },
+            {
+              "version": "3.0.0-beta.80",
+              "buildVersion": "80",
+              "date": "2026-12-15T16:20:38Z",
+              "size": 4622684,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v3.0.0-beta.80/GTGo-beta-3.0.0-80.ipa",
+              "localizedDescription": "考勤 Tab 改回「人资」；登录方式选择浮窗标题改为「登录广铁集团人力资源」。"
+            },
+            {
+              "version": "3.0.0-beta.79",
+              "buildVersion": "79",
+              "date": "2026-12-15T16:15:37Z",
+              "size": 4622697,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v3.0.0-beta.79/GTGo-beta-3.0.0-79.ipa",
+              "localizedDescription": "v3.0-beta.79 — 登录方式选择 + 打卡定位三层兜底\n未登录原生引导\n• 检测到登录页（/login 或密码框）自动弹出「登录方式选择」浮层\n• 三个入口：验证码登录 / 账号密码登录 / 重置密码（均使用官方登录地址格式）\n• 入口 URL：/hcm/login?app_type=pre_emp_enter&mode=GETCODE|PWD&next={host}/hcm/\n• 验证码页实测正常渲染（手机号 + 图形验证码 + 获取验证码）\n打卡定位（三层拦截 + 固定坐标兜底，永不卡「位置定位中」）\n1. 微信桥 invoke('getLocation' / 'geoLocation')：原生定位 2.5s 超时即回固定坐标（新增直连 getLocation 支持）\n2. navigator.geolocation.getCurrentPosition：真实失败/超时回固定坐标\n3. navigator.geolocation.watchPosition：立即回固定坐标并每 3 秒刷新（新增）\n模拟器完整实测记录\n• 账号密码自动登录成功（登录态正确进入 HCM 首页）\n• 打卡抽屉正常打开、无「位置定位中」卡死\n• 定位探针双通道返回：geoLocation:ok, 23.1291,113.2644, accuracy:5\n• 未登录选择浮层、验证码登录页均正常弹出/渲染\nSHA-256\nb78c32e0626d84855d89546788da6016c41d75738374cd05067a5945e06e83cf"
+            },
+            {
+              "version": "3.0.0-beta.78",
+              "buildVersion": "78",
+              "date": "2026-12-15T15:29:59Z",
+              "size": 4593226,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v3.0.0-beta.78/GTGo-beta-3.0.0-78.ipa",
+              "localizedDescription": "打卡定位双通道+固定坐标兜底；打卡页新增网页标识切换（兼容浏览器/微信内置），浏览器模式定位与图片上传走系统通道；补相机/相册/麦克风权限。"
+            },
+            {
+              "version": "3.0.0-beta.77",
+              "buildVersion": "77",
+              "date": "2026-12-15T15:12:06Z",
+              "size": 4587252,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v3.0.0-beta.77/GTGo-beta-3.0.0-77.ipa",
+              "localizedDescription": "地图「回到我的位置」改用准星 scope 图标，与底部 Tab 定位图标区分。"
+            },
+            {
+              "version": "3.0.0-beta.76",
+              "buildVersion": "76",
+              "date": "2026-12-15T15:02:12Z",
+              "size": 4587259,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v3.0.0-beta.76/GTGo-beta-3.0.0-76.ipa",
+              "localizedDescription": "模拟 WeixinJSBridge 打通打卡页 wx.getLocation 全链路（原生 CoreLocation 回传）；考勤 WebView 延伸至底部导航栏下与玻璃融合，跟随系统夜间反色；打卡按钮改定位取景图标；位置搜索取消改液态玻璃圆钮。"
+            },
+            {
+              "version": "3.0.0-beta.75",
+              "buildVersion": "75",
+              "date": "2026-12-15T14:07:43Z",
+              "size": 4585204,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v3.0.0-beta.75/GTGo-beta-3.0.0-75.ipa",
+              "localizedDescription": "「图片媒体」改为整个相册最新（图片+视频，视频系统预览）；快捷菜单与快捷指令新增最新图片媒体，并与最新聊天图片并列可选。"
+            },
+            {
+              "version": "3.0.0-beta.74",
+              "buildVersion": "74",
+              "date": "2026-12-15T13:55:57Z",
+              "size": 4579997,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v3.0.0-beta.74/GTGo-beta-3.0.0-74.ipa",
+              "localizedDescription": "删除原生考勤页，人资改名考勤（全屏 WebView + 指纹打卡悬浮按钮，修复定位授权挂起）；设置按功能分组并可拖拽排序，修改后横幅一键软重启；权限设置浮层与检查更新（LC/SideStore/AltStore 分环境安装）；快捷菜单跨区拖拽；位置模拟与关键词搜索快捷指令；存储空间显示下载缓存可清理大小。"
+            },
+            {
+              "version": "3.0.0-beta.73",
+              "buildVersion": "73",
+              "date": "2026-12-15T11:31:33Z",
+              "size": 5048168,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v3.0.0-beta.73/GTGo-beta-3.0.0-73.ipa",
+              "localizedDescription": "设置集中化：新增设置 Tab（功能开关、数据访问、收藏、考勤、位置、关于）；功能开关可启用/关闭文件/考勤/人资/位置 Tab；应用快捷菜单可自定义主屏幕长按操作并拖拽排序；应用内搜索改名广铁通搜索；网页 Tab 改名并新增打卡快捷操作直跳打卡抽屉。"
+            },
+            {
+              "version": "2.9.0-beta.72",
+              "buildVersion": "72",
+              "date": "2026-12-15T10:08:38Z",
+              "size": 4973326,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v2.9.0-beta.72/GTGo-beta-2.9.0-72.ipa",
+              "localizedDescription": "吸收 WQ Files 高价值功能：hotd0g 备用沙箱通道（27.3+ 存活保障）、ZIP 解压、复制到/移动到/创建副本。"
+            },
+            {
+              "version": "2.8.1-beta.71",
+              "buildVersion": "71",
+              "date": "2026-12-15T08:59:54Z",
+              "size": 4847397,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v2.8.1-beta.71/GTGo-beta-2.8.1-71.ipa",
+              "localizedDescription": "修复位置 Tab 启动白屏（配对引导改为可见时弹出）。含 Blink 全部功能移植：地图选点/传送/恢复/摇杆/路线/配对/LocalDevVPN 互调。"
+            },
+            {
+              "version": "2.8.0-beta.70",
+              "buildVersion": "70",
+              "date": "2026-12-15T08:44:31Z",
+              "size": 4847729,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v2.8.0-beta.70/GTGo-beta-2.8.0-70.ipa",
+              "localizedDescription": "完整移植 Blink：地图选点/传送/恢复、摇杆微调、路线模拟、设备配对、LocalDevVPN 互调、后台保持，作为最右侧「位置」Tab。最低 iOS 18。"
+            },
+            {
+              "version": "2.7.14-beta.69",
+              "buildVersion": "69",
+              "date": "2026-12-15T08:09:26Z",
+              "size": 3146106,
+              "minOSVersion": "16.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v2.7.14-beta.69/GTGo-beta-2.7.14-69.ipa",
+              "localizedDescription": "网页 Tab：刷新移至左上，右上圆形打卡按钮弹出移动签到抽屉，共享登录态无需重复登录。"
+            },
+            {
+              "version": "2.7.13-beta.68",
+              "buildVersion": "68",
+              "date": "2026-12-15T08:04:40Z",
+              "size": 3134914,
+              "minOSVersion": "16.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v2.7.13-beta.68/GTGo-beta-2.7.13-68.ipa",
+              "localizedDescription": "修复网页 Tab 首次进入白屏（状态驱动加载）；底部三 Tab；我的申请四标签历史列表。"
+            },
+            {
+              "version": "2.7.12-beta.67",
+              "buildVersion": "67",
+              "date": "2026-12-15T07:17:56Z",
+              "size": 3131504,
+              "minOSVersion": "16.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v2.7.12-beta.67/GTGo-beta-2.7.12-67.ipa",
+              "localizedDescription": "底部导航新增网页 Tab，应用内完整访问 HCM 门户（共享登录态）；我的申请四标签历史列表；日历渲染修复。"
+            },
+            {
+              "version": "2.7.11-beta.66",
+              "buildVersion": "66",
+              "date": "2026-12-15T07:03:31Z",
+              "size": 3132743,
+              "minOSVersion": "16.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v2.7.11-beta.66/GTGo-beta-2.7.11-66.ipa",
+              "localizedDescription": "新增网页版考勤：应用内直接打开原始 HCM 站点操作（共享登录态）。我的申请四标签历史列表；考勤确认先生成报表。"
+            },
+            {
+              "version": "2.7.10-beta.65",
+              "buildVersion": "65",
+              "date": "2026-12-15T06:57:53Z",
+              "size": 3115124,
+              "minOSVersion": "16.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v2.7.10-beta.65/GTGo-beta-2.7.10-65.ipa",
+              "localizedDescription": "我的申请改为外勤/补签/休假/外出四标签历史列表；考勤确认先生成月度报表再列取；消息请求分页。"
+            },
+            {
+              "version": "2.7.9-beta.64",
+              "buildVersion": "64",
+              "date": "2026-12-15T06:43:42Z",
+              "size": 3101511,
+              "minOSVersion": "16.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v2.7.9-beta.64/GTGo-beta-2.7.9-64.ipa",
+              "localizedDescription": "打卡前先取 wx_js_sign 签名解除边缘机器人判定；重载重试两次；DOM 兜底等待 18 秒并重复点击提交。"
+            },
+            {
+              "version": "2.7.8-beta.63",
+              "buildVersion": "63",
+              "date": "2026-12-15T06:35:48Z",
+              "size": 3093208,
+              "minOSVersion": "16.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v2.7.8-beta.63/GTGo-beta-2.7.8-63.ipa",
+              "localizedDescription": "修复月份切换后的日历错乱：未来日期不再显示计划出勤，详情卡跟随月份。考勤确认回退上月，申请表单多级 meta 兜底。"
+            },
+            {
+              "version": "2.7.7-beta.62",
+              "buildVersion": "62",
+              "date": "2026-12-15T06:15:58Z",
+              "size": 3086543,
+              "minOSVersion": "16.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v2.7.7-beta.62/GTGo-beta-2.7.7-62.ipa",
+              "localizedDescription": "日历/列表/表单全部原生渲染；修复引擎会话缺失与 geocheck 405；打卡原生三连 + 页面重载重试 + 透传兜底。"
+            },
+            {
+              "version": "2.7.6-beta.61",
+              "buildVersion": "61",
+              "date": "2026-12-15T05:30:18Z",
+              "size": 3036803,
+              "minOSVersion": "16.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v2.7.6-beta.61/GTGo-beta-2.7.6-61.ipa",
+              "localizedDescription": "双域名支持 + 自动故障切换\n• 双 HCM 域名：微信正式域名（wxd209e8d8d56cf2bf.hcmcloud.cn）与广铁镜像域名（hcm.gzrailway.com.cn）\n• 自动模式（默认）：优先微信正式域名，网络级失败自动切换到镜像域名并重建 clearance，重试一次\n• 手动选择：考勤设置 → 考勤服务器（自动 / 微信正式域名 / 广铁镜像域名）\n• 三域名测速参考：gzrailway 走加速乐 CDN，TLS 握手更快（43ms vs 113ms）\nSHA-256\naaaba8218e2da42479d2b893d9b68ba2d9b0bfe96cd0438906a19472753bfd83"
+            },
+            {
+              "version": "2.7.5-beta.60",
+              "buildVersion": "60",
+              "date": "2026-12-15T05:26:01Z",
+              "size": 3026046,
+              "minOSVersion": "16.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v2.7.5-beta.60/GTGo-beta-2.7.5-60.ipa",
+              "localizedDescription": "考勤打卡 API 完整直连\n从真实抓包完整逆向打卡序列（Proxyman 全量解密）：\n• 完整三连请求：attend.signin.geocheck.without.regeo → time.sign.in.field.geo.check（签到用 punch.geo.check）→ time.sign.in.create\n• 精确载荷：嵌套 geo_location 对象、check_result 回传、timezone/offset_minutes、外勤事由走 description\n• 响应解密修复：新版 dynamic 响应为双层 base64 + AES 固定 IV，HCMCrypto 已支持\n• 打卡页 meta_state：签到 punch_vue / 外勤 fieldwork_vue\n• 网络失败自动回退 DOM 透传\nSHA-256\nb4999075b13d767166d047dbc7cd122fc9fc5972fa2295157fd20db0c22bba02"
+            },
+            {
+              "version": "2.7.4-beta.59",
+              "buildVersion": "59",
+              "date": "2026-12-15T02:26:50Z",
+              "size": 3022179,
+              "minOSVersion": "16.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v2.7.4-beta.59/GTGo-beta-2.7.4-59.ipa",
+              "localizedDescription": "考勤打卡 API 直连修复\n• 根因：瑞数 WAF 的 HKPQZIqe 每请求 token 只由浏览器 JS hook 附加，URLSession 直连缺少此 token\n• 修复：signInSubmit 改用 client.call()（WebView XHR 通道）\n• 新增：geoCheck 前置校验 + workflow.instance.create.and.start.v3 候选\n• 打卡页修正：签到 punch_vue / 外勤 fieldwork_vue\n• Wiki 更新：WAF 对抗和模型服务文档同步\nSHA-256\n2f17422b2a7c1e709bab0a04971cefb224b74d97eed51ad9fb8ef4a54623c0cc"
+            },
+            {
+              "version": "2.7.4-beta.58",
+              "buildVersion": "58",
+              "date": "2026-12-15T02:12:03Z",
+              "size": 3022426,
+              "minOSVersion": "16.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v2.7.4-beta.58/GTGo-beta-2.7.4-58.ipa",
+              "localizedDescription": "考勤打卡 API 直连修复\n• signInSubmit 重写：从 URLSession 直连改为 WebView XHR 通道，解决反爬 WAF 拦截\n• geoCheck 前置校验：提交前自动校验打卡位置范围\n• 打卡页 meta_state 修正：签到用 punch_vue，外勤用 fieldwork_vue\n• 分析文档：新增 ATTENDANCE_ANALYSIS.md 记录完整架构分析\nSHA-256\ncacc01f84fedc7b42d2aca74a28682acf3da81e9460ff44036e63af4903a5e64"
+            },
+            {
+              "version": "2.7.3-beta.57",
+              "buildVersion": "57",
+              "date": "2026-12-15T01:21:44Z",
+              "size": 3020732,
+              "minOSVersion": "16.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v2.7.3-beta.57/GTGo-beta-2.7.3-57.ipa",
+              "localizedDescription": "调试版本\n• WebSocket 抓包：HCMWebEngine 新增 XHR/fetch/WebSocket 全量流量拦截\n• 打卡 API 分析准备：新增 capturePunchPage() 和 dumpTraffic(label:) 方法\n• 无 UI 变更：纯引擎层改动，外部行为不变\nSHA-256\n710d9fbb94c4e569b1cbe1f5ab7d20b8636b6d3e0c0296263a75ddfc3b677f1f"
+            },
+            {
+              "version": "2.7.2-beta.56",
+              "buildVersion": "56",
+              "date": "2026-12-15T00:16:12Z",
+              "size": 3021245,
+              "minOSVersion": "16.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v2.7.2-beta.56/GTGo-beta-2.7.2-56.ipa",
+              "localizedDescription": "修复覆盖安装后要求重新登录：恢复会话遇到 WAF 412（清障 cookie 过期）时不再直接判为未登录，而是先在隐藏引擎重挑战、同步 cookie 再重试 get_auth，同 Bundle ID 覆盖安装后保持登录态。\nSHA-256 7c883317b65899733645f5a642ff6807993d832625dcf121e08842fc8a92ed7b"
+            },
+            {
+              "version": "2.7.1-beta.55",
+              "buildVersion": "55",
+              "date": "2026-12-15T00:12:18Z",
+              "size": 3020872,
+              "minOSVersion": "16.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v2.7.1-beta.55/GTGo-beta-2.7.1-55.ipa",
+              "localizedDescription": "登录默认密码选项（记忆选择），密码模式不再加载图形验证码；切到短信才按需加载。\n考勤设置齿轮提升到页面级工具栏，登录界面右上角也可见。\n接口调用日志新增「清空」按钮。\nSHA-256 697e9599659f5ef1c06ba61d36c1663aa517b93b0223adb4d7184a7ea1693e38"
+            },
+            {
+              "version": "2.7.0-beta.54",
+              "buildVersion": "54",
+              "date": "2026-12-15T00:04:18Z",
+              "size": 3019431,
+              "minOSVersion": "16.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v2.7.0-beta.54/GTGo-beta-2.7.0-54.ipa",
+              "localizedDescription": "考勤设置独立：考勤页右上角齿轮进入「考勤设置」（接口诊断开关/接口调用日志/崩溃日志），不再与文件页设置混在一起。\n其余同 2.6.0：打卡单页+精准地点选择+签到/外勤自选、日历按日实时+申请按钮、账户页头像上传/短信改密合并/姓名条入口。\nSHA-256 7c411503fc7814c7e7b1f09693da4a5947d445af367d26094ef4eea127192411"
+            },
+            {
+              "version": "2.6.0-beta.53",
+              "buildVersion": "53",
+              "date": "2026-12-14T23:56:56Z",
+              "size": 3008948,
+              "minOSVersion": "16.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v2.6.0-beta.53/GTGo-beta-2.6.0-53.ipa",
+              "localizedDescription": "打卡合并单页：信息+位置（高德 POI 精准搜索/手动地名覆盖）+外勤事由+「签到」「外勤」自选按钮；提交 API 优先（cookie 同步重试）+网页透传兜底，结果显示服务端原文。\n日历：点选日期实时加载该日真实考勤卡/打卡/休假/出差/加班记录；每日详情带补签/休假/外出申请按钮（DOM 表单桥接原生填写提交）。\n账户信息修改：新增修改头像（相册选择→站点文件上传）、短信验证改密合并入内；首页姓名条显示真实头像并作为唯一入口（右侧 >）。\n已知限制：外勤/签到提交接口返回 200 但台账未即时生成记录（疑需流程参数），网页透传依赖微信 JS-SDK 定位；需站点真实提交契约（微信端操作一次外勤并导出 HAR）方可完全打通。\nSHA-256 b5a572fc17ebf61240cf301b0593cc7266416e7ab4158e43e4031f00b9740fee"
+            },
+            {
+              "version": "2.5.0-beta.51",
+              "buildVersion": "51",
+              "date": "2026-12-14T23:17:49Z",
+              "size": 2939302,
+              "minOSVersion": "16.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v2.5.0-beta.51/GTGo-beta-2.5.0-51.ipa",
+              "localizedDescription": "打卡合并为单页：信息+位置+外勤事由，下方「签到」「外勤」两个按钮分别调用站点真实签到/外勤接口（vue 页对应页签）。\n地名支持手动输入覆盖，或从附近 POI 菜单选择（高德 regeo extensions=all），解决逆地理误差。\n其余同 2.4.0：日历可选日期、四列表真实记录、账户修改、密码重置、日志导出。\nSHA-256 281055f93cfa78744b462e72fd4765cc69ca2575b1a00d14eb41fc29d96ff067"
+            },
+            {
+              "version": "2.4.0-beta.50",
+              "buildVersion": "50",
+              "date": "2026-12-14T18:26:59Z",
+              "size": 2927456,
+              "minOSVersion": "16.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v2.4.0-beta.50/GTGo-beta-2.4.0-50.ipa",
+              "localizedDescription": "成品候选：逐页模拟器实测通过。\n• 签到/外勤：地址（本机坐标+高德逆地理，街道级）、范围横幅、提交走真实 vue 签到页（打卡/外勤页签）；范围外/定位未完成时禁止直接签到并提示走外勤\n• 日历：日期可点选，月格状态+所选日考勤时间段/状态/排班/班次时间/打卡/休假/出差/加班记录\n• 补签/休假/外出(含出差/学习)/考勤确认：真实记录列表（DOM 桥接），确认页当月无记录自动回退上月\n• 账户信息修改：邮箱/换绑手机/旧密码免短信改密，提交后回读校验、未生效如实提示\n• 修改密码：短信重置流 + 二级密码状态失败态文案\n• 启动会话恢复走原生 get_auth；接口调用日志/崩溃日志可导出\nSHA-256 127aee1930348e44e0c849c033f4d48e448914b13665f49fd7495aa6acf19640"
+            },
+            {
+              "version": "2.3.1-beta.49",
+              "buildVersion": "49",
+              "date": "2026-12-14T17:52:12Z",
+              "size": 2936345,
+              "minOSVersion": "16.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v2.3.1-beta.49/GTGo-beta-2.3.1-49.ipa",
+              "localizedDescription": "修复登录相位竞态（自动登录成功后不再被 prepareLogin 盖回登录页）；调试钩子登录后恢复会话；UITest 自动允许模拟器定位弹窗（此后不再弹）。\n日历合并月格（月初页）与今日卡/排班/打卡记录（今日页），无状态日不再误吞下一行日期。\nSHA-256 1c39dc03a9fd8f079733734dbee752253a7ffdc78f1d05908ead3177d1a29beb"
+            },
+            {
+              "version": "2.3.0-beta.48",
+              "buildVersion": "48",
+              "date": "2026-12-14T17:39:23Z",
+              "size": 2933849,
+              "minOSVersion": "16.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v2.3.0-beta.48/GTGo-beta-2.3.0-48.ipa",
+              "localizedDescription": "考勤数据改走 DOM 桥接：隐藏引擎加载真实功能页（与微信端同 URL），渲染后抽取结构化数据——补签/休假/外出/确认列表取 hc-list-item 行；日历取月状态格、今日考勤时间段与状态、今日排班与班次时间、打卡/休假/出差/加班记录。绕开针对原生客户端的业务接口拦截，仍无可见 WebView。\n登录/密码/短信/地名/定位校验/账户修改/日志导出保留。\nSHA-256 4dcb455b28ce90c5d34bf7a929c9a83cf8cc4e555ddc9edd0583d4d34d1205b1"
+            },
+            {
+              "version": "2.2.0-beta.47",
+              "buildVersion": "47",
+              "date": "2026-12-14T17:19:54Z",
+              "size": 2997052,
+              "minOSVersion": "16.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v2.2.0-beta.47/GTGo-beta-2.2.0-47.ipa",
+              "localizedDescription": "接口调用串行化+间隔+指数退避重试（该部署边缘节点在并发下随机返回 404/405/500/502/503/504/505）。\n模型与入口对齐网页端真实路由：补签=PunchRecord(personal)、休假=LeaveData(personal)、外出/出差/学习/活动=BusinessTripData(personal)、考勤确认=U_Attendance_summary_sheet(Staff+u_month)、日历=AttendCalendarStatistics(daily_report+custom_params.date)。\n邮箱修改改为提交后回读 get_auth 校验，未生效会如实提示而非假成功。\nSHA-256 69ad0c2e0f67eb1df5a05ae553ba706ebefc4757321c19e31ee2ab155d9fcc8a"
+            },
+            {
+              "version": "2.1.0-beta.46",
+              "buildVersion": "46",
+              "date": "2026-12-14T16:50:32Z",
+              "size": 2991315,
+              "minOSVersion": "16.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v2.1.0-beta.46/GTGo-beta-2.1.0-46.ipa",
+              "localizedDescription": "考勤数据接通真实契约：隐藏引擎 XHR 桥接（自动带瑞数 per-request token）+ dynamic(ha5) 传输策略（auth.dk 密钥）+ biz_type/state 路由参数。签到/外勤用 time.sign.in.meta 与 get.create.info，提交带候选回退；日历读 time.data.employee.list（AttendData 兜底，网关 503/504 自动重试）；地名经 location.info.get / 高德逆地理显示到街道级。\n新增：账户信息修改（邮箱、换绑手机、旧密码免短信改密）、设置→诊断→接口调用日志导出。\nSHA-256 f9cdc545931b68719446f8f0686794cb4b58453a0466fc0b7c2a3590ec76594b"
+            },
+            {
+              "version": "2.0.6-beta.45",
+              "buildVersion": "45",
+              "date": "2026-12-14T16:16:10Z",
+              "size": 2923478,
+              "minOSVersion": "16.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v2.0.6-beta.45/GTGo-beta-2.0.6-45.ipa",
+              "localizedDescription": "修复二级页闪退：设备崩溃栈为 SwiftUI EnvironmentObject.error()——NavigationLink push 出的考勤二级页未继承 session 环境对象。现对全部入口（日历/签到/外勤/补签/确认/活动/出差/我的申请/消息/修改密码）显式注入。\nSHA-256 ce8dc90cf27c907438ea2d94b12ddb61c54292fba0cfc07c53bb37f7d237aadf"
+            },
+            {
+              "version": "2.0.5-beta.44",
+              "buildVersion": "44",
+              "date": "2026-12-14T16:07:24Z",
+              "size": 2920921,
+              "minOSVersion": "16.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v2.0.5-beta.44/GTGo-beta-2.0.5-44.ipa",
+              "localizedDescription": "新增内置崩溃记录器：闪退后重开 App，设置 → 诊断 → 上次崩溃日志 可查看/分享崩溃栈（Objective-C 异常与致命信号均记录），用于定位侧载设备上的二级页闪退。\nSHA-256 7cc839c5b69840985744b32070b69a24217a98494d3db18b35d2f0e9ee3b10f6"
+            },
+            {
+              "version": "2.0.4-beta.43",
+              "buildVersion": "43",
+              "date": "2026-12-14T15:53:21Z",
+              "size": 2906386,
+              "minOSVersion": "16.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v2.0.4-beta.43/GTGo-beta-2.0.4-43.ipa",
+              "localizedDescription": "修复密码登录：form 表单体此前未转义 base64 中的 + 号，服务端按空格解析导致 RSA 密文损坏、登录必失败。现用严格 unreserved 字符集转义。已在无旧会话的干净环境验证密码登录成功（返回登录后首页）。\nSHA-256 6e4527989ea51f9cf422f3ebd370d8d33173ea60496d9d170b53de1f78edb0d3"
+            },
+            {
+              "version": "2.0.3-beta.42",
+              "buildVersion": "42",
+              "date": "2026-12-14T15:43:11Z",
+              "size": 2906332,
+              "minOSVersion": "16.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v2.0.3-beta.42/GTGo-beta-2.0.3-42.ipa",
+              "localizedDescription": "纯新身份包：App Group 仅 group.com.ddh.GTGo（entitlements 已嵌入 IPA，侧载重签时注册）。含本地化名称修正（中文/默认 通广铁、英文 GT Go）、容器防崩溃加固、接口未开放友好提示。\nSHA-256 508c42de9dcfbac98c11413ca65c0034f25ef5cb4dd6a0a317430712add333ad"
+            },
+            {
+              "version": "2.0.1-beta.38",
+              "buildVersion": "38",
+              "date": "2026-12-14T15:26:45Z",
+              "size": 2885135,
+              "minOSVersion": "16.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v2.0.1-beta.38/GTGo-beta-2.0.1-38.ipa",
+              "localizedDescription": "修复原生密码登录：RSA 密钥对由服务端按 hcm_login_key_id cookie 保存，此前原生 POST 未携带该 cookie 导致登录不生效；现同步引擎 cookie 后再提交。登录失败时透出服务端原文提示。\n已在无旧会话的干净环境验证密码登录成功。"
+            },
+            {
+              "version": "2.0.0-beta.37",
+              "buildVersion": "37",
+              "date": "2026-12-14T15:06:28Z",
+              "size": 2883231,
+              "minOSVersion": "16.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v2.0.0-beta.37/GTGo-beta-2.0.0-37.ipa",
+              "localizedDescription": "项目改名 GT Go / 通广铁（com.ddh.GTGo、group.com.ddh.GTGo、gtgo://）。考勤：日历与排班打卡时间段、签到/外勤与允许打卡地点、补签/确认/活动/出差、我的申请、消息、修改密码与密码登录。旧包为不同 identity，需卸载后安装。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
 }

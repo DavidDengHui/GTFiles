@@ -53,6 +53,10 @@ GT Go 使用 **hotd0g** 沙箱逃逸技术（无需越狱）直接读取广铁�
 
 产物位于 `build/GTGo-<标记>-<版本号>-<构建号>.ipa`（标记为 beta / release），版本号读取自工程构建设置。构建使用 `Release` / `iphoneos` 并显式关闭代码签名与代码覆盖率（`ENABLE_CODE_COVERAGE=NO`），打包前移除 DEBUG 演示容器及其平铺副本、执行 `strip -S -x` 裁剪本地与调试符号，再用 `zip -9` 压缩，打包后校验 zip 完整性并输出 SHA-256。
 
+## 更新源
+
+根目录 `appcast.json` 是唯一的 AltStore / SideStore 源文件：`apps[].versions` 收录全部历史版本，`apps[].releaseTracks` 将正式版（`stable`）与测试版（`nightly`）分开，SideStore 默认显示最新正式版，开启测试版更新后可查看测试版。`tools_hub` 工具站评论区只引用该文件的 raw 地址，应用内更新检查也读取同一文件。
+
 ## 技术参考
 
 - hotd0g 沙箱逃逸：[lostfnm/hotd0g](https://github.com/lostfnm/hotd0g)

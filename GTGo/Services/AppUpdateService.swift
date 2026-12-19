@@ -125,6 +125,9 @@ final class AppUpdateService: ObservableObject {
     @Published private(set) var isInstalling = false
     @Published private(set) var installStatusText = "正在更新中…"
     private(set) var latestUpdate: UpdateInfo?
+    /// AltStore 源中的最新正式版与测试版候选，按「采用测试版本」开关选择最新展示。
+    private var latestFormalUpdate: UpdateInfo?
+    private var latestBetaUpdate: UpdateInfo?
     /// 供「选择安装方式」弹窗定位：更新抽屉里「检查更新」行的全局坐标
     var chooserAnchorInWindow: CGRect?
     @Published private(set) var mutedVersion: String =
@@ -288,7 +291,7 @@ final class AppUpdateService: ObservableObject {
         errors.append(contentsOf: first.errors)
         if let info = first.info {
             recordWinner(first.winner)
-            finish(info)
+            finish(info, beta: first.betaInfo)
             return
         }
         let mirrorURLs = Self.mirrors(base)
@@ -297,7 +300,7 @@ final class AppUpdateService: ObservableObject {
             errors.append(contentsOf: second.errors)
             if let info = second.info {
                 recordWinner(second.winner)
-                finish(info)
+                finish(info, beta: second.betaInfo)
                 return
             }
         }
@@ -309,10 +312,23 @@ final class AppUpdateService: ObservableObject {
         state = .failed("更新源连接失败：\n" + detail)
     }
 
-    private func finish(_ info: UpdateInfo) {
-        latestUpdate = info
-        if Self.isNewer(info) {
-            state = .available(version: info.version, note: info.note ?? "")
+    private func finish(_ info: UpdateInfo, beta: UpdateInfo? = nil) {
+        latestFormalUpdate = info
+        latestBetaUpdate = beta
+        evaluateLatest()
+    }
+
+    private func evaluateLatest() {
+        guard let formal = latestFormalUpdate else { return }
+        let chosen: UpdateInfo
+        if Self.includeBeta, let beta = latestBetaUpdate, Self.isNewerInfo(beta, than: formal) {
+            chosen = beta
+        } else {
+            chosen = formal
+        }
+        latestUpdate = chosen
+        if Self.isNewer(chosen) {
+            state = .available(version: chosen.version, note: chosen.note ?? "")
         } else {
             state = .upToDate
         }
@@ -321,8 +337,8 @@ final class AppUpdateService: ObservableObject {
     func reset() { state = .idle }
 
     /// 切换「采用测试版本」后，按当前记录的最新版本重新评估是否可用。
-    func applyChannelFilter(reevaluate info: UpdateInfo) {
-        finish(info)
+    func applyChannelFilter(reevaluate _: UpdateInfo) {
+        evaluateLatest()
     }
 
     /// 记录 appcast 竞速胜出的反代前缀；直连/镜像胜出时置空回落默认反代。
@@ -389,8 +405,16 @@ final class AppUpdateService: ObservableObject {
         return false
     }
 
+    private static func isNewerInfo(_ lhs: UpdateInfo, than rhs: UpdateInfo) -> Bool {
+        let cmp = compareVersion(lhs.version, rhs.version)
+        if cmp != 0 { return cmp > 0 }
+        if let leftBuild = lhs.build, let rightBuild = rhs.build { return leftBuild > rightBuild }
+        return lhs.build != nil && rhs.build == nil
+    }
+
     struct RaceResult {
         let info: UpdateInfo?
+        let betaInfo: UpdateInfo?
         let errors: [String]
         let winner: String?
     }
@@ -404,7 +428,7 @@ final class AppUpdateService: ObservableObject {
             var fired = 0
             var win: String?
 
-            func finish(_ info: UpdateInfo?, winner: String? = nil) {
+            func finish(_ info: UpdateInfo?, betaInfo: UpdateInfo? = nil, winner: String? = nil) {
                 lock.lock()
                 if ended { lock.unlock(); return }
                 ended = true
@@ -412,7 +436,7 @@ final class AppUpdateService: ObservableObject {
                 win = winner
                 let winnerSnapshot = win
                 lock.unlock()
-                continuation.resume(returning: RaceResult(info: info, errors: snapshot, winner: winnerSnapshot))
+                continuation.resume(returning: RaceResult(info: info, betaInfo: betaInfo, errors: snapshot, winner: winnerSnapshot))
             }
 
             for raw in urls {
@@ -422,8 +446,8 @@ final class AppUpdateService: ObservableObject {
                 request.timeoutInterval = timeout
                 request.cachePolicy = .reloadIgnoringLocalCacheData
                 URLSession.shared.dataTask(with: request) { data, _, error in
-                    if let data, error == nil, let info = parseSource(data) {
-                        finish(info, winner: raw)
+                    if let data, error == nil, let parsed = parseSourceCandidates(data) {
+                        finish(parsed.primary, betaInfo: parsed.beta, winner: raw)
                         return
                     }
                     let why = error?.localizedDescription ?? "返回内容不是有效的源文件"
@@ -443,18 +467,39 @@ final class AppUpdateService: ObservableObject {
         }
     }
 
+    private static func parseVersionInfo(_ raw: [String: Any], app: [String: Any]) -> UpdateInfo? {
+        guard let version = raw["version"] as? String, !version.isEmpty else { return nil }
+        var build: Int?
+        if let number = raw["buildVersion"] as? NSNumber {
+            build = number.intValue
+        } else if let text = raw["buildVersion"] as? String {
+            build = Int(text)
+        }
+        let note = (raw["localizedDescription"] as? String)
+            ?? (raw["description"] as? String)
+            ?? (raw["releaseNotes"] as? String)
+            ?? (app["subtitle"] as? String)
+        return UpdateInfo(version: version,
+                          build: build,
+                          url: raw["downloadURL"] as? String,
+                          note: note,
+                          sidestoreUrl: raw["sidestoreUrl"] as? String)
+    }
+
     /// 兼容两种源格式：
     /// 1) 简易 appcast：{ version, build?, url?, note? }
-    /// 2) AltStore 源：{ apps: [ { bundleIdentifier, name, versions: [ { version, downloadURL } ] } ] }
-    static func parseSource(_ data: Data) -> UpdateInfo? {
+    /// 2) AltStore 源：{ apps: [ { bundleIdentifier, name, versions/releaseTracks } ] }
+    /// 返回正式版候选与测试版候选；切换「采用测试版本」时无需重新请求源文件。
+    static func parseSourceCandidates(_ data: Data) -> (primary: UpdateInfo, beta: UpdateInfo?)? {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
         if let version = object["version"] as? String, !version.isEmpty {
             let build = (object["build"] as? NSNumber)?.intValue
-            return UpdateInfo(version: version,
-                              build: build,
-                              url: object["url"] as? String,
-                              note: object["note"] as? String,
-                              sidestoreUrl: object["sidestoreUrl"] as? String)
+            let info = UpdateInfo(version: version,
+                                  build: build,
+                                  url: object["url"] as? String,
+                                  note: object["note"] as? String,
+                                  sidestoreUrl: object["sidestoreUrl"] as? String)
+            return (info, nil)
         }
         guard let apps = object["apps"] as? [[String: Any]], !apps.isEmpty else { return nil }
         let myID = Bundle.main.bundleIdentifier ?? ""
@@ -470,14 +515,39 @@ final class AppUpdateService: ObservableObject {
                 if name.contains("通广铁") || name.contains("GT Go") { named = app }
             }
         }
-        guard let app = matched ?? suffixed ?? named,
-              let versions = app["versions"] as? [[String: Any]],
-              let first = versions.first,
-              let version = first["version"] as? String, !version.isEmpty else { return nil }
-        return UpdateInfo(version: version,
-                          build: nil,
-                          url: first["downloadURL"] as? String,
-                          note: (first["localizedDescription"] as? String) ?? (app["subtitle"] as? String))
+        guard let app = matched ?? suffixed ?? named else { return nil }
+
+        var formal: [UpdateInfo] = []
+        var beta: [UpdateInfo] = []
+        if let tracks = app["releaseTracks"] as? [[String: Any]], !tracks.isEmpty {
+            for track in tracks {
+                let trackName = ((track["track"] as? String) ?? "").lowercased()
+                let isBetaTrack = trackName.contains("nightly") || trackName.contains("alpha") || trackName.contains("beta")
+                guard let releases = track["releases"] as? [[String: Any]] else { continue }
+                for raw in releases {
+                    guard let info = parseVersionInfo(raw, app: app) else { continue }
+                    if isBetaTrack { beta.append(info) } else { formal.append(info) }
+                }
+            }
+        } else if let versions = app["versions"] as? [[String: Any]] {
+            for raw in versions {
+                guard let info = parseVersionInfo(raw, app: app) else { continue }
+                if isTestVersion(info.version) { beta.append(info) } else { formal.append(info) }
+            }
+        }
+        let bestFormal = formal.sorted { isNewerInfo($0, than: $1) }.first
+        let bestBeta = beta.sorted { isNewerInfo($0, than: $1) }.first
+        if let primary = bestFormal {
+            return (primary, bestBeta)
+        }
+        if let primary = bestBeta {
+            return (primary, bestBeta)
+        }
+        return nil
+    }
+
+    static func parseSource(_ data: Data) -> UpdateInfo? {
+        parseSourceCandidates(data)?.primary
     }
 
     // MARK: - 安装策略
