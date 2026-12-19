@@ -9,7 +9,7 @@
 - App Group：`group.com.ddh.GTGo`（IPA 以 ad-hoc 签名嵌入 entitlements，侧载工具重签时注册/保留）
 - 快捷指令 / URL Scheme：`gtgo://`（latestChat / latestProcess / search / favorites / browse / attendance / location）
 - 最低系统：iOS 18.0（iPhone / iPad 通用）
-- 外观：iOS 26/27 使用系统液态玻璃，旧版本自动回退为材质效果；应用图标提供浅色/深色/着色三种显式包内变体（形状与位置一致，仅颜色区分），深色模式由系统直接读取深色图标
+- 外观：iOS 26/27 使用系统液态玻璃，旧版本自动回退为材质效果；应用图标提供浅色/深色/着色三种显式包内变体（形状与位置一致，仅颜色区分），深色模式由系统直接读取深色图标；源 PNG 经 oxipng + Zopfli 无损压缩
 - 分发：未签名 IPA，通过 SideStore / AltStore 等工具签名安装；兼容 TrollStore 环境
 
 ## 功能
@@ -60,4 +60,4 @@ GT Go 使用 **hotd0g** 沙箱逃逸技术（无需越狱）直接读取广铁�
 
 ## 版本
 
-当前：4.8.3-beta.135（Build 135）。版本规则：大范围重构或重磅新功能升第一位，新增小功能升第二位，纯界面完善与修复升第三位；构建号每次累加；未指定正式版时保留 beta 标记。详见 [DESIGN.md](DESIGN.md)。
+当前：4.8.4-beta.136（Build 136）。版本规则：大范围重构或重磅新功能升第一位，新增小功能升第二位，纯界面完善与修复升第三位；构建号每次累加；未指定正式版时保留 beta 标记。详见 [DESIGN.md](DESIGN.md)。

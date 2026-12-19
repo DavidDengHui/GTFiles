@@ -80,8 +80,8 @@
 
 - 以参考素材「铁路文件夹图标」为唯一形象（不透明满版，同 Blink/官方"文件"观感）：浅色玻璃底板 + 蓝色文件夹 + 白色液态玻璃铁路徽标。
 - 图标沿用 WQ Files 的声明方式：`Assets.xcassets/AppIcon.appiconset` 提供三张 universal 1024 图片——Any 浅色、Dark 深色变体（深色背景 + 深蓝文件夹 + 白色徽标）与 Tinted 着色变体（黑底灰度图形）；由 `ASSETCATALOG_COMPILER_APPICON_NAME=AppIcon` 编入 `Assets.car` 并在 Info.plist 生成 `CFBundleIcons/CFBundleIconName=AppIcon`，系统随外观直接读取软件包内对应图标，不依赖系统重绘。
-- 深浅色图标的所有元素形状与位置完全一致，仅颜色不同；三张源图均为 1024×1024 纯正方形满版，不绘制透明圆角或圆角遮罩，圆角由系统桌面裁切，避免双重圆角；PNG 不带 Alpha。
-- 浅色、深色、着色源图均用 Pillow 优化 + Zopfli 无损压缩（当前 387 KB / 354 KB / 143 KB）；源图存于 [DesignAssets/appicon-src](DesignAssets/appicon-src)，铁路徽标源文件见 [DesignAssets/tielu.svg](DesignAssets/tielu.svg)。
+- 深浅色图标的所有元素形状与位置完全一致，仅颜色不同；三张源图均为 1024×1024 纯正方形满版背景，不绘制外层圆角边框/圆角遮罩，圆角由系统桌面裁切，避免双重圆角；PNG 不带 Alpha。
+- 浅色、深色、着色源图均用 Pillow 预处理 + oxipng（Brute 滤镜 + Zopfli）无损压缩（当前 355 KB / 281 KB / 98 KB）；背景为纯正方形满版渐变，不绘制外层圆角边框；源图存于 [DesignAssets/appicon-src](DesignAssets/appicon-src)，铁路徽标源文件见 [DesignAssets/tielu.svg](DesignAssets/tielu.svg)。
 
 ## 6. 文案规范
 
