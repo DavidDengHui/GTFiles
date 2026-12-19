@@ -28,6 +28,15 @@
       ],
       "versions": [
         {
+          "version": "4.9.0",
+          "buildVersion": "139",
+          "date": "2026-12-19T05:32:17Z",
+          "size": 2214357,
+          "minOSVersion": "18.0",
+          "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.9.0/com.ddh.GTGo.ipa",
+          "localizedDescription": "正式版：全量深色模式与色彩模式；搜索上限与结果排序、在文件夹中显示；批量复制/移动/删除与分享名称/路径；子文件夹搜索、前往路径建议、图片视频缩略图与文件类型；磁盘占用显示与操作授权重试。"
+        },
+        {
           "version": "4.7.12",
           "buildVersion": "130",
           "date": "2026-12-18T08:28:08Z",
@@ -50,6 +59,15 @@
         {
           "track": "stable",
           "releases": [
+            {
+              "version": "4.9.0",
+              "buildVersion": "139",
+              "date": "2026-12-19T05:32:17Z",
+              "size": 2214357,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.9.0/com.ddh.GTGo.ipa",
+              "localizedDescription": "正式版：全量深色模式与色彩模式；搜索上限与结果排序、在文件夹中显示；批量复制/移动/删除与分享名称/路径；子文件夹搜索、前往路径建议、图片视频缩略图与文件类型；磁盘占用显示与操作授权重试。"
+            },
             {
               "version": "4.7.12",
               "buildVersion": "130",
