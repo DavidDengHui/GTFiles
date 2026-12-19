@@ -741,6 +741,90 @@ enum WeChatJSBridge {
     })();
     """
 
+    /// 打卡页时间戳兜底：HCM 移动签到/外勤表单的隐藏必填字段 `timestamp`
+    /// 只在 geo_location 的 change 事件里取 `_location.timestamp`；一旦定位组件
+    /// 返回的对象缺少 timestamp（或后续表单 change 清掉），提交校验会报
+    /// 「时间戳 不允许为空！」。这里在提交前与字段时间为空时，用
+    /// geo_location / check_result / geo_timestamp 的时间戳兜底，并同步写入
+    /// geo_location.timestamp（提交 hash 使用该字段）。
+    static let timestampFixJS = """
+    (function () {
+      try {
+        if (window.__gtgoTimestampFix) { return; }
+        window.__gtgoTimestampFix = true;
+        var validTs = function (v) {
+          if (typeof v === 'number') { return isFinite(v) && v > 0; }
+          if (typeof v === 'string') { return v.trim().length > 0; }
+          return false;
+        };
+        var findModel = function () {
+          try {
+            var appEl = document.querySelector('#app');
+            var app = appEl && appEl.__vue_app__;
+            if (!app || !app._container || !app._container._vnode) { return null; }
+            var root = app._container._vnode.component;
+            if (!root) { return null; }
+            var target = null;
+            var seen = (typeof WeakSet !== 'undefined') ? new WeakSet() : null;
+            var walk = function (v, depth) {
+              if (!v || depth > 90 || target) { return; }
+              if (Array.isArray(v)) {
+                for (var i = 0; i < v.length && !target; i++) { walk(v[i], depth + 1); }
+                return;
+              }
+              if (typeof v !== 'object') { return; }
+              if (seen) {
+                if (seen.has(v)) { return; }
+                seen.add(v);
+              }
+              if (v.component) {
+                var c = v.component;
+                var n = c.type && (c.type.name || c.type.__name || '');
+                if (n === 'hc-form' && c.props && c.props.model) { target = c.props.model; return; }
+                walk(c.subTree, depth + 1);
+              }
+              if (!target && v.children) { walk(v.children, depth + 1); }
+              if (!target && v.dynamicChildren) { walk(v.dynamicChildren, depth + 1); }
+            };
+            walk(root.subTree, 0);
+            return target;
+          } catch (e) { return null; }
+        };
+        var sync = function () {
+          try {
+            if (!document.querySelector('[data-key="geo_location"]')) { return; }
+            var model = findModel();
+            if (!model || !model.data) { return; }
+            var d = model.data;
+            var g = d.geo_location;
+            var cr = d.check_result;
+            var hasLocation = (g && typeof g === 'object') || (cr && typeof cr === 'object' && Object.keys(cr).length > 0);
+            if (!hasLocation) { return; }
+            var ts = null;
+            if (g && typeof g === 'object' && validTs(g.timestamp)) { ts = g.timestamp; }
+            if (!ts && cr && typeof cr === 'object' && validTs(cr.timestamp)) { ts = cr.timestamp; }
+            if (!ts && validTs(d.geo_timestamp)) { ts = d.geo_timestamp; }
+            if (!ts) { ts = Date.now(); }
+            if (g && typeof g === 'object' && !validTs(g.timestamp)) {
+              try { g.timestamp = ts; } catch (e) {}
+            }
+            if (!validTs(d.timestamp)) {
+              try { d.timestamp = ts; } catch (e) {}
+            }
+            if (!validTs(d.geo_timestamp)) {
+              try { d.geo_timestamp = ts; } catch (e) {}
+            }
+          } catch (e) {}
+        };
+        setInterval(function () { sync(); }, 700);
+        document.addEventListener('click', function () { sync(); }, true);
+        document.addEventListener('touchstart', function () { sync(); }, true);
+        document.addEventListener('input', function () { sync(); }, true);
+        document.addEventListener('submit', function () { sync(); }, true);
+      } catch (e) {}
+    })();
+    """
+
     private static let shimTemplate = """
     (function () {
       if (window.WeixinJSBridge && window.WeixinJSBridge.invoke) { return; }

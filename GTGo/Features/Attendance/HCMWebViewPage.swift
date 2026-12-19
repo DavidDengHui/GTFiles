@@ -280,6 +280,11 @@ private struct HCMWebViewHost: UIViewRepresentable {
             forMainFrameOnly: true
         ))
         controller.addUserScript(WKUserScript(
+            source: WeChatJSBridge.timestampFixJS,
+            injectionTime: .atDocumentEnd,
+            forMainFrameOnly: true
+        ))
+        controller.addUserScript(WKUserScript(
             source: WeChatJSBridge.darkModeJS,
             injectionTime: .atDocumentStart,
             forMainFrameOnly: true
