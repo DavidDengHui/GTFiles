@@ -55,7 +55,7 @@ GT Go 使用 **hotd0g** 沙箱逃逸技术（无需越狱）直接读取广铁�
 
 ## 更新源
 
-根目录 `appcast.json` 是唯一的 AltStore / SideStore 源文件：`apps[].versions` 收录全部历史版本，`apps[].releaseTracks` 将正式版（`stable`）与测试版（`nightly`）分开，SideStore 默认显示最新正式版，开启测试版更新后可查看测试版。`tools_hub` 工具站评论区只引用该文件的 raw 地址，应用内更新检查也读取同一文件。
+根目录 `appcast.json` 是唯一的 AltStore / SideStore 源文件：`apps[].versions` 收录全部历史版本，`apps[].releaseTracks` 将正式版（`stable`）与测试版（`nightly`）分开，SideStore 默认显示最新正式版，开启测试版更新后可查看测试版；旧版 `GT Files`（`com.ddh.GTFiles`）以独立应用条目收录 `1.0.0` 正式版。`tools_hub` 工具站评论区只引用该文件的 raw 地址，应用内更新检查也读取同一文件。
 
 ## 技术参考
 

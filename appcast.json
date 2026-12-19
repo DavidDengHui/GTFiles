@@ -37,15 +37,6 @@
           "localizedDescription": "修复版本比较把 4.9.0-beta.138 误判为高于 4.9.0 正式版的问题：按语义版本比较，正式版高于同号测试版，同基础版本再比较构建号。"
         },
         {
-          "version": "4.9.0",
-          "buildVersion": "139",
-          "date": "2026-12-19T05:32:17Z",
-          "size": 2214357,
-          "minOSVersion": "18.0",
-          "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.9.0/com.ddh.GTGo.ipa",
-          "localizedDescription": "正式版：全量深色模式与色彩模式；搜索上限与结果排序、在文件夹中显示；批量复制/移动/删除与分享名称/路径；子文件夹搜索、前往路径建议、图片视频缩略图与文件类型；磁盘占用显示与操作授权重试。"
-        },
-        {
           "version": "4.7.12",
           "buildVersion": "130",
           "date": "2026-12-18T08:28:08Z",
@@ -76,15 +67,6 @@
               "minOSVersion": "18.0",
               "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.9.1/com.ddh.GTGo.ipa",
               "localizedDescription": "修复版本比较把 4.9.0-beta.138 误判为高于 4.9.0 正式版的问题：按语义版本比较，正式版高于同号测试版，同基础版本再比较构建号。"
-            },
-            {
-              "version": "4.9.0",
-              "buildVersion": "139",
-              "date": "2026-12-19T05:32:17Z",
-              "size": 2214357,
-              "minOSVersion": "18.0",
-              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.9.0/com.ddh.GTGo.ipa",
-              "localizedDescription": "正式版：全量深色模式与色彩模式；搜索上限与结果排序、在文件夹中显示；批量复制/移动/删除与分享名称/路径；子文件夹搜索、前往路径建议、图片视频缩略图与文件类型；磁盘占用显示与操作授权重试。"
             },
             {
               "version": "4.7.12",
@@ -927,6 +909,43 @@
               "minOSVersion": "16.0",
               "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v2.0.0-beta.37/GTGo-beta-2.0.0-37.ipa",
               "localizedDescription": "项目改名 GT Go / 通广铁（com.ddh.GTGo、group.com.ddh.GTGo、gtgo://）。考勤：日历与排班打卡时间段、签到/外勤与允许打卡地点、补签/确认/活动/出差、我的申请、消息、修改密码与密码登录。旧包为不同 identity，需卸载后安装。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "GT Files",
+      "bundleIdentifier": "com.ddh.GTFiles",
+      "developerName": "DavidDengHui",
+      "subtitle": "广铁通助手 1.0.0 正式版（旧版）",
+      "localizedDescription": "旧版广铁通文件助手：最新聊天与流程附件一键分享、递归搜索、目录浏览与收藏；Bundle ID 为 com.ddh.GTFiles，与通广铁为不同应用 identity。",
+      "iconURL": "https://raw.githubusercontent.com/DavidDengHui/GTGo/main/icon.png",
+      "tintColor": "#1296DB",
+      "category": "utilities",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "buildVersion": "1",
+          "date": "2026-12-13T10:37:00Z",
+          "size": 2840155,
+          "minOSVersion": "16.0",
+          "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v1.0.0/GTFiles-1.0.0-1.ipa",
+          "localizedDescription": "广铁通助手 1.0.0 首个正式版。\n功能\n• 最新聊天文件：自动定位 Documents/Resource 中最新聊天文件夹，单文件直接分享，多文件可勾选分享。\n• 最新流程文件：定位 Resource 根目录中修改时间最新的文件并直接分享。\n• 搜索应用文件：递归搜索 Resource 及其子目录，结果可预览、分享、收藏、查看简介。\n• 浏览应用目录：列表/网格视图、四种排序与升降序、文件夹内搜索、新建/重命名/删除、文件简介（路径、种类、大小、时间、所有者、权限、Inode、项目数）。\n• 我的收藏：主界面展示收藏卡片，点击预览或进入目录，长按分享；文件夹分享自动打包为 ZIP。\n• 快捷操作：桌面长按快捷项；App Intents 提供最新聊天、最新流程、浏览、搜索、收藏动作，支持快捷指令与 Siri。\n• 外观：iOS 26/27 液态玻璃，旧系统自动回退材质效果。\n环境要求\n• iOS 16.0 及以上，iPhone / iPad 通用。\n• 未签名 IPA，请使用 SideStore / AltStore 等工具签名安装；TrollStore 环境可直接安装。\n• 普通设备首次启动需在系统「文件」中授权广铁通 2.0 文件夹；TrollStore / 越狱环境可直达应用容器。\nSHA-256：cb6184a2d2f24d54ff0f3713ba1b93fc84363dd89b27a80b3035d37267b1426b"
+        }
+      ],
+      "releaseTracks": [
+        {
+          "track": "stable",
+          "releases": [
+            {
+              "version": "1.0.0",
+              "buildVersion": "1",
+              "date": "2026-12-13T10:37:00Z",
+              "size": 2840155,
+              "minOSVersion": "16.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v1.0.0/GTFiles-1.0.0-1.ipa",
+              "localizedDescription": "广铁通助手 1.0.0 首个正式版。\n功能\n• 最新聊天文件：自动定位 Documents/Resource 中最新聊天文件夹，单文件直接分享，多文件可勾选分享。\n• 最新流程文件：定位 Resource 根目录中修改时间最新的文件并直接分享。\n• 搜索应用文件：递归搜索 Resource 及其子目录，结果可预览、分享、收藏、查看简介。\n• 浏览应用目录：列表/网格视图、四种排序与升降序、文件夹内搜索、新建/重命名/删除、文件简介（路径、种类、大小、时间、所有者、权限、Inode、项目数）。\n• 我的收藏：主界面展示收藏卡片，点击预览或进入目录，长按分享；文件夹分享自动打包为 ZIP。\n• 快捷操作：桌面长按快捷项；App Intents 提供最新聊天、最新流程、浏览、搜索、收藏动作，支持快捷指令与 Siri。\n• 外观：iOS 26/27 液态玻璃，旧系统自动回退材质效果。\n环境要求\n• iOS 16.0 及以上，iPhone / iPad 通用。\n• 未签名 IPA，请使用 SideStore / AltStore 等工具签名安装；TrollStore 环境可直接安装。\n• 普通设备首次启动需在系统「文件」中授权广铁通 2.0 文件夹；TrollStore / 越狱环境可直达应用容器。\nSHA-256：cb6184a2d2f24d54ff0f3713ba1b93fc84363dd89b27a80b3035d37267b1426b"
             }
           ]
         }
