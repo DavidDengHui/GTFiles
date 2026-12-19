@@ -21,6 +21,11 @@ final class FileAccess: @unchecked Sendable {
         SandboxEscape.shared().grantAccess(containerURL.path)
     }
 
+    @discardableResult
+    func grantAccess(to url: URL) -> Bool {
+        SandboxEscape.shared().grantAccess(url.path)
+    }
+
     // API compatibility with the old lock-based open/close pattern.
     // These are no-ops now since hotd0g handles are cached once consumed.
     func open() { _ = ensureAccess() }

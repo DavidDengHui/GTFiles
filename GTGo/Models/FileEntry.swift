@@ -5,6 +5,8 @@ struct FileEntry: Identifiable, Hashable, Sendable {
         .isDirectoryKey,
         .isSymbolicLinkKey,
         .fileSizeKey,
+        .totalFileAllocatedSizeKey,
+        .fileAllocatedSizeKey,
         .contentModificationDateKey,
         .creationDateKey,
         .isHiddenKey,
@@ -27,8 +29,18 @@ struct FileEntry: Identifiable, Hashable, Sendable {
         self.name = url.lastPathComponent
         self.isDirectory = values.isDirectory ?? false
         self.isSymbolicLink = values.isSymbolicLink ?? false
-        self.size = values.fileSize.map(Int64.init)
+        self.size = values.gtAllocatedBytes
         self.createdAt = values.creationDate
         self.modifiedAt = values.contentModificationDate
     }
+}
+
+extension URLResourceValues {
+    var gtAllocatedBytes: Int64? {
+        if let total = totalFileAllocatedSize, total > 0 { return Int64(total) }
+        if let allocated = fileAllocatedSize, allocated > 0 { return Int64(allocated) }
+        return fileSize.map(Int64.init)
+    }
+
+    var gtLogicalBytes: Int64 { Int64(fileSize ?? 0) }
 }

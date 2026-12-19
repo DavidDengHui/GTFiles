@@ -1,7 +1,7 @@
 {
-  "version": "4.8.5-beta.137",
-  "build": 137,
-  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.8.5-beta.137/com.ddh.GTGo.ipa",
-  "sidestoreUrl": "https://github.com/DavidDengHui/GTGo/releases/download/v4.8.5-beta.137/com.ddh.GTGo.ipa",
-  "note": "应用图标改用方案 1 纯扁平设计：纯色背景、双色文件夹块面与纯色铁路标志，去除光斑和边缘色晕；三款图标纯正方形满版、形状位置一致仅颜色不同，体积进一步减小"
+  "version": "4.9.0-beta.138",
+  "build": 138,
+  "url": "https://github.com/DavidDengHui/GTGo/releases/download/v4.9.0-beta.138/com.ddh.GTGo.ipa",
+  "sidestoreUrl": "https://github.com/DavidDengHui/GTGo/releases/download/v4.9.0-beta.138/com.ddh.GTGo.ipa",
+  "note": "文件功能改进：搜索支持上限选择（1千/1万/10万/无限制）、结果排序与长按在文件夹中显示\n搜索/文件夹选择态支持批量复制、移动、删除与分享名称/路径\n文件夹搜索支持当前目录或包含子文件夹，新增前往路径输入建议\n列表/网格支持图片视频缩略图与文件类型，排序方向独立选择\n存储统计与简介显示磁盘实际占用，删除操作支持父目录授权重试"
 }

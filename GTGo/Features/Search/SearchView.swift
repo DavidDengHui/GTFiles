@@ -52,6 +52,51 @@ struct SearchView: View {
         }
     }
 
+    private enum SearchLimit: Int, CaseIterable, Identifiable {
+        case thousand = 1000
+        case tenThousand = 10000
+        case hundredThousand = 100000
+        case unlimited = 0
+
+        var id: Int { rawValue }
+
+        var title: String {
+            switch self {
+            case .thousand: return "1,000"
+            case .tenThousand: return "10,000"
+            case .hundredThousand: return "100,000"
+            case .unlimited: return "无限制"
+            }
+        }
+
+        var symbol: String { self == .unlimited ? "infinity" : "number" }
+    }
+
+    private enum SearchSortKey: String, CaseIterable, Identifiable {
+        case name, date, size, kind
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .name: return "名称"
+            case .date: return "修改时间"
+            case .size: return "大小"
+            case .kind: return "种类"
+            }
+        }
+        var symbol: String {
+            switch self {
+            case .name: return "textformat"
+            case .date: return "clock"
+            case .size: return "arrow.up.arrow.down"
+            case .kind: return "square.grid.2x2"
+            }
+        }
+    }
+
+    @AppStorage("gt.searchLimit") private var searchLimitRaw = 1000
+    @AppStorage("gt.searchSortKey") private var sortKeyRaw = "name"
+    @AppStorage("gt.searchSortAscending") private var sortAscending = true
+
     @State private var query: String = {
         #if DEBUG
         return ProcessInfo.processInfo.environment["GT_DEMO_QUERY"] ?? ""
@@ -69,9 +114,43 @@ struct SearchView: View {
     @State private var debounce: Task<Void, Never>?
     @State private var selection: Set<String> = []
     @State private var selectionMode = false
+    @State private var truncated = false
+    @State private var transferAction: FileTransferAction?
+    @State private var transferEntries: [FileEntry] = []
+    @State private var deleteEntries: [FileEntry] = []
+    @State private var showDeleteConfirm = false
+    @State private var batchMessage: String?
+    @State private var showBatchMessage = false
+
+    private var searchLimitValue: Int? {
+        searchLimitRaw == 0 ? nil : searchLimitRaw
+    }
 
     private var visibleResults: [SearchHit] {
-        results.filter { matchesType($0.entry) && matchesSource($0.entry) }
+        let filtered = results.filter { matchesType($0.entry) && matchesSource($0.entry) }
+        let key = SearchSortKey(rawValue: sortKeyRaw) ?? .name
+        let ascending = sortAscending
+        return filtered.sorted { lhs, rhs in
+            if lhs.entry.isDirectory != rhs.entry.isDirectory { return lhs.entry.isDirectory }
+            let order: ComparisonResult
+            switch key {
+            case .name: order = lhs.entry.name.localizedStandardCompare(rhs.entry.name)
+            case .date:
+                let l = lhs.entry.modifiedAt ?? .distantPast
+                let r = rhs.entry.modifiedAt ?? .distantPast
+                order = l == r ? lhs.entry.name.localizedStandardCompare(rhs.entry.name) : (l < r ? .orderedAscending : .orderedDescending)
+            case .size:
+                let l = lhs.entry.size ?? 0
+                let r = rhs.entry.size ?? 0
+                order = l == r ? lhs.entry.name.localizedStandardCompare(rhs.entry.name) : (l < r ? .orderedAscending : .orderedDescending)
+            case .kind:
+                let l = lhs.entry.pathExtension
+                let r = rhs.entry.pathExtension
+                order = l == r ? lhs.entry.name.localizedStandardCompare(rhs.entry.name) : l.localizedStandardCompare(r)
+            }
+            if order == .orderedSame { return lhs.id < rhs.id }
+            return ascending ? order == .orderedAscending : order == .orderedDescending
+        }
     }
 
     private var rows: [NativeListRowItem] {
@@ -79,7 +158,7 @@ struct SearchView: View {
             NativeListRowItem(
                 id: hit.entry.id,
                 title: hit.entry.name,
-                subtitle: hit.relativePath,
+                subtitle: "\(hit.relativePath) · \(FileKind.description(for: hit.entry)) · \(Format.bytes(hit.entry.size))",
                 monospacedSubtitle: true,
                 symbol: FileKind.symbol(for: hit.entry),
                 tint: UIColor(FileKind.tint(for: hit.entry)),
@@ -98,7 +177,7 @@ struct SearchView: View {
             } else {
                 NativeSelectionListView(
                     rows: rows,
-                    caption: browseAll ? "所有文件 · \(visibleResults.count)" : "\(visibleResults.count) 个结果",
+                    caption: (browseAll ? "所有文件 · \(visibleResults.count)" : "\(visibleResults.count) 个结果") + (truncated ? " · 已达上限" : ""),
                     accessibilityPrefix: "srow-",
                     editing: selectionMode,
                     selection: $selection,
@@ -125,16 +204,84 @@ struct SearchView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 sourceMenu
             }
+            ToolbarItem(placement: .topBarTrailing) {
+                searchOptionsMenu
+            }
         }
         .nativeBottomBar {
             if !selection.isEmpty {
-                NativeShareBarButton(title: "分享 \(selection.count) 个文件") {
-                    let chosen = visibleResults.map(\.entry).filter { selection.contains($0.id) }
-                    selection = []
-                    UISelectionFeedbackGenerator().selectionChanged()
-                    model.share(chosen)
+                SelectionActionBar(
+                    count: selectedEntries.count,
+                    namesText: selectedEntries.map(\.name).joined(separator: "\n"),
+                    pathsText: selectedEntries.map { $0.url.path }.joined(separator: "\n"),
+                    onShare: {
+                        let chosen = selectedEntries
+                        clearSelection()
+                        UISelectionFeedbackGenerator().selectionChanged()
+                        model.share(chosen)
+                    },
+                    onCopy: {
+                        transferEntries = selectedEntries
+                        transferAction = .copy
+                    },
+                    onMove: {
+                        transferEntries = selectedEntries
+                        transferAction = .move
+                    },
+                    onDelete: {
+                        deleteEntries = selectedEntries
+                        showDeleteConfirm = true
+                    }
+                )
+            }
+        }
+        .sheet(item: $transferAction) { action in
+            let entries = transferEntries
+            DestinationPickerView(start: transferStart, actionTitle: action.title) { folder in
+                transferAction = nil
+                Task {
+                    let result: BatchTransferResult?
+                    if action == .copy {
+                        result = await model.copy(entries, to: folder)
+                    } else {
+                        result = await model.move(entries, to: folder)
+                    }
+                    if let summary = result?.summary {
+                        batchMessage = summary
+                        showBatchMessage = true
+                    }
+                    clearSelection()
+                    allHits = nil
+                    if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || browseAll {
+                        await performSearch(query.trimmingCharacters(in: .whitespacesAndNewlines))
+                    }
                 }
             }
+        }
+        .alert("删除选中的 \(deleteEntries.count) 项？", isPresented: $showDeleteConfirm) {
+            Button("删除", role: .destructive) {
+                let entries = deleteEntries
+                Task {
+                    let result = await model.delete(entries)
+                    if let summary = result?.summary {
+                        batchMessage = summary
+                        showBatchMessage = true
+                    }
+                    clearSelection()
+                    allHits = nil
+                    if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || browseAll {
+                        await performSearch(query.trimmingCharacters(in: .whitespacesAndNewlines))
+                    }
+                }
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("删除后无法恢复。")
+        }
+        .alert("操作完成", isPresented: $showBatchMessage) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text(batchMessage ?? "")
         }
         .onSubmit(of: .search) {
             scheduleSearch(query, immediate: true)
@@ -157,6 +304,57 @@ struct SearchView: View {
         .onDisappear {
             debounce?.cancel()
         }
+    }
+
+    private var transferStart: URL {
+        model.documentsURL ?? model.rootURL ?? URL(fileURLWithPath: "/")
+    }
+
+    private var selectedEntries: [FileEntry] {
+        visibleResults.map(\.entry).filter { selection.contains($0.id) }
+    }
+
+    private func clearSelection() {
+        selection = []
+        selectionMode = false
+    }
+
+    private var searchOptionsMenu: some View {
+        Menu {
+            Section("搜索上限") {
+                ForEach(SearchLimit.allCases) { option in
+                    Button {
+                        searchLimitRaw = option.rawValue
+                        scheduleSearch(query, immediate: true)
+                    } label: {
+                        Label(option.title, systemImage: searchLimitRaw == option.rawValue ? "checkmark" : option.symbol)
+                    }
+                }
+            }
+            Section("排序") {
+                ForEach(SearchSortKey.allCases) { key in
+                    Button {
+                        sortKeyRaw = key.rawValue
+                    } label: {
+                        Label(key.title, systemImage: (SearchSortKey(rawValue: sortKeyRaw) ?? .name) == key ? "checkmark" : key.symbol)
+                    }
+                }
+                Divider()
+                Button {
+                    sortAscending = true
+                } label: {
+                    Label("升序", systemImage: sortAscending ? "checkmark" : "arrow.up")
+                }
+                Button {
+                    sortAscending = false
+                } label: {
+                    Label("降序", systemImage: !sortAscending ? "checkmark" : "arrow.down")
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+        .accessibilityLabel("搜索选项")
     }
 
     private var typeMenu: some View {
@@ -263,6 +461,9 @@ struct SearchView: View {
                 model.preview(entry)
             }, at: 0)
         }
+        actions.insert(NativeMenuAction(title: "在文件夹中显示", systemImage: "folder") {
+            router.path.append(.browserHighlight(entry.url.deletingLastPathComponent(), entry.id))
+        }, at: 1)
         return actions
     }
 
@@ -329,8 +530,11 @@ struct SearchView: View {
             }
             let all = allHits ?? []
             results = keyword.isEmpty ? all : all.filter { $0.entry.name.localizedCaseInsensitiveContains(keyword) }
+            truncated = false
         } else {
-            results = await model.search(keyword)
+            let result = await model.search(keyword, limit: searchLimitValue)
+            results = result.hits
+            truncated = result.truncated
         }
         guard !Task.isCancelled else { return }
         isSearching = false

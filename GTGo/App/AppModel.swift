@@ -163,14 +163,22 @@ final class AppModel: ObservableObject {
     /// Search file names across Resource (root, chat folders, download caches)
     /// plus the chat file caches. Download caches are always searchable; the
     /// chat portion respects the active account scope.
-    func search(_ keyword: String) async -> [SearchHit] {
-        guard let access, let resourceURL else { return [] }
+    func search(_ keyword: String, limit: Int? = 1000) async -> SearchResult {
+        guard let access, let resourceURL else { return SearchResult(hits: [], truncated: false) }
         let service = FileService(access: access)
         let scope = accountScope
         return await Task.detached(priority: .userInitiated) {
             var roots: [URL] = [resourceURL]
             roots.append(contentsOf: service.chatFileRoots(in: service.access.containerURL, accountHash: scope))
-            return service.search(keyword, in: roots)
+            return service.search(keyword, in: roots, limit: limit)
+        }.value
+    }
+
+    func searchInFolder(_ keyword: String, root: URL, limit: Int? = 1000) async -> SearchResult {
+        guard let access else { return SearchResult(hits: [], truncated: false) }
+        let service = FileService(access: access)
+        return await Task.detached(priority: .userInitiated) {
+            service.search(keyword, in: [root], limit: limit)
         }.value
     }
 
@@ -746,6 +754,63 @@ final class AppModel: ObservableObject {
         } catch {
             presentError(error)
             return false
+        }
+    }
+
+    func copy(_ entries: [FileEntry], to directory: URL) async -> BatchTransferResult? {
+        guard let access, !entries.isEmpty else { return nil }
+        let service = FileService(access: access)
+        do {
+            let result = try await perform("正在复制…") {
+                service.copyItems(entries.map(\.url), to: directory)
+            }
+            dataVersion += 1
+            return result
+        } catch {
+            presentError(error)
+            return nil
+        }
+    }
+
+    func move(_ entries: [FileEntry], to directory: URL) async -> BatchTransferResult? {
+        guard let access, let documentsURL, !entries.isEmpty else { return nil }
+        let service = FileService(access: access)
+        do {
+            let result = try await perform("正在移动…") {
+                service.moveItems(entries.map(\.url), to: directory)
+            }
+            for (source, destination) in result.destinations {
+                let oldURL = URL(fileURLWithPath: source)
+                let newURL = URL(fileURLWithPath: destination)
+                favorites.rename(
+                    from: Format.relativePath(oldURL, from: documentsURL),
+                    to: Format.relativePath(newURL, from: documentsURL),
+                    name: newURL.lastPathComponent
+                )
+            }
+            dataVersion += 1
+            return result
+        } catch {
+            presentError(error)
+            return nil
+        }
+    }
+
+    func delete(_ entries: [FileEntry]) async -> BatchTransferResult? {
+        guard let access, let documentsURL, !entries.isEmpty else { return nil }
+        let service = FileService(access: access)
+        do {
+            let result = try await perform("正在删除…") {
+                service.deleteItems(entries.map(\.url))
+            }
+            for path in result.deletedPaths {
+                favorites.remove(relativePath: Format.relativePath(URL(fileURLWithPath: path), from: documentsURL))
+            }
+            dataVersion += 1
+            return result
+        } catch {
+            presentError(error)
+            return nil
         }
     }
 

@@ -6,6 +6,7 @@ struct BrowserView: View {
     @EnvironmentObject private var router: AppRouter
 
     let url: URL
+    var highlightID: String? = nil
 
     @State private var entries: [FileEntry] = []
     @State private var isLoading = true
@@ -15,14 +16,29 @@ struct BrowserView: View {
     @AppStorage("gt.sortKey") private var sortKeyRaw = "date"
     @AppStorage("gt.sortAscending") private var sortAscending = false
     @AppStorage("gt.gridMode") private var gridMode = false
+    @AppStorage("gt.browserSearchScope") private var searchScope = "folder"
+    @AppStorage("gt.searchLimit") private var searchLimitRaw = 1000
+
+    @State private var highlightedID: String?
+    @State private var didScrollToHighlight = false
+    @State private var subfolderResults: [FileEntry] = []
+    @State private var subfolderTruncated = false
+    @State private var isSearchingSubfolders = false
+    @State private var subfolderTask: Task<Void, Never>?
+    @State private var selectionMode = false
+    @State private var selection: Set<String> = []
 
     @State private var renameTarget: FileEntry?
     @State private var renameText = ""
     @State private var showRename = false
     @State private var deleteTarget: FileEntry?
     @State private var showDeleteConfirm = false
-    @State private var destinationTarget: FileEntry?
-    @State private var destinationAction: DestinationAction?
+    @State private var destinationRequest: DestinationRequest?
+    @State private var showBatchDeleteConfirm = false
+    @State private var batchDeleteEntries: [FileEntry] = []
+    @State private var batchMessage: String?
+    @State private var showBatchMessage = false
+    @State private var showPathJump = false
 
     var body: some View {
         Group {
@@ -36,6 +52,13 @@ struct BrowserView: View {
                     message: ""
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if displayedEntries.isEmpty, isFilteringSubfolders {
+                if isSearchingSubfolders {
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    EmptyHint(symbol: "magnifyingglass", title: "无匹配文件", message: "")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             } else if gridMode {
                 gridView
             } else {
@@ -44,8 +67,15 @@ struct BrowserView: View {
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.large)
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索此文件夹")
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: searchScope == "subfolders" ? "搜索此文件夹及子文件夹" : "搜索此文件夹")
+        .searchScopes($searchScope) {
+            Text("当前文件夹").tag("folder")
+            Text("包含子文件夹").tag("subfolders")
+        }
         .toolbar {
+            SelectionToolbar(selectionMode: $selectionMode, selection: $selection) {
+                displayedEntries.map(\.id)
+            }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 sortMenu
 
@@ -63,6 +93,11 @@ struct BrowserView: View {
                         gridMode.toggle()
                     } label: {
                         Label(gridMode ? "列表视图" : "网格视图", systemImage: gridMode ? "list.bullet" : "square.grid.2x2")
+                    }
+                    Button {
+                        showPathJump = true
+                    } label: {
+                        Label("前往路径…", systemImage: "arrow.right.square")
                     }
                     Divider()
                     Button {
@@ -93,6 +128,25 @@ struct BrowserView: View {
         .onChange(of: model.dataVersion) { _ in
             stats.reset()
             Task { await load() }
+        }
+        .onChange(of: query) { _, _ in
+            scheduleSubfolderSearch()
+        }
+        .onChange(of: searchScope) { _, _ in
+            scheduleSubfolderSearch()
+        }
+        .onChange(of: searchLimitRaw) { _, _ in
+            scheduleSubfolderSearch()
+        }
+        .onChange(of: selectionMode) { _, active in
+            if !active { selection = [] }
+        }
+        .onChange(of: displayedEntries) { _, list in
+            let ids = Set(list.map(\.id))
+            selection.formIntersection(ids)
+        }
+        .onDisappear {
+            subfolderTask?.cancel()
         }
         .alert("重命名", isPresented: $showRename, presenting: renameTarget) { entry in
             TextField("名称", text: $renameText)
@@ -125,57 +179,132 @@ struct BrowserView: View {
         } message: {
             Text("删除后无法恢复。")
         }
-        .sheet(item: $destinationAction) { action in
-            if let target = destinationTarget {
-                DestinationPickerView(start: url, actionTitle: action.title) { folder in
-                    let entry = target
-                    Task {
-                        var moved = false
-                        switch action {
-                        case .copy: moved = await model.copy(entry, to: folder)
-                        case .move: moved = await model.move(entry, to: folder)
-                        }
-                        if moved { await load() }
+        .sheet(item: $destinationRequest) { request in
+            DestinationPickerView(start: url, actionTitle: request.action.title) { folder in
+                destinationRequest = nil
+                Task {
+                    let result = request.action == .copy
+                        ? await model.copy(request.entries, to: folder)
+                        : await model.move(request.entries, to: folder)
+                    if let summary = result?.summary {
+                        batchMessage = summary
+                        showBatchMessage = true
                     }
-                    destinationAction = nil
+                    selection = []
+                    selectionMode = false
+                    await load()
                 }
+            }
+        }
+        .sheet(isPresented: $showPathJump) {
+            PathJumpView(start: url) { target in
+                var isDir: ObjCBool = false
+                if FileManager.default.fileExists(atPath: target.path, isDirectory: &isDir) {
+                    if isDir.boolValue {
+                        router.path.append(.browser(target))
+                    } else if let entry = try? FileEntry(url: target) {
+                        open(entry)
+                    }
+                } else {
+                    model.alert = AlertPayload(title: "路径不存在", message: target.path)
+                }
+            }
+        }
+        .alert("删除选中的 \(batchDeleteEntries.count) 项？", isPresented: $showBatchDeleteConfirm) {
+            Button("删除", role: .destructive) {
+                let entries = batchDeleteEntries
+                Task {
+                    let result = await model.delete(entries)
+                    if let summary = result?.summary {
+                        batchMessage = summary
+                        showBatchMessage = true
+                    }
+                    selection = []
+                    selectionMode = false
+                    await load()
+                }
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("删除后无法恢复。")
+        }
+        .alert("操作完成", isPresented: $showBatchMessage) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text(batchMessage ?? "")
+        }
+        .nativeBottomBar {
+            if !selection.isEmpty {
+                let chosen = selectedEntries
+                SelectionActionBar(
+                    count: chosen.count,
+                    namesText: chosen.map(\.name).joined(separator: "\n"),
+                    pathsText: chosen.map { $0.url.path }.joined(separator: "\n"),
+                    onShare: {
+                        let items = chosen
+                        selection = []
+                        selectionMode = false
+                        UISelectionFeedbackGenerator().selectionChanged()
+                        model.share(items)
+                    },
+                    onCopy: {
+                        destinationRequest = DestinationRequest(action: .copy, entries: chosen)
+                    },
+                    onMove: {
+                        destinationRequest = DestinationRequest(action: .move, entries: chosen)
+                    },
+                    onDelete: {
+                        batchDeleteEntries = chosen
+                        showBatchDeleteConfirm = true
+                    }
+                )
             }
         }
     }
 
     private var listView: some View {
-        List {
-            Section {
-                pathHeader
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
+        ScrollViewReader { proxy in
+            List {
+                Section {
+                    pathHeader
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
 
-                ForEach(visibleEntries) { entry in
-                    row(entry)
+                    ForEach(displayedEntries) { entry in
+                        row(entry)
+                            .id(entry.id)
+                    }
                 }
             }
+            .listStyle(.plain)
+            .refreshable { await load() }
+            .onAppear { scrollToHighlight(proxy) }
+            .onChange(of: entries.count) { _, _ in scrollToHighlight(proxy) }
         }
-        .listStyle(.plain)
-        .refreshable { await load() }
     }
 
     private var gridView: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                pathHeader
-                    .padding(.horizontal, 20)
-                    .padding(.top, 6)
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    pathHeader
+                        .padding(.horizontal, 20)
+                        .padding(.top, 6)
 
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 152), spacing: 12)], spacing: 12) {
-                    ForEach(visibleEntries) { entry in
-                        gridItem(entry)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 152), spacing: 12)], spacing: 12) {
+                        ForEach(displayedEntries) { entry in
+                            gridItem(entry)
+                                .id(entry.id)
+                        }
                     }
+                    .padding(.horizontal, 20)
                 }
-                .padding(.horizontal, 20)
+                .padding(.bottom, 28)
             }
-            .padding(.bottom, 28)
+            .refreshable { await load() }
+            .onAppear { scrollToHighlight(proxy) }
+            .onChange(of: entries.count) { _, _ in scrollToHighlight(proxy) }
         }
-        .refreshable { await load() }
     }
 
     private var pathHeader: some View {
@@ -194,9 +323,19 @@ struct BrowserView: View {
         .padding(.vertical, 4)
     }
 
+    private var isFilteringSubfolders: Bool {
+        !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && searchScope == "subfolders"
+    }
+
+    private var displayedEntries: [FileEntry] {
+        isFilteringSubfolders ? sorted(subfolderResults) : visibleEntries
+    }
+
     private var summaryText: String {
-        var text = "\(visibleEntries.count) 项"
+        var text = "\(displayedEntries.count) 项"
         if !query.isEmpty { text += " · 匹配“\(query)”" }
+        if isFilteringSubfolders { text += " · 含子文件夹" }
+        if isFilteringSubfolders && subfolderTruncated { text += " · 已达上限" }
         return text
     }
 
@@ -222,11 +361,17 @@ struct BrowserView: View {
     }
 
     private func row(_ entry: FileEntry) -> some View {
-        Button {
-            open(entry)
+        let isSelected = selection.contains(entry.id)
+        let isHighlighted = highlightedID == entry.id
+        return Button {
+            if selectionMode {
+                toggleSelection(entry.id)
+            } else {
+                open(entry)
+            }
         } label: {
             HStack(spacing: 12) {
-                FileIcon(entry: entry)
+                BrowserThumbnailView(entry: entry)
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(entry.name)
@@ -242,29 +387,44 @@ struct BrowserView: View {
 
                 Spacer(minLength: 4)
 
-                if entry.isDirectory {
+                if selectionMode {
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(isSelected ? Theme.accent : .secondary)
+                } else if entry.isDirectory {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(.tertiary)
                 }
             }
             .padding(.vertical, 3)
+            .padding(.horizontal, 4)
+            .background((isSelected || isHighlighted) ? Color.accentColor.opacity(0.14) : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .contextMenu { menu(for: entry) }
+        .contextMenu { if !selectionMode { menu(for: entry) } }
         .onAppear { requestStats(entry) }
     }
 
     private func gridItem(_ entry: FileEntry) -> some View {
-        Button {
-            open(entry)
+        let isSelected = selection.contains(entry.id)
+        let isHighlighted = highlightedID == entry.id
+        return Button {
+            if selectionMode {
+                toggleSelection(entry.id)
+            } else {
+                open(entry)
+            }
         } label: {
             VStack(alignment: .leading, spacing: 9) {
                 HStack {
-                    FileIcon(entry: entry, size: 40)
+                    BrowserThumbnailView(entry: entry, size: 44)
                     Spacer()
-                    if entry.isDirectory {
+                    if selectionMode {
+                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(isSelected ? Theme.accent : .secondary)
+                    } else if entry.isDirectory {
                         Image(systemName: "chevron.right")
                             .font(.system(size: 10, weight: .bold))
                             .foregroundStyle(.tertiary)
@@ -282,10 +442,12 @@ struct BrowserView: View {
             }
             .padding(10)
             .frame(maxWidth: .infinity, minHeight: 110, alignment: .topLeading)
+            .background((isSelected || isHighlighted) ? Color.accentColor.opacity(0.14) : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .contextMenu { menu(for: entry) }
+        .contextMenu { if !selectionMode { menu(for: entry) } }
         .onAppear { requestStats(entry) }
     }
 
@@ -342,15 +504,13 @@ struct BrowserView: View {
         }
 
         Button {
-            destinationTarget = entry
-            destinationAction = .copy
+            destinationRequest = DestinationRequest(action: .copy, entries: [entry])
         } label: {
             Label("复制到…", systemImage: "doc.on.doc")
         }
 
         Button {
-            destinationTarget = entry
-            destinationAction = .move
+            destinationRequest = DestinationRequest(action: .move, entries: [entry])
         } label: {
             Label("移动到…", systemImage: "folder.badge.gearshape")
         }
@@ -378,26 +538,48 @@ struct BrowserView: View {
     }
 
     private var sortMenu: some View {
-        Menu {
+        let directions = sortDirections(for: sortKey)
+        return Menu {
             ForEach(SortKey.allCases) { key in
                 Button {
-                    if sortKey == key {
-                        sortAscending.toggle()
-                    } else {
+                    if sortKey != key {
                         sortKeyRaw = key.rawValue
-                        sortAscending = true
+                        sortAscending = defaultAscending(for: key)
                     }
                 } label: {
-                    Label(
-                        key.title + (sortKey == key ? (sortAscending ? " ↑" : " ↓") : ""),
-                        systemImage: sortKey == key ? "checkmark" : key.symbol
-                    )
+                    Label(key.title, systemImage: sortKey == key ? "checkmark" : key.symbol)
                 }
+            }
+            Divider()
+            Button {
+                sortAscending = true
+            } label: {
+                Label(directions.ascending, systemImage: sortAscending ? "checkmark" : "arrow.up")
+            }
+            Button {
+                sortAscending = false
+            } label: {
+                Label(directions.descending, systemImage: !sortAscending ? "checkmark" : "arrow.down")
             }
         } label: {
             Image(systemName: "line.3.horizontal.decrease.circle")
         }
         .accessibilityLabel("排序")
+    }
+
+    private func defaultAscending(for key: SortKey) -> Bool {
+        switch key {
+        case .name, .kind: return true
+        case .date, .size: return false
+        }
+    }
+
+    private func sortDirections(for key: SortKey) -> (ascending: String, descending: String) {
+        switch key {
+        case .name, .kind: return ("A–Z", "Z–A")
+        case .date: return ("最新在前", "最旧在前")
+        case .size: return ("从小到大", "从大到小")
+        }
     }
 
     private var sortKey: SortKey {
@@ -451,7 +633,7 @@ struct BrowserView: View {
             }
             return "— · \(Format.listDate(entry.modifiedAt))"
         }
-        return "\(Format.bytes(entry.size)) · \(Format.listDate(entry.modifiedAt))"
+        return "\(FileKind.description(for: entry)) · \(Format.bytes(entry.size)) · \(Format.listDate(entry.modifiedAt))"
     }
 
     private func shortSubtitle(for entry: FileEntry) -> String {
@@ -461,7 +643,7 @@ struct BrowserView: View {
             }
             return "文件夹"
         }
-        return Format.bytes(entry.size)
+        return "\(FileKind.description(for: entry)) · \(Format.bytes(entry.size))"
     }
 
     private func requestStats(_ entry: FileEntry) {
@@ -480,13 +662,68 @@ struct BrowserView: View {
         }
     }
 
+    private func toggleSelection(_ id: String) {
+        if selection.contains(id) {
+            selection.remove(id)
+        } else {
+            selection.insert(id)
+        }
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
+    private var selectedEntries: [FileEntry] {
+        displayedEntries.filter { selection.contains($0.id) }
+    }
+
     private func load() async {
         if entries.isEmpty { isLoading = true }
         let list = await model.listEntries(at: url)
         if let list {
             entries = list
         }
+        if highlightedID == nil, let highlightID {
+            highlightedID = highlightID
+        }
         isLoading = false
+    }
+
+    private func scrollToHighlight(_ proxy: ScrollViewProxy) {
+        guard let target = highlightedID, !didScrollToHighlight else { return }
+        didScrollToHighlight = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            withAnimation(.easeInOut(duration: 0.25)) {
+                proxy.scrollTo(target, anchor: .center)
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
+            if highlightedID == target {
+                withAnimation(.easeOut(duration: 0.25)) { highlightedID = nil }
+            }
+        }
+    }
+
+    private func scheduleSubfolderSearch() {
+        subfolderTask?.cancel()
+        let keyword = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !keyword.isEmpty, searchScope == "subfolders" else {
+            subfolderResults = []
+            subfolderTruncated = false
+            isSearchingSubfolders = false
+            return
+        }
+        subfolderTask = Task {
+            try? await Task.sleep(nanoseconds: 280_000_000)
+            guard !Task.isCancelled else { return }
+            await MainActor.run { isSearchingSubfolders = true }
+            let limit: Int? = searchLimitRaw == 0 ? nil : searchLimitRaw
+            let result = await model.searchInFolder(keyword, root: url, limit: limit)
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                subfolderResults = result.hits.map(\.entry)
+                subfolderTruncated = result.truncated
+                isSearchingSubfolders = false
+            }
+        }
     }
 }
 
@@ -517,9 +754,35 @@ private enum SortKey: String, CaseIterable, Identifiable {
     }
 }
 
-private enum DestinationAction: String, Identifiable {
-    case copy
-    case move
-    var id: String { rawValue }
-    var title: String { self == .copy ? "复制" : "移动" }
+private struct BrowserThumbnailView: View {
+    @EnvironmentObject private var model: AppModel
+    let entry: FileEntry
+    var size: CGFloat = 40
+    @State private var image: UIImage?
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+            } else {
+                FileIcon(entry: entry, size: size)
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .task(id: "\(entry.id)|\(entry.modifiedAt?.timeIntervalSince1970 ?? 0)") {
+            guard image == nil, !entry.isDirectory,
+                  (entry.size ?? 0) <= 40 * 1024 * 1024,
+                  AppModel.isImage(entry) || AppModel.isVideo(entry) else { return }
+            image = await model.imageThumbnail(for: entry, maxPixel: size * UIScreen.main.scale)
+        }
+    }
+}
+
+private struct DestinationRequest: Identifiable {
+    let id = UUID()
+    let action: FileTransferAction
+    let entries: [FileEntry]
 }

@@ -189,6 +189,7 @@ struct RootView: View {
                     .navigationDestination(for: Route.self) { route in
                         switch route {
                         case .browser(let url): BrowserView(url: url)
+                        case .browserHighlight(let url, let targetID): BrowserView(url: url, highlightID: targetID)
                         case .search: SearchView()
                         case .favorites: FavoritesView()
                         case .attachments(let kind): AllAttachmentsView(kind: kind)

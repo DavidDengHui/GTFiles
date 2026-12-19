@@ -14,6 +14,9 @@ struct FileInfoView: View {
                     infoRow("路径", info.path)
                     infoRow("种类", info.kind)
                     infoRow("大小", info.sizeText)
+                    if let onDisk = info.onDiskText {
+                        infoRow("磁盘占用", onDisk)
+                    }
                     infoRow("创建时间", info.createdText)
                     infoRow("修改时间", info.modifiedText)
                     infoRow("所有者", info.owner)

@@ -1,5 +1,12 @@
 import SwiftUI
 
+enum FileTransferAction: String, Identifiable {
+    case copy
+    case move
+    var id: String { rawValue }
+    var title: String { self == .copy ? "复制" : "移动" }
+}
+
 /// 选择目标文件夹（复制到 / 移动到）。
 struct DestinationPickerView: View {
     @EnvironmentObject private var model: AppModel

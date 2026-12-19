@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 import UniformTypeIdentifiers
 
 struct FileService: Sendable {
@@ -539,12 +540,12 @@ struct FileService: Sendable {
                 )) ?? []
                 for fileURL in contents {
                     guard Self.imageExtensions.contains(fileURL.pathExtension.lowercased()) else { continue }
-                    guard let values = try? fileURL.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
+                    guard let values = try? fileURL.resourceValues(forKeys: [.fileSizeKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey, .contentModificationDateKey]),
                           values.isDirectory != true else { continue }
                     rows.append(Row(
                         kind: "聊天图片",
                         name: fileURL.lastPathComponent,
-                        bytes: Int64(values.fileSize ?? 0),
+                        bytes: values.gtAllocatedBytes ?? 0,
                         modifiedAt: values.contentModificationDate,
                         relativePath: Format.relativePath(fileURL, from: documentsURL)
                     ))
@@ -571,12 +572,12 @@ struct FileService: Sendable {
                     options: [.skipsHiddenFiles]
                 )) ?? []
                 for fileURL in contents {
-                    guard let values = try? fileURL.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
+                    guard let values = try? fileURL.resourceValues(forKeys: [.fileSizeKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey, .contentModificationDateKey]),
                           values.isDirectory != true else { continue }
                     rows.append(Row(
                         kind: "聊天文件",
                         name: fileURL.lastPathComponent,
-                        bytes: Int64(values.fileSize ?? 0),
+                        bytes: values.gtAllocatedBytes ?? 0,
                         modifiedAt: values.contentModificationDate,
                         relativePath: Format.relativePath(fileURL, from: documentsURL)
                     ))
@@ -596,12 +597,12 @@ struct FileService: Sendable {
                 let path = item.path
                 if path.contains("/DB/") { continue }
                 if path.hasSuffix(".sqlite") || path.hasSuffix(".sqlite-shm") || path.hasSuffix(".sqlite-wal") { continue }
-                guard let values = try? item.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
+                guard let values = try? item.resourceValues(forKeys: [.fileSizeKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey, .contentModificationDateKey]),
                       values.isDirectory != true else { continue }
                 rows.append(Row(
                     kind: "附件",
                     name: item.lastPathComponent,
-                    bytes: Int64(values.fileSize ?? 0),
+                    bytes: values.gtAllocatedBytes ?? 0,
                     modifiedAt: values.contentModificationDate,
                     relativePath: Format.relativePath(item, from: documentsURL)
                 ))
@@ -655,16 +656,20 @@ struct FileService: Sendable {
 
     /// Match file and folder names under the given roots, case-insensitively.
     /// `limit` applies to the combined result.
-    func search(_ keyword: String, in roots: [URL], limit: Int = 500) -> [SearchHit] {
+    func search(_ keyword: String, in roots: [URL], limit: Int? = 500) -> SearchResult {
         let trimmed = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return [] }
+        guard !trimmed.isEmpty else { return SearchResult(hits: [], truncated: false) }
         access.open()
         defer { access.close() }
         let documents = access.documentsURL
+        let maxHits: Int? = {
+            guard let limit, limit > 0 else { return nil }
+            return limit
+        }()
 
         var hits: [SearchHit] = []
-        for root in roots {
-            if hits.count >= limit { break }
+        var truncated = false
+        outer: for root in roots {
             guard let enumerator = fileManager.enumerator(
                 at: root,
                 includingPropertiesForKeys: Array(FileEntry.resourceKeys),
@@ -673,16 +678,20 @@ struct FileService: Sendable {
             ) else { continue }
 
             while let item = enumerator.nextObject() as? URL {
-                if hits.count >= limit { break }
                 guard item.lastPathComponent.localizedCaseInsensitiveContains(trimmed) else { continue }
                 guard let entry = try? FileEntry(url: item) else { continue }
+                if let maxHits, hits.count >= maxHits {
+                    truncated = true
+                    break outer
+                }
                 hits.append(SearchHit(entry: entry, relativePath: Format.relativePath(item, from: documents)))
             }
         }
-        return hits.sorted { lhs, rhs in
+        let sorted = hits.sorted { lhs, rhs in
             if lhs.entry.isDirectory != rhs.entry.isDirectory { return lhs.entry.isDirectory }
             return lhs.relativePath.localizedStandardCompare(rhs.relativePath) == .orderedAscending
         }
+        return SearchResult(hits: sorted, truncated: truncated)
     }
 
     /// Existing `WVIMCacheFolder/<account>/wvim_chatAudioAndOtherFiles` roots
@@ -757,7 +766,7 @@ struct FileService: Sendable {
         stats.itemCount = (try? fileManager.contentsOfDirectory(atPath: directory.path).count) ?? 0
         guard let enumerator = fileManager.enumerator(
             at: directory,
-            includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey],
+            includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey],
             options: [],
             errorHandler: { _, _ in true }
         ) else { return stats }
@@ -769,9 +778,9 @@ struct FileService: Sendable {
                 stats.truncated = true
                 break
             }
-            let values = try? item.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
+            let values = try? item.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey])
             if values?.isDirectory != true {
-                stats.bytes += Int64(values?.fileSize ?? 0)
+                stats.bytes += values?.gtAllocatedBytes ?? 0
             }
         }
         return stats
@@ -786,12 +795,18 @@ struct FileService: Sendable {
 
         let size: Int64
         var itemCount: String?
+        var onDiskText: String?
         if isDirectory {
             let stats = directoryStats(url, maxItems: 5000)
             size = stats.bytes
             itemCount = stats.truncated ? "\(stats.itemCount)+" : "\(stats.itemCount)"
         } else {
-            size = Int64(values?.fileSize ?? 0)
+            let logical = values?.gtLogicalBytes ?? 0
+            let allocated = values?.gtAllocatedBytes ?? logical
+            size = logical
+            if allocated != logical {
+                onDiskText = Format.bytes(allocated)
+            }
         }
 
         let permissionsValue = (attributes?[.posixPermissions] as? NSNumber)?.intValue
@@ -826,6 +841,7 @@ struct FileService: Sendable {
             path: url.path,
             kind: kindDescription(url: url, isDirectory: isDirectory),
             sizeText: Format.bytes(size),
+            onDiskText: onDiskText,
             createdText: Format.detailDate(values?.creationDate),
             modifiedText: Format.detailDate(values?.contentModificationDate),
             owner: owner,
@@ -835,10 +851,91 @@ struct FileService: Sendable {
         )
     }
 
+    private func isPermissionDenied(_ error: Error) -> Bool {
+        let ns = error as NSError
+        if ns.domain == NSPOSIXErrorDomain {
+            return ns.code == Int(EPERM) || ns.code == Int(EACCES)
+        }
+        if ns.domain == NSCocoaErrorDomain {
+            return ns.code == NSFileWriteNoPermissionError || ns.code == NSFileReadNoPermissionError
+        }
+        return false
+    }
+
+    private func withGrantRetry<T>(for directory: URL, _ operation: () throws -> T) throws -> T {
+        do {
+            return try operation()
+        } catch {
+            guard isPermissionDenied(error), access.grantAccess(to: directory) else { throw error }
+            return try operation()
+        }
+    }
+
     func delete(_ url: URL) throws {
         access.open()
         defer { access.close() }
-        try fileManager.removeItem(at: url)
+        try withGrantRetry(for: url.deletingLastPathComponent()) {
+            try fileManager.removeItem(at: url)
+        }
+    }
+
+    func copyItems(_ urls: [URL], to directory: URL) -> BatchTransferResult {
+        access.open()
+        defer { access.close() }
+        var result = BatchTransferResult()
+        for url in urls {
+            guard fileManager.fileExists(atPath: url.path) else {
+                result.skipped.append(url.lastPathComponent)
+                continue
+            }
+            do {
+                _ = try copy(url, to: directory)
+                result.succeeded += 1
+            } catch {
+                result.failed.append(url.lastPathComponent)
+            }
+        }
+        return result
+    }
+
+    func moveItems(_ urls: [URL], to directory: URL) -> BatchTransferResult {
+        access.open()
+        defer { access.close() }
+        var result = BatchTransferResult()
+        for url in urls {
+            guard fileManager.fileExists(atPath: url.path) else {
+                result.skipped.append(url.lastPathComponent)
+                continue
+            }
+            do {
+                let destination = try move(url, to: directory)
+                result.succeeded += 1
+                result.destinations[url.path] = destination.path
+            } catch {
+                result.failed.append(url.lastPathComponent)
+            }
+        }
+        return result
+    }
+
+    func deleteItems(_ urls: [URL]) -> BatchTransferResult {
+        access.open()
+        defer { access.close() }
+        var result = BatchTransferResult()
+        for url in urls {
+            guard fileManager.fileExists(atPath: url.path) else {
+                result.skipped.append(url.lastPathComponent)
+                continue
+            }
+            do {
+                try delete(url)
+                result.succeeded += 1
+                result.deletedPaths.append(url.path)
+            } catch {
+                result.failed.append(url.lastPathComponent)
+            }
+        }
+        return result
     }
 
     func createFolder(in directory: URL, preferredName: String = "新建文件夹") throws -> URL {
@@ -894,7 +991,9 @@ struct FileService: Sendable {
         try ensureDestination(url, inside: directory, isFolder: isDirectory)
         let name = uniqueName(url.lastPathComponent, in: directory)
         let destination = directory.appendingPathComponent(name)
-        try fileManager.copyItem(at: url, to: destination)
+        try withGrantRetry(for: directory) {
+            try fileManager.copyItem(at: url, to: destination)
+        }
         return destination
     }
 
@@ -909,7 +1008,9 @@ struct FileService: Sendable {
         if fileManager.fileExists(atPath: destination.path) {
             destination = directory.appendingPathComponent(uniqueName(url.lastPathComponent, in: directory))
         }
-        try fileManager.moveItem(at: url, to: destination)
+        try withGrantRetry(for: url.deletingLastPathComponent()) {
+            try fileManager.moveItem(at: url, to: destination)
+        }
         return destination
     }
 
@@ -941,7 +1042,9 @@ struct FileService: Sendable {
         guard !fileManager.fileExists(atPath: destination.path) else {
             throw GTError.renameConflict(name)
         }
-        try fileManager.moveItem(at: url, to: destination)
+        try withGrantRetry(for: url.deletingLastPathComponent()) {
+            try fileManager.moveItem(at: url, to: destination)
+        }
         return destination
     }
 

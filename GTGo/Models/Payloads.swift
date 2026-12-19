@@ -73,10 +73,32 @@ struct FileInfo: Sendable {
     var path: String
     var kind: String
     var sizeText: String
+    var onDiskText: String?
     var createdText: String
     var modifiedText: String
     var owner: String
     var permissions: String
     var inode: String
     var itemCount: String?
+}
+
+struct SearchResult: Sendable {
+    let hits: [SearchHit]
+    let truncated: Bool
+}
+
+struct BatchTransferResult: Sendable {
+    var succeeded: Int = 0
+    var skipped: [String] = []
+    var failed: [String] = []
+    var destinations: [String: String] = [:]
+    var deletedPaths: [String] = []
+
+    var summary: String? {
+        guard !skipped.isEmpty || !failed.isEmpty else { return nil }
+        var parts: [String] = []
+        if !skipped.isEmpty { parts.append("跳过 \(skipped.count) 项：\(skipped.prefix(3).joined(separator: "、"))") }
+        if !failed.isEmpty { parts.append("失败 \(failed.count) 项：\(failed.prefix(3).joined(separator: "、"))") }
+        return parts.joined(separator: "；")
+    }
 }

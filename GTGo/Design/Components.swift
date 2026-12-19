@@ -92,6 +92,15 @@ enum FileKind {
         if type.conforms(to: .sourceCode) { return Theme.teal }
         return Theme.adaptive(light: 0x6B7684, dark: 0xA3ADBA)
     }
+
+    static func description(for entry: FileEntry) -> String {
+        if entry.isDirectory { return "文件夹" }
+        let ext = entry.pathExtension
+        guard !ext.isEmpty, let type = UTType(filenameExtension: ext), let description = type.localizedDescription else {
+            return ext.isEmpty ? "文件" : "\(ext.uppercased()) 文件"
+        }
+        return description
+    }
 }
 
 struct FileIcon: View {
@@ -267,6 +276,73 @@ struct NativeShareBarButton: View {
         }
         .nativeGlassButtonStyle(prominent: true)
         .accessibilityIdentifier("shareBar")
+        .padding(.horizontal, 16)
+        .padding(.bottom, 4)
+    }
+}
+
+/// Selection actions: share files, batch copy/move, and text/delete overflow menu.
+struct SelectionActionBar: View {
+    let count: Int
+    let namesText: String
+    let pathsText: String
+    let onShare: () -> Void
+    let onCopy: () -> Void
+    let onMove: () -> Void
+    var onDelete: (() -> Void)? = nil
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button(action: onShare) {
+                Label("分享 \(count)", systemImage: "square.and.arrow.up")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 4)
+            }
+            .nativeGlassButtonStyle(prominent: true)
+            .accessibilityIdentifier("shareBar")
+
+            Button(action: onCopy) {
+                Label("复制", systemImage: "doc.on.doc")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 4)
+            }
+            .nativeGlassButtonStyle()
+
+            Button(action: onMove) {
+                Label("移动", systemImage: "folder")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 4)
+            }
+            .nativeGlassButtonStyle()
+
+            Menu {
+                if !namesText.isEmpty {
+                    ShareLink(item: namesText) {
+                        Label("分享名称", systemImage: "textformat")
+                    }
+                }
+                if !pathsText.isEmpty {
+                    ShareLink(item: pathsText) {
+                        Label("分享路径", systemImage: "folder")
+                    }
+                }
+                if let onDelete {
+                    Divider()
+                    Button(role: .destructive, action: onDelete) {
+                        Label("删除", systemImage: "trash")
+                    }
+                }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+                    .frame(width: 40, height: 40)
+            }
+            .nativeGlassButtonStyle()
+            .buttonBorderShape(.circle)
+            .accessibilityLabel("更多操作")
+        }
         .padding(.horizontal, 16)
         .padding(.bottom, 4)
     }
