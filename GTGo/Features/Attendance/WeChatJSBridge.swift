@@ -790,16 +790,150 @@ enum WeChatJSBridge {
             return target;
           } catch (e) { return null; }
         };
+        var manualRefresh = function (model, opts) {
+          try {
+            if (opts && opts.__gtgoManualBusy) { return Promise.resolve(); }
+            if (opts) { try { Object.defineProperty(opts, '__gtgoManualBusy', { value: true, configurable: true, writable: true }); } catch (e) {} }
+            var finishBusy = function () {
+              try { if (opts) { opts.__gtgoManualBusy = false; } } catch (e) {}
+            };
+            var requestNativeLocation = function () {
+              return new Promise(function (resolve, reject) {
+                var done = false;
+                var timer = setTimeout(function () {
+                  if (!done) { done = true; reject(new Error('geo timeout')); }
+                }, 12000);
+                var finish = function (res) {
+                  if (done) { return; }
+                  done = true;
+                  clearTimeout(timer);
+                  resolve(res);
+                };
+                var fallbackBrowser = function () {
+                  try {
+                    if (navigator.geolocation) {
+                      navigator.geolocation.getCurrentPosition(function (p) {
+                        finish({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy || 0, source: 'browser' });
+                      }, function (e) {
+                        if (done) { return; }
+                        done = true;
+                        clearTimeout(timer);
+                        reject(e);
+                      }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
+                      return;
+                    }
+                  } catch (e) {}
+                  if (!done) { done = true; clearTimeout(timer); reject(new Error('no geo')); }
+                };
+                try {
+                  if (window.WeixinJSBridge && typeof window.WeixinJSBridge.invoke === 'function') {
+                    window.WeixinJSBridge.invoke('geoLocation', { type: 'gcj02' }, function (res) {
+                      if (res && String(res.err_msg || '').indexOf(':ok') >= 0 && typeof res.latitude === 'number' && typeof res.longitude === 'number') {
+                        finish({ lat: res.latitude, lng: res.longitude, accuracy: res.accuracy || 0, source: 'wechat' });
+                      } else {
+                        fallbackBrowser();
+                      }
+                    });
+                    return;
+                  }
+                } catch (e) {}
+                fallbackBrowser();
+              });
+            };
+            var d = model && model.data;
+            if (!d) { return Promise.reject(new Error('no form')); }
+            var old = d.geo_location;
+            return requestNativeLocation().then(function (res) {
+              var ts = Date.now();
+              var acc = res.accuracy || 0;
+              var loc = {
+                lat: res.lat,
+                lng: res.lng,
+                latitude: res.lat,
+                longitude: res.lng,
+                accuracy: acc,
+                timestamp: ts,
+                type: 0,
+                icon: 'icon-location',
+                address: String(res.lng) + ',' + String(res.lat),
+                source: res.source || 'wechat',
+                coord_type: 'gps',
+                information: {
+                  source: res.source || 'wechat',
+                  accuracy: acc,
+                  origin_geo: {
+                    source: res.source || 'wechat',
+                    coord_type: 'gps',
+                    location: { lat: res.lat, lng: res.lng, accuracy: acc, locate: { lat: res.lat, lng: res.lng } }
+                  }
+                },
+                gps: true
+              };
+              try {
+                d.geo_location = loc;
+                d.timestamp = ts;
+                d.geo_timestamp = ts;
+                if (d.is_match_location === undefined) { d.is_match_location = false; }
+              } catch (e) {}
+              if (opts && typeof opts.change === 'function') {
+                return Promise.resolve(opts.change(loc, old)).then(function () { finishBusy(); }, function (e) { finishBusy(); throw e; });
+              }
+              finishBusy();
+              return true;
+            }, function (e) { finishBusy(); throw e; });
+          } catch (e) { return Promise.reject(e); }
+        };
+        var ensureManual = function (model) {
+          try {
+            var fm = model && model.field_metas && model.field_metas.geo_location;
+            var opts = fm && fm.options;
+            if (!opts) { return; }
+            if (typeof opts.refreshLocation === 'function') { return; }
+            if (opts.__gtgoManualRefresh) { return; }
+            try { Object.defineProperty(opts, '__gtgoManualRefresh', { value: true, configurable: true }); } catch (e) { return; }
+            opts.refreshLocation = function () { return manualRefresh(model, opts); };
+          } catch (e) {}
+        };
+        var autoGeoState = { startedAt: 0, done: false, sign: null };
         var sync = function () {
           try {
-            if (!document.querySelector('[data-key="geo_location"]')) { return; }
+            if (!document.querySelector('[data-key="geo_location"]')) {
+              autoGeoState.startedAt = 0;
+              autoGeoState.done = false;
+              autoGeoState.sign = null;
+              return;
+            }
             var model = findModel();
             if (!model || !model.data) { return; }
             var d = model.data;
+            if (autoGeoState.sign !== d.sign_type) {
+              autoGeoState.sign = d.sign_type;
+              autoGeoState.startedAt = 0;
+              autoGeoState.done = false;
+            }
+            var now = Date.now();
+            if (!autoGeoState.startedAt) { autoGeoState.startedAt = now; }
+            var fmAuto = model.field_metas && model.field_metas.geo_location;
+            var optsAuto = fmAuto && fmAuto.options;
+            // 等组件默认流程先落地（成功会自己写入 refreshLocation，失败则 setup 中止）。
+            if (now - autoGeoState.startedAt >= 2800 && optsAuto && typeof optsAuto.refreshLocation !== 'function') {
+              ensureManual(model);
+            }
             var g = d.geo_location;
             var cr = d.check_result;
-            var hasLocation = (g && typeof g === 'object') || (cr && typeof cr === 'object' && Object.keys(cr).length > 0);
-            if (!hasLocation) { return; }
+            var hasGeo = g && typeof g === 'object' && (validTs(g.timestamp) || g.lat != null || g.latitude != null || g.lng != null || g.longitude != null);
+            var hasCr = cr && typeof cr === 'object' && Object.keys(cr).length > 0;
+            if (hasGeo && hasCr) {
+              autoGeoState.done = true;
+            } else if (!autoGeoState.done) {
+              // 正常组件流程已接管时留足重试/解析时间；default 失败被 ensureManual 兜底时 4.5 秒后直接走原生定位。
+              var autoWait = (optsAuto && optsAuto.__gtgoManualRefresh) ? 4500 : 12000;
+              if (now - autoGeoState.startedAt >= autoWait) {
+                autoGeoState.done = true;
+                try { manualRefresh(model, optsAuto); } catch (err) {}
+              }
+            }
+            if (!hasGeo && !hasCr) { return; }
             var ts = null;
             if (g && typeof g === 'object' && validTs(g.timestamp)) { ts = g.timestamp; }
             if (!ts && cr && typeof cr === 'object' && validTs(cr.timestamp)) { ts = cr.timestamp; }
@@ -816,8 +950,42 @@ enum WeChatJSBridge {
             }
           } catch (e) {}
         };
+        var geoClickGuard = 0;
+        var prepareGeoClick = function (e) {
+          try {
+            var t = e && e.target;
+            var loc = t && t.closest ? t.closest('[data-key="geo_location"]') : null;
+            if (!loc) { return false; }
+            var model = findModel();
+            if (!model || !model.data) { return false; }
+            var d = model.data;
+            var g = d.geo_location;
+            var cr = d.check_result;
+            var hasGeo = g && typeof g === 'object' && !Array.isArray(g) && (g.lat != null || g.latitude != null || g.lng != null || g.longitude != null);
+            var hasCr = cr && typeof cr === 'object' && Object.keys(cr).length > 0;
+            // 已有完整定位结果时让页面自己的弹层/菜单正常工作；
+            // 没有结果时页内 refreshLocation 可能未初始化（default 流程失败），
+            // 直接走原生定位 + HCM change，绕开可能被拦截的 geocheck 初始化。
+            if (hasGeo && hasCr) { return false; }
+            var fm = model.field_metas && model.field_metas.geo_location;
+            var opts = fm && fm.options;
+            if (e.stopPropagation) { e.stopPropagation(); }
+            if (e.preventDefault) { e.preventDefault(); }
+            if (geoClickGuard) { return true; }
+            geoClickGuard = 1;
+            setTimeout(function () { geoClickGuard = 0; }, 900);
+            try {
+              if (cr && typeof cr === 'object' && Object.keys(cr).length) { d.check_result = {}; }
+              manualRefresh(model, opts);
+            } catch (err) {}
+            return true;
+          } catch (err) { return false; }
+        };
         setInterval(function () { sync(); }, 700);
-        document.addEventListener('click', function () { sync(); }, true);
+        document.addEventListener('click', function (e) {
+          if (prepareGeoClick(e)) { return; }
+          sync();
+        }, true);
         document.addEventListener('touchstart', function () { sync(); }, true);
         document.addEventListener('input', function () { sync(); }, true);
         document.addEventListener('submit', function () { sync(); }, true);
@@ -856,7 +1024,7 @@ enum WeChatJSBridge {
         try {
           window.webkit.messageHandlers.gtLocation.postMessage({ id: id, type: type || 'wgs84' });
         } catch (e) {}
-        setTimeout(function () { if (!settled) { deliver(id, null); } }, 2500);
+        setTimeout(function () { if (!settled) { deliver(id, null); } }, 8000);
       }
       function err(api, ok) { return api + ':' + (ok ? 'ok' : 'fail'); }
       var Bridge = {
@@ -950,6 +1118,21 @@ enum WeChatJSBridge {
       window.WeixinJSBridge = Bridge;
       window.__wxjs_is_wkwebview = true;
       try {
+        // 打卡页初始化会 await hcm_integrateService.getNetWorkType()；
+        // 无论 wx JSSDK/config 是否成功，这里直接给出 wifi，避免整段定位初始化被中断。
+        var gtgoNetTimer = setInterval(function () {
+          try {
+            var svc = window.hcm_integrateService;
+            if (svc && typeof svc.getNetWorkType === 'function' && !svc.__gtgoNetPatched) {
+              try { Object.defineProperty(svc, '__gtgoNetPatched', { value: true, configurable: true }); } catch (e) {}
+              svc.getNetWorkType = function () { return Promise.resolve('wifi'); };
+              clearInterval(gtgoNetTimer);
+            }
+          } catch (e) {}
+        }, 30);
+        setTimeout(function () { clearInterval(gtgoNetTimer); }, 20000);
+      } catch (e) {}
+      try {
         window.addEventListener('error', function (e) {
           try { log('err:' + String((e && e.message) || '').slice(0, 90)); } catch (_) {}
         });
@@ -980,7 +1163,7 @@ enum WeChatJSBridge {
             if (settled) { return; }
             settled = true;
             if (success) { success(pos(FIXED)); }
-          }, 2500);
+          }, 8000);
           try {
             originalGet(function (p) {
               if (settled) { return; }
@@ -1105,15 +1288,6 @@ enum WeChatJSBridge {
               try { xhr.dispatchEvent(new Event('load')); } catch (e) {}
               try { xhr.dispatchEvent(new Event('loadend')); } catch (e) {}
             }
-            if (reqUrl.indexOf('time.sign.in.punch.wifi.check') >= 0) {
-              var fakeBody = JSON.stringify({ result: { success: false } });
-              setTimeout(function () {
-                if (done) { return; }
-                done = true;
-                finish(200, 'OK', fakeBody, 'content-type: application/json', reqUrl);
-              }, 20);
-              return;
-            }
             var isHcmApi = reqUrl.indexOf('/hcm/api/') >= 0 || reqUrl.indexOf('/api/') === 0 || reqUrl.indexOf('/hcm/api') === 0;
             var mutating = false;
             for (var mk = 0; mk < MUTATING_KEYS.length; mk++) {
@@ -1139,6 +1313,30 @@ enum WeChatJSBridge {
                 clearTimeout(timer);
                 var retryable = status === 0 || RETRY_STATUS[status] === 1;
                 if (status === 200 && (!text || String(text).trim().charAt(0) === '<')) { retryable = true; }
+                if (retryable && reqUrl.indexOf('time.sign.in.field.wifi.check') >= 0) {
+                  // 考勤 Wi-Fi 校验失败按「不在考勤 Wi-Fi」继续走定位，不再等待重试。
+                  status = 200;
+                  statusText = 'OK';
+                  headers = 'content-type: application/json';
+                  text = JSON.stringify({ result: { success: false } });
+                  retryable = false;
+                } else if (retryable && reqUrl.indexOf('time.sign.in.punch.wifi.check') >= 0) {
+                  status = 200;
+                  statusText = 'OK';
+                  headers = 'content-type: application/json';
+                  text = JSON.stringify({ result: { success: false } });
+                  retryable = false;
+                } else if (retryable && reqUrl.indexOf('attend.signin.geocheck.without.regeo') >= 0) {
+                  // 范围校验是快速预判；被边缘 WAF 拦截时立即给出未匹配结果继续，
+                  // 真正的打卡点匹配由后续 time.sign.in.field.geo.check 服务端结果决定。
+                  status = 200;
+                  statusText = 'OK';
+                  headers = 'content-type: application/json';
+                  text = JSON.stringify({
+                    result: { success: false, timestamp: Date.now(), matchtype: 0, match_type: 0, locations: [] }
+                  });
+                  retryable = false;
+                }
                 if (retryable && attempt < MAX_ATTEMPTS && !done) {
                   var delay = RETRY_DELAYS[Math.min(attempt - 1, RETRY_DELAYS.length - 1)];
                   setTimeout(nextAttempt, delay);
