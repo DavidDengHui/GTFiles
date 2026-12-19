@@ -109,6 +109,8 @@ final class AppUpdateService: ObservableObject {
         let build: Int?
         let url: String?
         let note: String?
+        /// appcast 中声明的纯 bundle ID（LiveContainer 下 Bundle.main 会带随机后缀，不能直接用）
+        var bundleIdentifier: String? = nil
         /// 专供 SideStore URL 安装的地址：文件名（去扩展名）必须等于 bundle ID
         var sidestoreUrl: String? = nil
     }
@@ -357,12 +359,13 @@ final class AppUpdateService: ObservableObject {
     }
 
     /// SideStore 远程安装地址：优先用 appcast 的 sidestoreUrl；
-    /// 否则把反代后 URL 的最后一段替换为 <bundleID>.ipa（SideStore 用文件名校验 bundle ID）。
+    /// 否则把反代后 URL 的最后一段替换为 `<纯 bundleID>.ipa`（SideStore 用文件名校验 bundle ID）。
+    /// 注意不能用 Bundle.main.bundleIdentifier：LiveContainer 运行时会追加 `.A8Z56T9V7S` 之类后缀。
     private func sideStoreDownloadURL(base rawURL: String, proxied: String) -> String {
         if let explicit = latestUpdate?.sidestoreUrl?.trimmingCharacters(in: .whitespacesAndNewlines), !explicit.isEmpty {
             return proxiedDownloadURL(explicit)
         }
-        let name = (Bundle.main.bundleIdentifier ?? "com.ddh.GTGo") + ".ipa"
+        let name = (latestUpdate?.bundleIdentifier ?? "com.ddh.GTGo") + ".ipa"
         if let range = proxied.range(of: "/", options: .backwards) {
             return String(proxied[..<range.upperBound]) + name
         }
@@ -370,6 +373,17 @@ final class AppUpdateService: ObservableObject {
             return String(rawURL[..<range.upperBound]) + name
         }
         return proxied
+    }
+
+    /// 下载与 LiveContainer / AltStore 安装使用带具体版本的资产名：
+    /// `GTGo-beta-<主.次.修订>-<构建号>.ipa` / `GTGo-release-...`。
+    private func versionedDownloadURL(base rawURL: String) -> String {
+        guard let info = latestUpdate, let build = info.build, !info.version.isEmpty else { return rawURL }
+        let core = info.version.split(separator: "-", maxSplits: 1, omittingEmptySubsequences: true).first.map(String.init) ?? info.version
+        let marker = info.version.contains("-beta") ? "beta" : "release"
+        let filename = "GTGo-\(marker)-\(core)-\(build).ipa"
+        guard let url = URL(string: rawURL) else { return rawURL }
+        return url.deletingLastPathComponent().appendingPathComponent(filename).absoluteString
     }
 
     /// 安装/下载用的 IPA 地址：GitHub 链接统一拼上竞速胜出的反代前缀
@@ -507,6 +521,7 @@ final class AppUpdateService: ObservableObject {
                           build: build,
                           url: raw["downloadURL"] as? String,
                           note: note,
+                          bundleIdentifier: app["bundleIdentifier"] as? String,
                           sidestoreUrl: raw["sidestoreUrl"] as? String)
     }
 
@@ -522,6 +537,7 @@ final class AppUpdateService: ObservableObject {
                                   build: build,
                                   url: object["url"] as? String,
                                   note: object["note"] as? String,
+                                  bundleIdentifier: object["bundleIdentifier"] as? String,
                                   sidestoreUrl: object["sidestoreUrl"] as? String)
             return (info, nil)
         }
@@ -532,7 +548,7 @@ final class AppUpdateService: ObservableObject {
         var matched: [String: Any]?
         for app in apps {
             let bid = (app["bundleIdentifier"] as? String) ?? ""
-            if !myID.isEmpty, bid == myID { matched = app; break }
+            if !myID.isEmpty, bid == myID || (!bid.isEmpty && myID.hasPrefix(bid + ".")) { matched = app; break }
             if suffixed == nil, bid.lowercased().hasSuffix(".native") { suffixed = app }
             if named == nil {
                 let name = (app["name"] as? String) ?? ""
@@ -584,13 +600,14 @@ final class AppUpdateService: ObservableObject {
     /// 发现多个时弹窗让用户选择用哪个安装；均不可用时打开 IPA 下载链接。
     @MainActor
     func install(ipaURLString rawURL: String) {
-        // 所有安装器（LiveContainer / SideStore / AltStore）与「下载安装包」都使用反代后的地址
-        let ipaURLString = proxiedDownloadURL(rawURL)
+        // 下载与 LiveContainer / AltStore 安装使用带具体版本号的资产；SideStore 远端校验要求纯 bundleID 文件名
+        let versionedRaw = versionedDownloadURL(base: rawURL)
+        let ipaURLString = proxiedDownloadURL(versionedRaw)
         guard let ipa = URL(string: ipaURLString) else { return }
         let encoded = ipaURLString.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ipaURLString
         // SideStore 远程安装会把 URL 文件名（去扩展名）当作期望的 bundleIdentifier 校验，
         // 因此给它的是同内容、文件名为 <bundleID>.ipa 的地址。
-        let sideStoreIPA = sideStoreDownloadURL(base: rawURL, proxied: ipaURLString)
+        let sideStoreIPA = sideStoreDownloadURL(base: versionedRaw, proxied: ipaURLString)
         let sideStoreEncoded = sideStoreIPA.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? sideStoreIPA
         var channels: [(title: String, url: URL, kind: InstallKind, ipa: String)] = []
         if let url = URL(string: "livecontainer://install?url=" + encoded), UIApplication.shared.canOpenURL(url) {

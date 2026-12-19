@@ -92,6 +92,15 @@
           "track": "nightly",
           "releases": [
             {
+              "version": "4.9.6-beta.145",
+              "buildVersion": "145",
+              "date": "2026-12-19T20:32:04Z",
+              "size": 2222225,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.9.6-beta.145/com.ddh.GTGo.ipa",
+              "localizedDescription": "修复 LiveContainer/SideStore 更新地址：SideStore 远程安装改用 appcast 声明的纯 bundleID 文件名 com.ddh.GTGo.ipa（不再取运行时带 LC 随机后缀的 Bundle.main.bundleIdentifier），下载安装包与 LiveContainer/AltStore 安装改用带版本号的 GTGo-beta-<版本>-<构建号>.ipa；并提升 appcast 应用匹配对 LiveContainer 后缀 bundleID 的兼容。"
+            },
+            {
               "version": "4.9.5-beta.144",
               "buildVersion": "144",
               "date": "2026-12-19T20:20:48Z",
