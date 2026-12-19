@@ -92,6 +92,15 @@
           "track": "nightly",
           "releases": [
             {
+              "version": "4.9.5-beta.144",
+              "buildVersion": "144",
+              "date": "2026-12-19T20:20:48Z",
+              "size": 2221343,
+              "minOSVersion": "18.0",
+              "downloadURL": "https://github.com/DavidDengHui/GTGo/releases/download/v4.9.5-beta.144/com.ddh.GTGo.ipa",
+              "localizedDescription": "修复人资外勤表单拍照/相册上传与输入遮挡：HCM 图片字段改走页面标准文件选择与 /hcm/img 上传（不再依赖未实现的微信 wx.chooseImage/uploadImage），支持系统拍照(capture=camera)或相册选图并回填 images 索引与预览；动态避让左下角固定拍照按钮，外勤原因输入区文字不再被遮挡。模拟器已验证文件选择器、上传回填、缩略图与表单校验通过；公网 HCM 边缘 WAF 对 time.sign.in.create 仍返回 403/4xx/5xx，提交待真机网络验证。"
+            },
+            {
               "version": "4.9.4-beta.143",
               "buildVersion": "143",
               "date": "2026-12-19T19:55:16Z",

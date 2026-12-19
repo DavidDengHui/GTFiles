@@ -894,9 +894,38 @@ enum WeChatJSBridge {
             opts.refreshLocation = function () { return manualRefresh(model, opts); };
           } catch (e) {}
         };
+        var fixOverlap = function () {
+          try {
+            var ta = document.querySelector('[data-key="description"] textarea') || document.querySelector('textarea');
+            var imgField = document.querySelector('[data-key="images"]');
+            if (!ta || !imgField) { return; }
+            var fixed = null;
+            var cur = imgField;
+            while (cur && cur !== document.body) {
+              var cs = getComputedStyle(cur);
+              if (cs && (cs.position === 'fixed' || cs.position === 'absolute')) { fixed = cur; break; }
+              cur = cur.parentElement;
+            }
+            if (!fixed) { return; }
+            var tr = ta.getBoundingClientRect();
+            var fr = fixed.getBoundingClientRect();
+            if (tr.width < 10 || tr.height < 10 || fr.width < 10 || fr.height < 10) { return; }
+            var vOverlap = fr.top < tr.bottom && fr.bottom > tr.top;
+            var hOverlap = fr.left < tr.right && fr.right > tr.left;
+            if (vOverlap && hOverlap) {
+              var pad = Math.max(0, Math.ceil(fr.right - tr.left + 12));
+              ta.style.setProperty('padding-left', pad + 'px', 'important');
+              ta.setAttribute('data-gtgo-overlap-pad', String(pad));
+            } else if (ta.hasAttribute('data-gtgo-overlap-pad')) {
+              ta.style.removeProperty('padding-left');
+              ta.removeAttribute('data-gtgo-overlap-pad');
+            }
+          } catch (e) {}
+        };
         var autoGeoState = { startedAt: 0, done: false, sign: null };
         var sync = function () {
           try {
+            fixOverlap();
             if (!document.querySelector('[data-key="geo_location"]')) {
               autoGeoState.startedAt = 0;
               autoGeoState.done = false;
@@ -1126,6 +1155,14 @@ enum WeChatJSBridge {
             if (svc && typeof svc.getNetWorkType === 'function' && !svc.__gtgoNetPatched) {
               try { Object.defineProperty(svc, '__gtgoNetPatched', { value: true, configurable: true }); } catch (e) {}
               svc.getNetWorkType = function () { return Promise.resolve('wifi'); };
+            }
+            if (svc && typeof svc.isIntegrateSelectImage === 'function' && !svc.__gtgoSelectPatched) {
+              try { Object.defineProperty(svc, '__gtgoSelectPatched', { value: true, configurable: true }); } catch (e) {}
+              // 不用微信 wx.chooseImage/uploadImage（依赖微信媒体服务器），改走 HCM 页面自带的
+              // 标准文件选择与 /hcm/img 上传，WKWebView 可直接调起系统拍照/相册。
+              svc.isIntegrateSelectImage = function () { return false; };
+            }
+            if (svc && svc.__gtgoNetPatched && svc.__gtgoSelectPatched) {
               clearInterval(gtgoNetTimer);
             }
           } catch (e) {}
